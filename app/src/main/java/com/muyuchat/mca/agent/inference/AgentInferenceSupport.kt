@@ -172,7 +172,11 @@ internal fun mapAgentRequestToChatRequest(
             hideReasoning = true
         ),
         runtimeSystemContext = "",
-        persistentPrefixSystemPrompt = null,
+        persistentPrefixSystemPrompt = request.systemPrompt.trim().takeIf {
+            it.isNotEmpty() &&
+                request.binding.runtime == com.muyuchat.core.engine.LocalChatRuntime.LLAMA_CPP.backendId &&
+                userImages.isEmpty()
+        },
         persistentSessionId = null,
         persistentRoleId = null,
         persistentRoleCardVersion = null,
@@ -252,10 +256,12 @@ internal fun parseAgentSampling(
     val params = runCatching {
         GenerationParams.fromJson(root, activeDefaults)
     }.getOrDefault(activeDefaults)
+    val cappedNPredict = activeDefaults.nPredict.takeIf { it > 0 }
+        ?.let { minOf(it, maxOutputTokens.coerceAtLeast(1)) }
+        ?: maxOutputTokens.coerceAtLeast(1)
     return AgentSamplingParse.Accepted(
         params.copy(
-            nPredict = activeDefaults.nPredict.takeIf { it > 0 }
-                ?: maxOutputTokens.coerceAtLeast(1),
+            nPredict = cappedNPredict,
             systemPrompt = "",
             reasoningMode = ReasoningMode.OFF,
             hideReasoning = true
@@ -308,3 +314,22 @@ internal fun usageFromStats(stats: RuntimeStats?): AgentModelUsage? {
         estimated = estimated
     )
 }
+
+internal fun formatAttemptStatsLog(
+    attempt: AgentModelAttemptRef,
+    modelId: String,
+    runtimeId: String,
+    stats: RuntimeStats
+): String = "run=${attempt.runId} attempt=${attempt.attemptId} step=${attempt.stepIndex} " +
+    "ord=${attempt.ordinal} model_id=$modelId engine=$runtimeId " +
+    "backend=${stats.backend} actual_backend=${stats.actualBackend ?: "unknown"} " +
+    "prompt_tokens=${stats.promptTokens} reused_tokens=${stats.cacheReusedTokens} " +
+    "cache_hit=${stats.cacheReuseHit} cache_reason=${stats.cacheReuseReason ?: "none"} " +
+    "persist_hit=${stats.persistentPrefixCacheHit} persist_tokens=${stats.persistentPrefixCacheTokens} " +
+    "persist_reason=${stats.persistentPrefixCacheReason ?: "none"} " +
+    "new_prefill_tokens=${stats.prefillTokens} prefill_ms=${stats.prefillMs} ttft_ms=${stats.ttftMs} " +
+    "decode_tokens=${stats.completionTokens} decode_ms=${stats.decodeMs} " +
+    "decode_tps=${"%.3f".format(java.util.Locale.ROOT, stats.decodeTps)} " +
+    "gpu_active=${stats.gpuOffloadActive} gpu_layers=${stats.gpuOffloadLayers} " +
+    "gpu_fallback=${stats.gpuAutoFallbackApplied} est_in=${stats.promptTokensEstimated} " +
+    "est_out=${stats.completionTokensEstimated}"

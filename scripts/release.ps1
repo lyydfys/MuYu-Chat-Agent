@@ -4,7 +4,8 @@ param(
     [string]$OutRoot = 'artifacts/releases/rc',
     [switch]$SkipBuild,
     [switch]$ReproCheck,
-    [switch]$Optimize
+    [switch]$Optimize,
+    [switch]$LowMemory
 )
 
 $ErrorActionPreference = 'Stop'
@@ -75,7 +76,7 @@ function Optimize-And-SignReleaseApk([string]$InputApk, [string]$RecordRoot, [st
     [IO.File]::WriteAllText($keyPassFile, $signing['keyPassword'], [Text.UTF8Encoding]::new($false))
     $apksigner = Get-BuildTool 'apksigner.bat'
     try {
-        & $apksigner sign --ks $storeFile --ks-pass "file:$ksPassFile" --ks-key-alias $signing['keyAlias'] --key-pass "file:$keyPassFile" --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled false --out $signed $aligned 2> (Join-Path $work 'sign.err.log') 1> (Join-Path $work 'sign.out.log')
+        & $apksigner sign --ks $storeFile --ks-pass "file:$ksPassFile" --ks-key-alias $signing['keyAlias'] --key-pass "file:$keyPassFile" --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled true --out $signed $aligned 2> (Join-Path $work 'sign.err.log') 1> (Join-Path $work 'sign.out.log')
         if ($LASTEXITCODE -ne 0) { throw "apksigner sign failed. See $work" }
     } finally {
         if (Test-Path -LiteralPath $ksPassFile) { [IO.File]::Delete($ksPassFile) }
@@ -208,6 +209,11 @@ try {
         }
         Clear-OutputDir (Join-Path $repo 'app\build\outputs\apk\release')
         Clear-OutputDir (Join-Path $repo 'app\build\intermediates\packaged_manifests\release')
+        $gradleJvmArgs = if ($LowMemory) {
+            '-Xmx4352m -XX:ActiveProcessorCount=3 -XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=25 -Dfile.encoding=UTF-8'
+        } else {
+            '-Xmx6144m -Dfile.encoding=UTF-8'
+        }
         $gradleArgs = @(
             ':app:assembleRelease',
             '-Pmca.abis=arm64-v8a',
@@ -217,8 +223,9 @@ try {
             "-PmcaQnnRuntimeRoot=$env:MCA_QNN_SDK_ROOT",
             '-PmcaQnnTypedBindingsRequired=true',
             '--no-daemon', '--no-parallel', '--console=plain', '--stacktrace',
-            '-Dorg.gradle.jvmargs=-Xmx6144m -Dfile.encoding=UTF-8'
+            "-Dorg.gradle.jvmargs=$gradleJvmArgs"
         )
+        if ($LowMemory) { $gradleArgs += "--no-build-cache" }
         $record.build.gradleArgs = $gradleArgs
         & (Join-Path $repo 'gradlew.bat') @gradleArgs 2> $errPath 1> $logPath
         $rc = $LASTEXITCODE
@@ -282,7 +289,7 @@ try {
     }
 
     if (-not (Test-Path -LiteralPath $apkPath)) { throw "Release APK was not produced: $apkPath" }
-    if ($Optimize) {
+    if ($Optimize -or -not $SkipBuild) {
         $optimization = Optimize-And-SignReleaseApk $apkPath $outDir $runId
         Copy-Item -LiteralPath $optimization.signedApk -Destination $apkPath -Force
         $record.optimization = $optimization
@@ -301,6 +308,7 @@ try {
     $zip = [IO.Compression.ZipFile]::OpenRead($artifactApk)
     try {
         $entries = @($zip.Entries | ForEach-Object FullName)
+        if ($entries -contains 'assets/dsh/payload.zip') { throw 'DSH payload must be external in release builds.' }
         # The GenieX backend and image skeletons have different ABIs.
         $htpLibraries = @('libggml-hexagon-mca.so') + @(73,75,79,81,85 | ForEach-Object { "libggml-htp-llm-v$_.so" })
         foreach ($name in $htpLibraries) {
@@ -380,7 +388,8 @@ try {
         $gradleArgs2 = @($record.build.gradleArgs) + @('--rerun-tasks')
         & (Join-Path $repo 'gradlew.bat') @gradleArgs2 2> $errPath 1> $logPath
         if ($LASTEXITCODE -ne 0) { throw 'Reproducibility rebuild failed.' }
-        $second = Sha $apkPath
+        $secondOptimization = Optimize-And-SignReleaseApk $apkPath $outDir "$runId-repro"
+        $second = Sha $secondOptimization.signedApk
         $record.verification.reproducible = [ordered]@{ build1Sha256 = $first; build2Sha256 = $second; equal = ($first -eq $second) }
         if ($first -ne $second) { throw "Release rebuild is not byte-reproducible: $first != $second" }
         $provenanceAfterRepro = Get-McaSourceProvenance -ProjectRoot $repo

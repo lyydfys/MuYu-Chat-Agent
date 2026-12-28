@@ -284,7 +284,8 @@ class LocalImagePromptCancellationContractTest {
         )
         val validate = publish.indexOf("validateLocalImagePromptExecutionBinding(")
         val firstWrite = publish.indexOf("writeImageAssetBytesAtomically(")
-        val attachMetadata = publish.indexOf(".withNativeExecution(port.executionWithQnnVerificationEvidence(")
+        val attachMetadata = Regex("""\.withNativeExecution\(\s*port\.executionWithQnnVerificationEvidence\(""")
+            .find(publish)?.range?.first ?: error("Missing native execution evidence")
 
         assertTrue(validate >= 0)
         assertTrue(attachMetadata > validate)

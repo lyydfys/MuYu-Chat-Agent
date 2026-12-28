@@ -78,16 +78,14 @@ class McaAgentLocalModelAdapterTest {
             assertEquals(listOf(Role.SYSTEM, Role.USER, Role.ASSISTANT, Role.USER), sent.messages.map { it.role })
             assertEquals("AGENT SYSTEM", sent.messages.first().content)
             assertEquals(listOf("m-user", "m-assistant", "m-user-2"), sent.messages.drop(1).map { it.id })
-            // Local Agent now reuses the active profile's hot n_predict; the loop budget caps
-            // generation and the engine would reject a request-scoped hot override.
-            // No preset budget and an 8192 window: the budget now follows the window (4096),
-        // instead of the old fixed 8192.
-        assertEquals(4096, sent.params.nPredict)
+            // v2.6: n_predict is GENERATION_ONLY / REQUEST_ALLOWED on llama.cpp, so enforce
+            // request.maxOutputTokens instead of leaving activeDefaults.nPredict=4096 uncapped.
+            assertEquals(128, sent.params.nPredict)
             assertEquals(ReasoningMode.OFF, sent.params.reasoningMode)
             assertTrue(sent.params.hideReasoning)
             assertTrue(sent.tools.isEmpty())
             assertTrue(sent.toolExchanges.isEmpty())
-            assertNull(sent.persistentPrefixSystemPrompt)
+            assertEquals("AGENT SYSTEM", sent.persistentPrefixSystemPrompt)
             assertNull(sent.persistentSessionId)
             assertNull(sent.persistentRoleId)
             assertNull(sent.persistentRoleCardVersion)

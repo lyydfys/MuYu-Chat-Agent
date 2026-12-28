@@ -66,6 +66,7 @@
 
     <!-- Generation parameters dialog -->
     <string name="image_asset_preview_overlay_generation_parameters_title">Generation parameters</string>
+    <string name="image_asset_preview_overlay_execution_device">Execution device: %1$s</string>
     <string name="image_asset_preview_overlay_prompt_label">Prompt</string>
     <string name="image_asset_preview_overlay_parameters_copied">Generation parameters copied</string>
     <string name="image_asset_preview_overlay_copy_parameters">Copy parameters</string>

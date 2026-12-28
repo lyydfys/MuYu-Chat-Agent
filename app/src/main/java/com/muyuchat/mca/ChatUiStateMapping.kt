@@ -283,6 +283,39 @@ internal fun buildChatUiState(
                                         val readiness = prepared.readiness
                                         val readinessLabel = prepared.label
                                         val imageDefaults = imageCapabilities.executionDefaults
+                                        val mappedQwenWeightVariants = if (imageCapabilities.qwenWeightVariants.isEmpty()) {
+                                            emptyList()
+                                        } else {
+                                            val modelBundleDir = model.bundleRoot
+                                                ?.takeIf(String::isNotBlank)
+                                                ?.let { java.io.File(it) }
+                                                ?: java.io.File(model.path).parentFile
+                                            val reuseRoots = ManagedImageComponentReuse.collectCandidateBundleRoots(
+                                                models = state.localImageModels,
+                                                excludeRoots = setOfNotNull(modelBundleDir)
+                                            )
+                                            imageCapabilities.qwenWeightVariants.map { option ->
+                                                val spec = option.spec
+                                                val canReuse = !option.installed &&
+                                                    ManagedImageComponentReuse.hasReusableCandidate(
+                                                        bundleRoots = reuseRoots,
+                                                        expectedSizeBytes = spec.expectedSizeBytes,
+                                                        expectedSha256 = spec.sha256
+                                                    )
+                                                com.muyuchat.feature.chat.ChatQwenWeightVariantChoice(
+                                                    id = spec.id,
+                                                    label = spec.label,
+                                                    shortLabel = spec.shortLabel,
+                                                    sizeBytes = spec.expectedSizeBytes,
+                                                    installed = option.installed,
+                                                    canReuseLocally = canReuse,
+                                                    defaultSteps = spec.defaultSteps,
+                                                    defaultCfgScale = spec.defaultCfgScale,
+                                                    supportsNegativePrompt = spec.supportsNegativePrompt,
+                                                    note = spec.note
+                                                )
+                                            }
+                                        }
                                         ChatModelChoice(
                                             id = MainViewModel.LOCAL_IMAGE_MODEL_CHOICE_PREFIX + model.id,
                                             displayName = model.displayName,
@@ -305,7 +338,10 @@ internal fun buildChatUiState(
                                             supportsImageUltraFix = imageCapabilities.supportsUltraFix,
                                             supportsImageLora = imageCapabilities.supportsLora,
                                             isQwenImage21Gguf = imageCapabilities.isQwenImage21Gguf,
+                                            isQwenImage21Dmd2 = imageCapabilities.isQwenImage21Dmd2,
+                                            hasQwenDmd2EditComponents = imageCapabilities.hasQwenDmd2EditComponents,
                                             supportsImageConvRotWeight = imageCapabilities.supportsConvRotWeight,
+                                            qwenWeightVariants = mappedQwenWeightVariants,
                                             supportsImageMultiReferenceEdit = imageCapabilities.supportsMultiReferenceEdit,
                                             supportsImageLivePreview = imageCapabilities.supportsLivePreview,
                                             imagePreviewMode = imageCapabilities.previewMode,
@@ -527,9 +563,10 @@ internal fun buildChatUiState(
                     reasoningMode = state.params.reasoningMode,
                     webSearchEnabled = state.webSearchConfig.enabled,
                     webSearchConfigured = state.webSearchConfig.realSearchConfigured,
-                    webSearchEnabledForTurn = state.webSearchTurnMode == WebSearchTurnMode.ON ||
-                        (state.webSearchTurnMode == WebSearchTurnMode.FOLLOW &&
-                            state.assistants.firstOrNull { it.id == state.selectedAssistantId }?.webSearchEnabled == true),
+                    webSearchEnabledForTurn = state.webSearchConfig.enabled &&
+                        (state.webSearchTurnMode == WebSearchTurnMode.ON ||
+                            (state.webSearchTurnMode == WebSearchTurnMode.FOLLOW &&
+                                state.selectedAssistant()?.webSearchEnabled == true)),
                     webSearchStatusMessage = state.webSearchStatusMessage,
                     webSearchTurnModeLabel = state.toWebSearchTurnModeLabel(),
                     webSearchResearchMode = (state.webSearchResearchModeOverride ?: state.webSearchConfig.researchMode).name,

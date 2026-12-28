@@ -56,6 +56,10 @@
     <string name="image_input_generation_panels_viggle_lora_four_step_hint">The Viggle v0.2.1 four-step schedule is selected; four steps can reduce detail and variety, so compare with six steps first.</string>
     <string name="image_input_generation_panels_viggle_lora_distilled_schedule_hint">The Viggle v0.2.1 distilled schedule is selected; six steps is the official recommendation, and you can adjust it between four and eight.</string>
     <string name="image_input_generation_panels_viggle_lora_native_scheduler_hint">Viggle LoRA is enabled; the current step count uses the base native schedule. The distilled schedule only applies to four to eight steps.</string>
+    <string name="image_input_generation_panels_lightx2v_needs_single_selection_hint">LightX2V 4-step LoRA is enabled; its distilled schedule only applies when selected alone with multiplier 1, so the native schedule is in use.</string>
+    <string name="image_input_generation_panels_lightx2v_requires_cfg_one_hint">LightX2V 4-step LoRA is enabled; the distilled schedule requires CFG 1, so the native schedule is in use.</string>
+    <string name="image_input_generation_panels_lightx2v_four_step_hint">LightX2V 4-step distilled schedule selected (CFG 1, Euler Flow).</string>
+    <string name="image_input_generation_panels_lightx2v_native_scheduler_hint">LightX2V LoRA is enabled; the current step count uses the base native schedule. Set 4 steps to enable the distilled schedule.</string>
 
     <!-- CLIP skip and VAE tiling -->
     <string name="image_input_generation_panels_model_default_placeholder">Model default</string>
@@ -78,8 +82,51 @@
     <string name="image_input_generation_panels_reference_images_title">Reference images (up to 4 for multi-ref edit)</string>
     <string name="image_input_generation_panels_reference_image_slot_label">Reference %1$d</string>
     <string name="image_input_generation_panels_increase_ref_index_label">Increase ref index</string>
+    <string name="image_input_generation_panels_qwen_edit_primary_role_label">Image 1 · Subject</string>
+    <string name="image_input_generation_panels_qwen_edit_primary_role_hint">Keeps face, pose &amp; background</string>
+    <string name="image_input_generation_panels_qwen_edit_ref_title">Image 2 · Outfit</string>
+    <string name="image_input_generation_panels_qwen_edit_ref_slot_label">Image %1$d · Outfit</string>
+    <string name="image_input_generation_panels_qwen_edit_ref_hint">Optional, up to 2 total</string>
+    <string name="image_input_generation_panels_qwen_outfit_swap_template_action">Outfit Swap</string>
+    <string name="image_input_generation_panels_qwen_outfit_swap_template_prompt">Dress the person in image 1 in the outfit shown in image 2. Keep their face, hair, hands, pose, framing, and the background exactly the same.</string>
+    <string name="image_input_generation_panels_qwen_swap_bg_template_action">Background</string>
+    <string name="image_input_generation_panels_qwen_swap_bg_template_prompt">Keep the subject in image 1 completely unchanged (face, hair, outfit, pose, lighting). Replace only the background with the scene shown in image 2, blending edges and shadows naturally.</string>
+    <string name="image_input_generation_panels_qwen_recolor_template_action">Recolor</string>
+    <string name="image_input_generation_panels_qwen_recolor_template_prompt">Change only the color of the main outfit in image 1 to deep navy blue. Keep the person\'s face, hair, pose, fabric texture, lighting, and background exactly the same.</string>
+    <string name="image_input_generation_panels_qwen_relight_template_action">Relight</string>
+    <string name="image_input_generation_panels_qwen_relight_template_prompt">Relight the subject in image 1 with soft editorial studio lighting and subtle rim light. Keep their face, outfit details, pose, and framing exactly the same.</string>
+    <string name="image_input_generation_panels_qwen_edit_size_hint">512×512 or 768×768 recommended for dual-image edit (1024×1024 uses ~5 GB+ RAM).</string>
+    <string name="image_input_generation_panels_qwen_edit_components_missing">Optional edit pack (~343 MB) is not installed yet. Download to unlock AI outfit swap and editing.</string>
+    <string name="image_input_generation_panels_qwen_edit_download_pack_action">Download Edit Pack (~343 MB)</string>
+    <string name="image_input_generation_panels_qwen_backend_label">Qwen 2.1 backend · Hexagon NPU first</string>
+    <string name="image_input_generation_panels_qwen_backend_short_label">Backend</string>
+    <string name="image_input_generation_panels_qwen_backend_priority_badge">NPU first</string>
+    <string name="image_input_generation_panels_qwen_backend_auto">Auto</string>
+    <string name="image_input_generation_panels_qwen_backend_htp">NPU</string>
+    <string name="image_input_generation_panels_qwen_backend_vulkan">Vulkan</string>
+    <string name="image_input_generation_panels_qwen_backend_opencl">OpenCL</string>
+    <string name="image_input_generation_panels_qwen_quality_label">Quality &amp; size</string>
+    <string name="image_input_generation_panels_qwen_quality_512">512 Fast</string>
+    <string name="image_input_generation_panels_qwen_quality_768">768 Balanced</string>
+    <string name="image_input_generation_panels_qwen_quality_1024">1024 HD</string>
+    <string name="image_input_generation_panels_qwen_steps_preset_label">Steps</string>
+    <string name="image_input_generation_panels_qwen_version_lora_label">Version &amp; built-in LoRA</string>
+    <string name="image_input_generation_panels_qwen_version_browse_models">More versions</string>
+    <string name="image_input_generation_panels_qwen_dmd2_quality_note">2-step DMD2 trades detail for speed. Try 768 / 1024, or install Q8 / GGUF / FP8 / MNN 20-step in Model Hub for higher quality. 2-step DMD2 does not support LoRA (Viggle v0.2.1 &amp; LightX2V 4-step Lightning require GGUF).</string>
+    <string name="image_input_generation_panels_qwen_gguf_lora_title">Built-in speed LoRAs (GGUF / FP8 base)</string>
+    <string name="image_input_generation_panels_qwen_gguf_viggle_action">Download Viggle v0.2.1 (6-step)</string>
+    <string name="image_input_generation_panels_qwen_gguf_lightx2v_v1_action">Download LightX2V v1 (4-step · 67 MB)</string>
+    <string name="image_input_generation_panels_qwen_gguf_lightx2v_v2_rl_action">Download LightX2V v2 RL (4-step)</string>
+    <string name="image_input_generation_panels_qwen_gguf_lora_note">Supports Viggle v0.2.1 (6-step recommended), LightX2V 4-step Lightning, or locally imported LoRAs.</string>
     <string name="image_input_generation_panels_convrot_npu_weight_label">ConvRot W4A4 NPU weight</string>
     <string name="image_input_generation_panels_convrot_npu_weight_hint">Use optional INT4 ConvRot quantized weights with NPU / RAM parameter cache (falls back automatically if unsupported).</string>
+    <string name="image_input_generation_panels_qwen_weight_switcher_title">Single-weight switch (shared VAE / text encoder)</string>
+    <string name="image_input_generation_panels_qwen_weight_default_label">Bundle default</string>
+    <string name="image_input_generation_panels_qwen_weight_installed_suffix">Installed</string>
+    <string name="image_input_generation_panels_qwen_weight_reuse_suffix">Instant link</string>
+    <string name="image_input_generation_panels_qwen_weight_reuse_action">Reuse local weight (0 extra disk space)</string>
+    <string name="image_input_generation_panels_qwen_weight_download_action">Download weight only (~%1$s GB)</string>
+    <string name="image_input_generation_panels_qwen_weight_switcher_hint">Switch weights without re-downloading VAE / Qwen3-VL-8B / mmproj (saves ~6.62 GB). Cross-bundle installs also hard-link identical verified components.</string>
 
     <!-- External photo UltraFix import wizard -->
     <string name="image_input_generation_panels_ultrafix_import_action">Import Photo for UltraFix</string>

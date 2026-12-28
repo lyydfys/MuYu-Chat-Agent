@@ -127,6 +127,8 @@ internal fun profileTemplate(
     )
     "mnn.sana-edit.v2" -> sanaEditProfile(profileId, fingerprint)
     "mnn.qwen-image-2.1.opencl" -> qwenImage21MnnProfile(profileId, fingerprint)
+    "qi21.qwen-image-2.1.dmd2.q4" -> qwenImage21Dmd2Profile(profileId, fingerprint, "dit_dmd2_2step.qi21")
+    "qi21.qwen-image-2.1.dmd2.q8" -> qwenImage21Dmd2Profile(profileId, fingerprint, "dit_dmd2_2step_q8.qi21")
     "sdcpp.sd-turbo" -> sdcppProfile(profileId, fingerprint, LocalImageModelFamily.SD_TURBO, ImageModelVariant.SD_TURBO, 4, 1.0, ImageSchedulerAlgorithm.EULER_A, supportsNegativePrompt = false)
     "sdcpp.z-image-turbo" -> sdcppProfile(profileId, fingerprint, LocalImageModelFamily.Z_IMAGE, ImageModelVariant.Z_IMAGE_TURBO, 8, 1.0, ImageSchedulerAlgorithm.FLOW_MATCH, supportsNegativePrompt = false, maxPromptTokens = 512)
     "sdcpp.z-image-turbo-fp8" -> sdcppProfile(profileId, fingerprint, LocalImageModelFamily.Z_IMAGE, ImageModelVariant.Z_IMAGE_TURBO, 8, 1.0, ImageSchedulerAlgorithm.FLOW_MATCH, 1024, supportsNegativePrompt = false, maxPromptTokens = 512)
@@ -146,7 +148,7 @@ internal fun profileTemplate(
         size = 1024,
         textEncoder = "Qwen_Qwen3-VL-8B-Instruct-Q4_0.gguf",
         unet = "dit.safetensors",
-        supportsLivePreview = true
+        supportsLivePreview = false
     )
     "sdcpp.qwen-image-2.1-fp8" -> qwenImage21GgufProfile(
         profileId = profileId,
@@ -158,7 +160,7 @@ internal fun profileTemplate(
         size = 1024,
         textEncoder = "Qwen_Qwen3-VL-8B-Instruct-Q4_0.gguf",
         unet = "dit.safetensors",
-        supportsLivePreview = true
+        supportsLivePreview = false
     )
     "sdcpp.longcat-image" -> sdcppProfile(profileId, fingerprint, LocalImageModelFamily.LONGCAT_IMAGE, ImageModelVariant.LONGCAT_IMAGE, 20, 5.0, ImageSchedulerAlgorithm.FLOW_MATCH, 1024, RecommendedImageDefaults.LONGCAT_IMAGE_NEGATIVE_PROMPT, maxPromptTokens = 512)
     "sdcpp.ernie-image-turbo" -> sdcppProfile(profileId, fingerprint, LocalImageModelFamily.ERNIE_IMAGE, ImageModelVariant.ERNIE_IMAGE_TURBO, 8, 1.0, ImageSchedulerAlgorithm.FLOW_MATCH, 1024, supportsNegativePrompt = false, maxPromptTokens = 512)

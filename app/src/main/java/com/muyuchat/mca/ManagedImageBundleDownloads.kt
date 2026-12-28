@@ -33,9 +33,37 @@ internal suspend fun ManagedModelDownloadInstaller.downloadRecommendedImageBundl
                     ?: error("生图引擎包缺少 diffusion 主模型。")
                 val bundleDir = localImageModelStore.managedBundleDirFor(modelBundleSourceIdentity(components, "image:" + bundle.runtime.name))
                 val candidateDir = File(bundleDir.parentFile, ".${bundleDir.name}.candidate")
+                val reuseCandidateRoots = ManagedImageComponentReuse.collectCandidateBundleRoots(
+                    models = localImageModelStore.loadModels(discover = false),
+                    excludeRoots = setOf(bundleDir, candidateDir)
+                )
+                val reusedBytesByPath = mutableMapOf<String, Long>()
                 val installer = ModelBundleInstaller(
                     BundleComponentDownloader { remote, tempFile, finalFile, onProgress ->
-                        downloader.download(remote, tempFile, finalFile, onProgress)
+                        val reused = ManagedImageComponentReuse.tryReuseComponent(
+                            bundleRoots = reuseCandidateRoots,
+                            expectedSizeBytes = remote.sizeBytes,
+                            expectedSha256 = remote.sha256,
+                            targetFile = finalFile
+                        )
+                        if (reused != null) {
+                            reusedBytesByPath[remote.relativePath] = reused
+                            val doneSnapshot = DownloadTaskSnapshot(
+                                repoId = remote.repoId,
+                                revision = remote.revision,
+                                fileName = remote.name,
+                                url = remote.downloadUrl,
+                                expectedLength = reused,
+                                downloadedBytes = reused,
+                                status = DownloadStatus.DONE,
+                                tempFile = tempFile,
+                                finalFile = finalFile
+                            )
+                            onProgress(doneSnapshot)
+                            doneSnapshot
+                        } else {
+                            downloader.download(remote, tempFile, finalFile, onProgress)
+                        }
                     }
                 )
                 val plan = installer.plan(candidateDir, components)
@@ -75,12 +103,23 @@ internal suspend fun ManagedModelDownloadInstaller.downloadRecommendedImageBundl
                                 knownTotalBytes, downloadedBytesByPath.values.sum(), snapshot.speedBytesPerSecond
                             ),
                                 downloadStatus = if (snapshot.status == DownloadStatus.DONE) DownloadStatus.RUNNING else snapshot.status,
-                                statusMessage = "正在下载生图组件 ${(targetIndex + 1).coerceAtLeast(1)}/${plan.targets.size}：${target?.remote?.kindLabel() ?: "组件"} · $progressPath"
+                                statusMessage = if (reusedBytesByPath.containsKey(progressPath)) {
+                                    "已直接复用本地同校验组件 ${(targetIndex + 1).coerceAtLeast(1)}/${plan.targets.size}（累计免下载 ${"%.2f".format(reusedBytesByPath.values.sum() / 1_000_000_000.0)} GB）· $progressPath"
+                                } else {
+                                    "正在下载生图组件 ${(targetIndex + 1).coerceAtLeast(1)}/${plan.targets.size}：${target?.remote?.kindLabel() ?: "组件"} · $progressPath"
+                                }
                             )
                         }
                     }
                 }
-                busy("下载完成，正在校验组件并自动导入本地生图模型…")
+                val totalReusedBytes = reusedBytesByPath.values.sum()
+                busy(
+                    if (totalReusedBytes > 0L) {
+                        "下载完成（复用本地组件 ${"%.2f".format(totalReusedBytes / 1_000_000_000.0)} GB），正在校验并自动导入…"
+                    } else {
+                        "下载完成，正在校验组件并自动导入本地生图模型…"
+                    }
+                )
                 integrityPassed()
                 try {
                     val primaryFile = if (reusableArchive) savedArchive else

@@ -27,6 +27,7 @@ data class LocalImageGenerationOptions(
     val vaeConvDirect: Boolean? = null,
     val diffusionConvDirect: Boolean? = null,
     val isConvRot: Boolean? = null,
+    val qwenWeightVariant: String? = null,
     val preserveAlpha: Boolean? = null,
     val tokenEmbeddingMode: String? = null,
     val memoryMode: Int? = null,
@@ -70,6 +71,7 @@ data class LocalImageGenerationOptions(
         vaeConvDirect?.let { put("vaeConvDirect", it) }
         diffusionConvDirect?.let { put("diffusionConvDirect", it) }
         isConvRot?.let { put("isConvRot", it) }
+        qwenWeightVariant?.let { put("qwenWeightVariant", it) }
         preserveAlpha?.let { put("preserveAlpha", it) }
         tokenEmbeddingMode?.let { put("tokenEmbeddingMode", it) }
         memoryMode?.let { put("memoryMode", it) }
@@ -180,6 +182,11 @@ data class LocalImageGenerationOptions(
                 vaeConvDirect = optionalBoolean("vaeConvDirect"),
                 diffusionConvDirect = optionalBoolean("diffusionConvDirect"),
                 isConvRot = optionalBoolean("isConvRot"),
+                qwenWeightVariant = optionalString("qwenWeightVariant")?.lowercase()?.also { variantId ->
+                    require(QwenImage21WeightCatalog.isKnownVariantId(variantId)) {
+                        "Unknown qwenWeightVariant: $variantId"
+                    }
+                },
                 preserveAlpha = optionalBoolean("preserveAlpha"),
                 tokenEmbeddingMode = optionalString("tokenEmbeddingMode", preserveBlank = true),
                 memoryMode = optionalInt("memoryMode"),

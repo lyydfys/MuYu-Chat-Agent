@@ -11,6 +11,7 @@ import com.muyuchat.core.agent.contract.AgentToolResult
 import com.muyuchat.core.agent.contract.AgentToolSideEffect
 import com.muyuchat.core.agent.contract.FrozenToolCommand
 import com.muyuchat.mca.agent.live.AgentLiveController
+import com.muyuchat.mca.agent.live.AgentTaskExecutionPolicy
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -40,7 +41,25 @@ import org.json.JSONObject
  */
 class AgentVirtualScreenTool(
     private val port: AgentVirtualScreenPort,
-    private val preferVirtual: () -> Boolean? = { null }
+    private val preferVirtual: () -> Boolean? = { null },
+    private val taskPolicy: () -> AgentTaskExecutionPolicy? = { null },
+    /**
+     * Per-run policy resolver so concurrent runs on one shared catalog never clobber each other's
+     * frozen execution surface. Takes strict precedence over [taskPolicy] and [preferVirtual].
+     */
+    private val taskPolicyForRun: ((String) -> AgentTaskExecutionPolicy?)? = null,
+    /** Reports whether the main-screen execution channel is currently ready for user-confirmed switch. */
+    private val mainScreenReady: () -> Boolean = { true },
+    /**
+     * Optional callback invoked whenever a call fails with `EXECUTION_SURFACE_MISMATCH`, allowing
+     * the host to publish the explicit 3-button confirmation prompt.
+     */
+    private val onSurfaceMismatch: ((
+        runId: String,
+        requestedSurface: String,
+        reason: String,
+        canOfferMainScreenSwitch: Boolean
+    ) -> Unit)? = null
 ) : AgentToolExecutor,
     com.muyuchat.core.agent.runtime.run.AgentTypedScopeSource {
 
@@ -73,14 +92,21 @@ class AgentVirtualScreenTool(
                     "The virtual screen tool needs a supported action and the fields that " +
                         "action requires."
                 )
-            // 一次 run 一块屏：并发放开后两条 run 各自要独立的隐藏屏，否则会互相点乱。
-            if (call.action != ACTION_STATUS && call.action != ACTION_CLOSE && preferVirtual() == false) {
-                return@runBuiltInTool AgentToolResults.failure(
-                    command, descriptor, "EXECUTION_SURFACE_MISMATCH",
-                    "Main screen selected. Use device.screen or ask the user to switch to the virtual screen."
+            val sessionKey = context.runId
+            val frozenPolicy = resolvePolicy(sessionKey)
+            val isVirtualPreferred = frozenPolicy?.preferVirtualScreen ?: preferVirtual()
+            if (call.action != ACTION_STATUS && call.action != ACTION_CLOSE && isVirtualPreferred == false) {
+                val reason = "Main screen selected. Use device.screen or ask the user to switch to the virtual screen."
+                onSurfaceMismatch?.invoke(sessionKey, "main_screen", reason, false)
+                return@runBuiltInTool surfaceMismatchFailure(
+                    command = command,
+                    descriptor = descriptor,
+                    requestedSurface = "main_screen",
+                    canOfferMainScreenSwitch = false,
+                    reason = reason,
+                    guiOutcome = GuiActionOutcome.TAKEOVER_REQUIRED.name
                 )
             }
-            val sessionKey = context.runId
             when (call.action) {
                 ACTION_OPEN -> AgentLiveController.notifyAgentAction(
                     sessionKey,
@@ -100,7 +126,7 @@ class AgentVirtualScreenTool(
             }
             val outcome = when (call.action) {
                 ACTION_STATUS -> port.status(sessionKey)
-                ACTION_OPEN -> withTransientRetry {
+                ACTION_OPEN -> withTransientRetry(sessionKey) {
                     port.open(
                         sessionKey = sessionKey,
                         packageName = call.packageName,
@@ -111,10 +137,10 @@ class AgentVirtualScreenTool(
                     )
                 }
                 ACTION_SEE -> port.see(sessionKey, call.waitMs ?: DEFAULT_SEE_WAIT_MS)
-                ACTION_TAP -> withTransientRetry {
+                ACTION_TAP -> withTransientRetry(sessionKey) {
                     port.tap(sessionKey, call.x ?: 1, call.y ?: 1)
                 }
-                ACTION_SWIPE -> withTransientRetry {
+                ACTION_SWIPE -> withTransientRetry(sessionKey) {
                     port.swipe(
                         sessionKey = sessionKey,
                         x1 = call.x ?: 1,
@@ -125,7 +151,7 @@ class AgentVirtualScreenTool(
                     )
                 }
                 // parseCall 已保证 key 动作一定有合法的 keyName。
-                ACTION_KEY -> withTransientRetry {
+                ACTION_KEY -> withTransientRetry(sessionKey) {
                     port.key(sessionKey, call.keyName.orEmpty())
                 }
                 ACTION_CLOSE -> port.close(sessionKey)
@@ -154,6 +180,14 @@ class AgentVirtualScreenTool(
                         .put("displayId", outcome.displayId)
                         .put("width", outcome.widthPx)
                         .put("height", outcome.heightPx)
+                        .put(
+                            "guiOutcome",
+                            if (outcome.privilegeReady) {
+                                GuiActionOutcome.SATISFIED.name
+                            } else {
+                                GuiActionOutcome.REPLAN_REQUIRED.name
+                            }
+                        )
                         .also { data -> outcome.detail?.let { data.put("detail", it) } }
                 )
 
@@ -174,6 +208,14 @@ class AgentVirtualScreenTool(
                         .put("width", outcome.widthPx)
                         .put("height", outcome.heightPx)
                         .put("hostsTasks", outcome.hostsTasks)
+                        .put(
+                            "guiOutcome",
+                            if (outcome.hostsTasks) {
+                                GuiActionOutcome.SATISFIED.name
+                            } else {
+                                GuiActionOutcome.UNSATISFIED.name
+                            }
+                        )
                         .also { data -> outcome.launched?.let { data.put("launched", it) } }
                 )
 
@@ -182,6 +224,11 @@ class AgentVirtualScreenTool(
                         // 与 device.screen 同一条预算规则：装不下就明确告诉模型"没有图"，
                         // 而不是塞一张截断的图进去，把整条观察一起毁掉。
                         AgentToolJson.utf8Size(candidate) <= AgentScreenTool.MAX_IMAGE_DATA_URL_BYTES
+                    }
+                    val seeOutcome = if (outcome.text.isNotBlank() || image != null) {
+                        GuiActionOutcome.SATISFIED
+                    } else {
+                        GuiActionOutcome.STALE_SCREEN
                     }
                     AgentToolResults.success(
                         command = command,
@@ -192,7 +239,9 @@ class AgentVirtualScreenTool(
                             "已抓取虚拟屏画面（含截图）。"
                         },
                         data = JSONObject().put("text", outcome.text).also { data ->
-                            data.put("width", outcome.widthPx).put("height", outcome.heightPx)
+                            data.put("width", outcome.widthPx)
+                                .put("height", outcome.heightPx)
+                                .put("guiOutcome", seeOutcome.name)
                             if (image != null) {
                                 data.put("imageDataUrl", image)
                             } else if (outcome.imageDataUrl != null) {
@@ -211,30 +260,94 @@ class AgentVirtualScreenTool(
                     )
                 }
 
-                is AgentVirtualScreenOutcome.Done -> AgentToolResults.success(
-                    command = command,
-                    descriptor = descriptor,
-                    summary = outcome.detail,
-                    data = JSONObject().put("ok", true)
-                )
+                is AgentVirtualScreenOutcome.Done -> {
+                    val isBlindInputAction = call.action == ACTION_TAP ||
+                        call.action == ACTION_SWIPE ||
+                        call.action == ACTION_KEY
+                    AgentToolResults.success(
+                        command = command,
+                        descriptor = descriptor,
+                        summary = outcome.detail,
+                        data = JSONObject()
+                            .put("ok", true)
+                            // Blind tap/swipe/key cannot claim SATISFIED until verified via `see`.
+                            .put(
+                                "guiOutcome",
+                                if (isBlindInputAction) {
+                                    GuiActionOutcome.REPLAN_REQUIRED.name
+                                } else {
+                                    GuiActionOutcome.SATISFIED.name
+                                }
+                            )
+                            .also { data ->
+                                if (isBlindInputAction) {
+                                    data.put("requiresObservation", true)
+                                }
+                            }
+                    )
+                }
 
-                is AgentVirtualScreenOutcome.Unavailable -> AgentToolResults.failure(
-                    command,
-                    descriptor,
-                    ERROR_UNAVAILABLE,
-                    // 不能在这里写死「去启动外部特权服务」：主路径是 App 内置特权通道，
-                    // 2026-11-18 真机就是因为这句把用户引去了一个根本不存在的开关。
-                    // 具体下一步由产生该 outcome 的那一层写进 reason（内置通道/后备通道各自知道）。
-                    "虚拟屏不可用：${outcome.reason} " +
+                is AgentVirtualScreenOutcome.Unavailable -> {
+                    val reason = "虚拟屏不可用：${outcome.reason} " +
                         "请把这段原因如实转述给用户，并按其中的下一步操作；不要自行推测别的原因。"
-                )
+                    if (frozenPolicy?.preferVirtualScreen == true) {
+                        val canOfferSwitch = mainScreenReady()
+                        val fullReason = "$reason 未经用户确认不会自动切换到主屏。"
+                        onSurfaceMismatch?.invoke(
+                            sessionKey,
+                            "virtual_screen",
+                            fullReason,
+                            canOfferSwitch
+                        )
+                        surfaceMismatchFailure(
+                            command = command,
+                            descriptor = descriptor,
+                            requestedSurface = "virtual_screen",
+                            canOfferMainScreenSwitch = canOfferSwitch,
+                            reason = fullReason,
+                            guiOutcome = GuiActionOutcome.TAKEOVER_REQUIRED.name
+                        )
+                    } else {
+                        virtualScreenFailure(
+                            command = command,
+                            descriptor = descriptor,
+                            errorCode = ERROR_UNAVAILABLE,
+                            reason = reason,
+                            guiOutcome = GuiActionOutcome.TAKEOVER_REQUIRED.name
+                        )
+                    }
+                }
 
-                is AgentVirtualScreenOutcome.Failed -> AgentToolResults.failure(
-                    command,
-                    descriptor,
-                    outcome.code,
-                    outcome.message
-                )
+                is AgentVirtualScreenOutcome.Failed -> {
+                    val isDisplayCreateFailure = outcome.code == "DISPLAY_CREATE_FAILED" ||
+                        outcome.code == "VIRTUAL_SCREEN_UNAVAILABLE"
+                    if (isDisplayCreateFailure && frozenPolicy?.preferVirtualScreen == true) {
+                        val canOfferSwitch = mainScreenReady()
+                        val fullReason = "${outcome.message} 未经用户确认不会自动切换到主屏。"
+                        onSurfaceMismatch?.invoke(
+                            sessionKey,
+                            "virtual_screen",
+                            fullReason,
+                            canOfferSwitch
+                        )
+                        surfaceMismatchFailure(
+                            command = command,
+                            descriptor = descriptor,
+                            requestedSurface = "virtual_screen",
+                            canOfferMainScreenSwitch = canOfferSwitch,
+                            reason = fullReason,
+                            guiOutcome = GuiActionOutcome.TAKEOVER_REQUIRED.name
+                        )
+                    } else {
+                        virtualScreenFailure(
+                            command = command,
+                            descriptor = descriptor,
+                            errorCode = outcome.code,
+                            reason = outcome.message,
+                            guiOutcome = GuiActionOutcome.UNSATISFIED.name
+                        )
+                    }
+                }
             }
         }
 
@@ -247,7 +360,11 @@ class AgentVirtualScreenTool(
      * 只重试**瞬时类**结果：`Unavailable` 与 `PRIVILEGE_UNAVAILABLE`。
      * 参数错误、坐标越界这类确定性失败重试一百次也一样，重试它们只会拖慢失败反馈。
      */
+    private fun resolvePolicy(runId: String): AgentTaskExecutionPolicy? =
+        taskPolicyForRun?.invoke(runId) ?: taskPolicy()
+
     private suspend fun withTransientRetry(
+        runId: String,
         block: suspend () -> AgentVirtualScreenOutcome
     ): AgentVirtualScreenOutcome {
         val first = block()
@@ -257,14 +374,11 @@ class AgentVirtualScreenTool(
             else -> false
         }
         if (!transient) return first
-        // 真机证据（2026-11-15）：隐藏显示本身**已经创建成功**（SurfaceFlinger 有
-        // `display[name:dsh-vscreen] 720x1280` 记录），失败的是随后那步
-        // `am start --display N` —— 它要启一个 rish 子进程。子进程偶尔起不来，
-        // 只重试一次往往还在同一个抖动窗口里，所以给到三次、间隔递增。
         var latest = first
         repeat(TRANSIENT_RETRY_ATTEMPTS) { attempt ->
             kotlinx.coroutines.delay(TRANSIENT_RETRY_DELAY_MILLIS * (attempt + 1))
-            if (preferVirtual() == false) {
+            val isVirtualPreferred = resolvePolicy(runId)?.preferVirtualScreen ?: preferVirtual()
+            if (isVirtualPreferred == false) {
                 return AgentVirtualScreenOutcome.Failed(
                     "EXECUTION_SURFACE_MISMATCH", "Virtual screen retry cancelled after switching screens."
                 )
@@ -475,3 +589,37 @@ internal const val VIRTUAL_SCREEN_OPERATION: String = "virtual_screen"
 
 internal const val VIRTUAL_SCREEN_SCOPE_SUMMARY: String =
     "在隐藏的虚拟屏上启动应用并操作它（不动你正在看的屏幕）"
+
+private fun virtualScreenFailure(
+    command: FrozenToolCommand,
+    descriptor: AgentToolDescriptor,
+    errorCode: String,
+    reason: String,
+    guiOutcome: String
+): AgentToolResult {
+    val data = JSONObject().put("guiOutcome", guiOutcome)
+    val envelope = JSONObject()
+        .put("schemaVersion", AgentToolResults.TOOL_RESULT_SCHEMA_VERSION)
+        .put("invocationId", command.invocationId)
+        .put("toolKey", descriptor.toolKey)
+        .put("toolVersion", descriptor.version)
+        .put("ok", false)
+        .put("status", com.muyuchat.core.agent.contract.AgentToolResultStatus.FAILED.name)
+        .put("summary", reason)
+        .put("data", data)
+        .put("artifactRefs", JSONArray())
+        .put("truncated", false)
+        .put("errorCode", errorCode)
+        .put("possibleSideEffects", false)
+        .put("fullResultRef", JSONObject.NULL)
+    return AgentToolResult(
+        status = com.muyuchat.core.agent.contract.AgentToolResultStatus.FAILED,
+        summary = reason,
+        dataJson = AgentToolJson.canonical(envelope),
+        artifactIds = emptyList(),
+        truncated = false,
+        errorCode = errorCode,
+        possibleSideEffects = false,
+        fullResultRef = null
+    )
+}

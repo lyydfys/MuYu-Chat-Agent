@@ -8,11 +8,13 @@
     CAPABILITY_UNAVAILABLE instead of a fake success on older platforms).
   - flagRetrieveInteractiveWindows + flagIncludeNotImportantViews: the reference reads the whole
     active window; without them many list rows and compose semantics disappear.
-  - notificationTimeout=100: the service only tracks foreground package/window identity and
-    invalidates stale node references; it does not build a second UI.
+  - accessibilityEventTypes: state/window/content/scroll/text/click events drive bounded
+    action-verification and page-settle observation without polling loops or a second UI.
+  - notificationTimeout=100: the service tracks foreground package/window identity, invalidates
+    stale node references on window changes only, and wakes event-driven waiters.
 -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
-    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged|typeWindowsChanged"
+    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged|typeWindowsChanged|typeViewScrolled|typeViewTextChanged|typeViewClicked"
     android:accessibilityFeedbackType="feedbackGeneric"
     android:accessibilityFlags="flagReportViewIds|flagRetrieveInteractiveWindows|flagIncludeNotImportantViews"
     android:canPerformGestures="true"

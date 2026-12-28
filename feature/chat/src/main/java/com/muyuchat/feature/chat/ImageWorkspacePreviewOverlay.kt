@@ -76,6 +76,8 @@ internal fun BoxScope.ImageWorkspacePreviewSection(
     onSetImageAssetFavorite: (String, Boolean) -> Unit,
     onRecreateImageAsset: (String) -> Unit,
     onOpenGenerationCanvas: () -> Unit,
+    onDismissGenerationCanvas: () -> Unit = {},
+    onReturnToCreateTab: () -> Unit = {},
     onSetPendingConversationPrompt: (String) -> Unit,
     onImageToVideo: ((String, String) -> Unit)? = null
 ) {
@@ -95,11 +97,20 @@ internal fun BoxScope.ImageWorkspacePreviewSection(
         stringResource(R.string.image_workspace_preview_overlay_preset_applied)
     val selectedModel = imageModels.firstOrNull { it.id == selectedImageModelId }
     val generationActionsEnabled = jobs.none(ImageGenerationUiJob::isWorking) &&
-        image.uriString.startsWith("content://", ignoreCase = true)
-    val canUseAsImg2Img = generationActionsEnabled &&
-        ImageGenerationUiTaskMode.IMG2IMG in supportedTaskModes
+        (image.uriString.startsWith("content://", ignoreCase = true) ||
+            image.uriString.startsWith("file://", ignoreCase = true))
+    val targetInputMode = when {
+        ImageGenerationUiTaskMode.IMG2IMG in supportedTaskModes -> ImageGenerationUiTaskMode.IMG2IMG
+        ImageGenerationUiTaskMode.EDIT in supportedTaskModes -> ImageGenerationUiTaskMode.EDIT
+        else -> null
+    }
+    val canUseAsImg2Img = generationActionsEnabled && targetInputMode != null
     val ultraFixTargetSize = selectedModel
-        ?.takeIf { !selectedImageModelIsCloud && canUseAsImg2Img }
+        ?.takeIf {
+            !selectedImageModelIsCloud &&
+                generationActionsEnabled &&
+                ImageGenerationUiTaskMode.IMG2IMG in supportedTaskModes
+        }
         ?.ultraFixTargetSizeForSourceOrNull(image.width, image.height)
     val sourcePresetFields = image.generationPreset
         ?.let(::availableImageGenerationPresetFields)
@@ -158,11 +169,13 @@ internal fun BoxScope.ImageWorkspacePreviewSection(
         canUseAsImg2Img = canUseAsImg2Img,
         canUseUltraFix = ultraFixTargetSize != null,
         onUseAsImg2Img = {
+            val mode = targetInputMode ?: return@ImageAssetPreviewOverlay
             onUseImageAsGenerationInput(image.uriString, image.width, image.height)
-            onTaskModeChange(ImageGenerationUiTaskMode.IMG2IMG)
+            onTaskModeChange(mode)
             onUltraFixEnabledChange(false)
             image.generationPrompt.takeIf(String::isNotBlank)?.let(onPromptChange)
-            onOpenGenerationCanvas()
+            onDismissGenerationCanvas()
+            onReturnToCreateTab()
             onDismissPreview()
         },
         onUseUltraFix = onUseUltraFix@ {
@@ -173,7 +186,8 @@ internal fun BoxScope.ImageWorkspacePreviewSection(
             onWidthTextChange(target.first.toString())
             onHeightTextChange(target.second.toString())
             image.generationPrompt.takeIf(String::isNotBlank)?.let(onPromptChange)
-            onOpenGenerationCanvas()
+            onDismissGenerationCanvas()
+            onReturnToCreateTab()
             onDismissPreview()
         },
         onImportUpscaler = onImportUpscaler,

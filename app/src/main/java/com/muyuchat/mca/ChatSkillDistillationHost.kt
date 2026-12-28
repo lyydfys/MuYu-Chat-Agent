@@ -13,6 +13,7 @@ import com.muyuchat.mca.agent.live.AgentLiveConfig
 import com.muyuchat.mca.agent.live.AgentLiveController
 import com.muyuchat.mca.overlay.live.AgentLiveOverlayService
 import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import com.muyuchat.feature.chat.ChatAgentLiveSnapshot
 import com.muyuchat.mca.agent.live.AgentLiveState
 import kotlinx.coroutines.flow.SharingStarted
@@ -29,6 +30,14 @@ import kotlinx.coroutines.flow.stateIn
 @Composable
 internal fun ChatSkillDistillationHost(
     distillation: ChatSkillDistillation,
+    onSelectedTemplateChanged: (String?) -> Unit = {},
+    onSwitchRunToMainScreen: suspend (String) -> Boolean = { false },
+    onRetryVirtualScreen: suspend (String) -> Unit = {},
+    onEndRunFromMismatch: suspend (String) -> Unit = {},
+    onRecoverRun: suspend (String) -> Unit = {},
+    onRecoverUnappliedInterjection: suspend (String, String) -> Unit = { _, _ -> },
+    onEditQueuedInterjection: suspend (String, Long, String, String) -> String? = { _, _, _, _ -> "unavailable" },
+    onRetractQueuedInterjection: suspend (String, Long, String) -> String? = { _, _, _ -> "unavailable" },
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current.applicationContext
@@ -46,6 +55,11 @@ internal fun ChatSkillDistillationHost(
                 .map { it.chatSnapshot() }
                 .stateIn(bridgeScope, SharingStarted.WhileSubscribed(), AgentLiveController.state.value.chatSnapshot())
 
+            override val fastGuiEnabled: StateFlow<Boolean> =
+                AgentLiveConfig.settings
+                    .map { it.fastGuiModeEnabled }
+                    .stateIn(bridgeScope, SharingStarted.Eagerly, AgentLiveConfig.settings.value.fastGuiModeEnabled)
+
             override fun selectExecutionSurface(virtual: Boolean) {
                 AgentLiveConfig.update(context) { it.copy(preferVirtualScreen = virtual) }
             }
@@ -59,6 +73,67 @@ internal fun ChatSkillDistillationHost(
                 if (!AgentLiveController.expandVirtualScreen(runId)) return
                 AgentLiveOverlayService.start(context)
             }
+
+            override fun onFocusRun(runId: String) {
+                AgentLiveController.focusRun(runId)
+            }
+
+            override fun onSwitchRunToMainScreen(runId: String) {
+                bridgeScope.launch { onSwitchRunToMainScreen(runId) }
+            }
+
+            override fun onRetryVirtualScreen(runId: String) {
+                bridgeScope.launch { onRetryVirtualScreen(runId) }
+            }
+
+            override fun onEndRunFromMismatch(runId: String) {
+                bridgeScope.launch { onEndRunFromMismatch(runId) }
+            }
+
+            override fun onRecoverRun(runId: String) {
+                bridgeScope.launch { onRecoverRun(runId) }
+            }
+
+            override fun onRecoverUnappliedInterjection(runId: String, commandId: String) {
+                bridgeScope.launch { onRecoverUnappliedInterjection(runId, commandId) }
+            }
+
+            override fun onEditQueuedInterjection(
+                runId: String,
+                expectedRunRevision: Long,
+                interjectionId: String,
+                text: String,
+                onResult: (String?) -> Unit
+            ) {
+                bridgeScope.launch {
+                    val err = runCatching {
+                        onEditQueuedInterjection(runId, expectedRunRevision, interjectionId, text)
+                    }.getOrElse { it.message ?: "edit_failed" }
+                    onResult(err)
+                }
+            }
+
+            override fun onRetractQueuedInterjection(
+                runId: String,
+                expectedRunRevision: Long,
+                interjectionId: String,
+                onResult: (String?) -> Unit
+            ) {
+                bridgeScope.launch {
+                    val err = runCatching {
+                        onRetractQueuedInterjection(runId, expectedRunRevision, interjectionId)
+                    }.getOrElse { it.message ?: "retract_failed" }
+                    onResult(err)
+                }
+            }
+
+            override fun onSelectedTemplateChanged(templateId: String?) {
+                onSelectedTemplateChanged(templateId)
+                AgentLiveController.notifyAgentAction(
+                    null,
+                    if (templateId.isNullOrBlank()) "Agent 实时副驾就绪" else "已绑定模板：$templateId"
+                )
+            }
         }
     }
     CompositionLocalProvider(
@@ -70,5 +145,38 @@ internal fun ChatSkillDistillationHost(
 }
 
 private fun AgentLiveState.chatSnapshot() = ChatAgentLiveSnapshot(
-    activeRunId.takeIf { isRunning }, virtualScreen?.sessionKey, statusText
+    runId = activeRunId.takeIf { isRunning },
+    screenOwner = virtualScreen?.sessionKey,
+    status = statusText,
+    surfaceLabel = activeSurfaceLabel,
+    registeredRuns = registeredRuns.map {
+        com.muyuchat.feature.chat.ChatAgentLiveRunSummary(
+            runId = it.runId,
+            chatId = it.chatId,
+            surfaceLabel = it.surfaceLabel,
+            status = it.statusText,
+            isFocused = it.isFocused,
+            pending = it.pending
+        )
+    },
+    steeringReceipt = steeringReceipt?.let {
+        com.muyuchat.feature.chat.ChatAgentSteeringReceipt(
+            runId = it.runId,
+            status = it.status.name,
+            detail = it.detail,
+            commandId = it.commandId
+        )
+    },
+    surfaceMismatch = surfaceMismatch?.let {
+        com.muyuchat.feature.chat.ChatAgentSurfaceMismatch(
+            runId = it.runId,
+            requestedSurface = it.requestedSurface,
+            reason = it.reason,
+            canOfferMainScreenSwitch = it.canOfferMainScreenSwitch
+        )
+    },
+    taskGoal = taskGoal,
+    activeApp = activeApp,
+    currentSubTask = currentSubTask,
+    waitingReason = waitingReason
 )

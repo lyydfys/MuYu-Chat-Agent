@@ -75,7 +75,8 @@ internal class ChatModelCoordinator(
     fun updateCloudApiKey(value: String) = applyCloudApiKey(cloudModelConfigPort, value)
     fun updateCloudChatModel(value: String) = applyCloudChatModel(cloudModelConfigPort, value)
     fun updateCloudSupportsVision(value: Boolean) = applyCloudSupportsVision(cloudModelConfigPort, value)
-    fun generationParamsForChatModel(modelId: String): GenerationParams = cloudChatModelGenerationParams(port = cloudModelConfigPort, modelId = modelId)
+    fun generationParamsForChatModel(modelId: String): GenerationParams =
+        modelGenerationProfileStore.load(ModelGenerationProfileKey.local(modelId), store.current.params)
     fun updateCloudSupportsTools(value: Boolean) = applyCloudSupportsTools(port = cloudModelConfigPort, value = value)
     fun updateCloudStreaming(value: Boolean) = applyCloudStreaming(port = cloudModelConfigPort, value = value)
     fun updateCloudImageModel(value: String) = applyCloudImageModel(port = cloudModelConfigPort, value = value)
@@ -117,7 +118,7 @@ internal class ChatModelCoordinator(
         )
         val updated = current.withChatBackend(family, backendId)
         persistModelGenerationParams(ChatBackend.LOCAL, modelId, updated)
-        if (store.current.loadedModelId == modelId) {
+        if (store.current.loadedModelId == modelId && store.current.selectedChatBackend == ChatBackend.LOCAL) {
             updateParams(updated)
             cancelDirectParameterStageJob()
             store.update {

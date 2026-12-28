@@ -86,6 +86,7 @@ internal fun DshFloatingBall(
     showConsole: Boolean,
     onExit: () -> Unit,
     onOpenConsole: () -> Unit,
+    onManageComponent: (() -> Unit)? = null,
     modelSwitch: DshModelSwitchPort? = null,
     /** Current state of the app-outside display switch, mirrored in the ball menu. */
     overlayEnabled: Boolean = false,
@@ -184,6 +185,7 @@ internal fun DshFloatingBall(
         val actionRowCount = 1 +
             (if (modelSwitch != null) 1 else 0) +
             (if (showConsole) 1 else 0) +
+            (if (onManageComponent != null) 1 else 0) +
             (if (onToggleOverlay != null) 1 else 0) +
             (if (onOpenOverlayPanel != null) 1 else 0)
         val panelHeight = 52.dp * actionRowCount
@@ -239,6 +241,17 @@ internal fun DshFloatingBall(
                             onClick = {
                                 expanded = false
                                 onOpenConsole()
+                            }
+                        )
+                    }
+                    if (onManageComponent != null) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+                        BallActionRow(
+                            label = "运行组件",
+                            icon = McaIcons.Settings,
+                            onClick = {
+                                expanded = false
+                                onManageComponent()
                             }
                         )
                     }

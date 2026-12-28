@@ -38,21 +38,23 @@ class AdbIdentity private constructor(private val keyPair: KeyPair) {
     }.getOrDefault(ByteArray(0))
 
     /**
-     * adb's `RSAPublicKey` structure, little-endian:
-     * `uint32 len | uint32 n0inv | uint8 n[len] | uint8 rr[len]`.
+     * AOSP `RSAPublicKey` structure (`libcrypto_utils/android_pubkey.h`), little-endian:
+     * `uint32 modulus_size_words | uint32 n0inv | uint8 modulus[256] | uint8 rr[256] | uint32 exponent`.
      *
-     * `n` is the modulus (LE, zero padded to `len`), `n0inv = -1/n mod 2^32` and `rr = R^2 mod n`
-     * with `R = 2^(8*len)` — the values adbd's `BN_mod_inverse`-based verifier needs.
+     * For a 2048-bit key `modulus_size_words = 64` (256 / 4), `n0inv = -1/n[0] mod 2^32`,
+     * `rr = R^2 mod n` with `R = 2^2048`, and `exponent = e` (typically 65537) — **524 bytes** total.
      */
     fun publicKeyWireFormat(): ByteArray {
         val modulus = rsaPublic.modulus
         val length = (modulus.bitLength() + 7) / 8
-        val out = ByteArray(4 + 4 + length + length)
-        writeIntLe(out, 0, length)
+        require(length % 4 == 0) { "RSA modulus byte length must be a multiple of 4" }
+        val out = ByteArray(4 + 4 + length + length + 4)
+        writeIntLe(out, 0, length / 4)
         writeIntLe(out, 4, n0inv(modulus))
         copyLittleEndian(out, 8, modulus, length)
         val r = BigInteger.ONE.shiftLeft(length * 8)
         copyLittleEndian(out, 8 + length, r.multiply(r).mod(modulus), length)
+        writeIntLe(out, 8 + length + length, rsaPublic.publicExponent.toInt())
         return out
     }
 
@@ -61,6 +63,75 @@ class AdbIdentity private constructor(private val keyPair: KeyPair) {
 
     /** Payload of `AUTH(ADB_AUTH_RSAPUBLICKEY)`: base64 of [publicKeyWireFormat] plus a NUL. */
     fun publicKeyPayload(): ByteArray = (publicKeyBase64() + "\u0000").toByteArray(Charsets.UTF_8)
+
+    /**
+     * Self-signed X.509 v3 certificate wrapping this exact RSA-2048 identity for Android 11+ `STLS`
+     * wireless debugging connections so `adbd` matches the client certificate key against `adb_keys`.
+     */
+    internal fun toTlsCertificateDer(validityDays: Long = 365L): ByteArray {
+        val now = java.util.Date()
+        val notBefore = AdbPairingSelfSignedCertificate.utcTime(now)
+        val notAfter = AdbPairingSelfSignedCertificate.utcTime(
+            java.util.Date(now.time + validityDays * 86_400_000L)
+        )
+        val name = AdbPairingSelfSignedCertificate.der(
+            0x30,
+            listOf(
+                AdbPairingSelfSignedCertificate.der(
+                    0x31,
+                    listOf(
+                        AdbPairingSelfSignedCertificate.der(
+                            0x30,
+                            listOf(
+                                AdbPairingSelfSignedCertificate.derOid("2.5.4.3"),
+                                AdbPairingSelfSignedCertificate.der(
+                                    0x0C,
+                                    "mca-adb-client".toByteArray(Charsets.UTF_8)
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+        )
+        val nullParam = byteArrayOf(0x05, 0x00)
+        val sigAlg = AdbPairingSelfSignedCertificate.der(
+            0x30,
+            listOf(AdbPairingSelfSignedCertificate.derOid("1.2.840.113549.1.1.11"), nullParam)
+        )
+        val spki = keyPair.public.encoded
+        val serial = BigInteger(64, java.security.SecureRandom()).abs().add(BigInteger.ONE)
+        val tbs = AdbPairingSelfSignedCertificate.der(
+            0x30,
+            listOf(
+                AdbPairingSelfSignedCertificate.der(
+                    0xA0,
+                    listOf(AdbPairingSelfSignedCertificate.derInteger(BigInteger.valueOf(2)))
+                ),
+                AdbPairingSelfSignedCertificate.derInteger(serial),
+                sigAlg,
+                name,
+                AdbPairingSelfSignedCertificate.der(
+                    0x30,
+                    listOf(
+                        AdbPairingSelfSignedCertificate.der(0x17, notBefore),
+                        AdbPairingSelfSignedCertificate.der(0x17, notAfter)
+                    )
+                ),
+                name,
+                spki
+            )
+        )
+        val signer = Signature.getInstance("SHA256withRSA")
+        signer.initSign(keyPair.private)
+        signer.update(tbs)
+        val sigBits = AdbPairingSelfSignedCertificate.der(0x03, byteArrayOf(0) + signer.sign())
+        return AdbPairingSelfSignedCertificate.der(0x30, listOf(tbs, sigAlg, sigBits))
+    }
+
+    /** BC private key parameter for signing TLS 1.3 `CertificateVerify` during `STLS`. */
+    internal fun privateKeyParameter(): org.bouncycastle.crypto.params.AsymmetricKeyParameter =
+        org.bouncycastle.crypto.util.PrivateKeyFactory.createKey(keyPair.private.encoded)
 
     companion object {
 

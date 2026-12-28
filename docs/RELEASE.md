@@ -38,7 +38,43 @@ $env:MCA_HEXAGON_SDK_ROOT = '<hexagon-sdk>'
 .\scripts\release.ps1 -OutRoot artifacts/releases/rc
 ```
 
+If the JVM runs out of system memory during R8, append `-LowMemory` to the
+release command. This limits the Gradle heap to 4352 MiB and the JVM to three
+active processors. The build record includes the JVM arguments. All release
+checks still run.
+
 Wait for `RELEASE PASS`. The output folder contains the signed APK, checksum and audit directory. Keep the build record under `artifacts/release-build-records/` private. Inspect the signature, 16 KB alignment report, DSH assets, SPDX file, `libggml-hexagon-mca.so` and DSP libraries for v73, v75, v79, v81 and v85. The QNN runtime library list is separate. A successful Gradle task alone does not verify these artifacts.
+
+## DSH component
+
+The release APK contains the native executables, the baseline manifest and
+`dsh-release.der`. Debug builds also include the payload for device tests.
+The release script separates debug information from MCA's ARM64 libraries and
+checks the allocated ELF sections before signing. Keep the symbols private.
+
+Stage and verify the Android DSH payload before building. To export its signed
+component, use Python 3.11+ with cryptography and the existing component signing
+identity. Set `MCA_DSH_SIGNING_KEY` to the private key outside the checkout or
+use the default `~/.mca-signing/dsh-release.pem`. Preserve a secure backup.
+Losing this key requires a new app release with a new trust anchor.
+
+```powershell
+python scripts/dsh/component.py --out artifacts/releases/dsh-runtime --channel preview --revision 1
+```
+
+Increase the revision on each release within a channel. The signed index names
+the package by the SHA-256 of its header. Keep the filename unchanged. Verify
+local import and startup before distribution. Publish the matching `.mcadsh`
+first and then `preview.index` or `stable.index` under the separate GitHub
+release tag `dsh-runtime`. Keep the last working package available. HTTPS
+mirrors must serve the same files. The download UI cannot work until the
+artifacts are hosted. Keep the public app updater pointing at the MCA release.
+
+Changes to Node, the native host or incompatible bridge APIs require an APK
+update. Use the DSH console for trial and activation on installations already
+managed by a committed closure. Ordinary installations retain one previous
+signed package for rollback. A legacy installation without a cached package
+needs its matching signed component to reinstall offline.
 
 ## Publish
 

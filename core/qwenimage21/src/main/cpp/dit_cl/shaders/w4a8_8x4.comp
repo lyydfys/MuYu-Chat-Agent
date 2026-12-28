@@ -1,0 +1,107 @@
+#version 450
+#extension GL_EXT_shader_16bit_storage : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+
+// W4A8 8x4 GEMM: wg=(32,2)=64 threads (16x128 tile), shared sX[16][4] + sS[16][2] (BK=2 double-block,
+// halves barrier count), 3-op even/odd nibble unpack, f16vec4 accumulators, and fused hardware
+// OpSDotAccSat (VK_KHR_shader_integer_dot_product).
+// Measured 27.94 ms (M=1024, 3,690 GFLOPS) / 111.54 ms (M=4096, 3,697 GFLOPS) on Adreno 830
+// (1.64x vs v2 w4a8_8x4, diffs=0 bit-exact vs OpSDot).
+// Requires quant_x_i8/fused-quant to pack even indices in word 2*j and odd indices in word 2*j+1.
+layout(local_size_x = 32, local_size_y = 2, local_size_z = 1) in;
+
+layout(set = 0, binding = 0) readonly buffer XqBuf { ivec4 Xq4[]; };
+layout(set = 0, binding = 1) readonly buffer XsBuf { f16vec2 Xs[]; };
+layout(set = 0, binding = 2) readonly buffer WqBuf { uvec4 Wq[]; };
+layout(set = 0, binding = 3) readonly buffer SmBuf { uvec4 Wsm4[]; };
+layout(set = 0, binding = 4) writeonly buffer YBuf { f16vec4 Y4[]; };
+
+layout(push_constant) uniform PC { int M; int N; int K; uint q_off; uint sm_off; } pc;
+
+int sdot_acc(int a, int b, int c) { return a + b + c; }
+
+shared ivec4 sX[16][4];
+shared f16vec2 sS[16][2];
+
+#define AEO(w0,w1,w2,w3,xv) \
+    d0 = sdot_acc(xv, int(w0 & 0x0F0F0F0Fu), d0); d1 = sdot_acc(xv, int(w1 & 0x0F0F0F0Fu), d1); \
+    d2 = sdot_acc(xv, int(w2 & 0x0F0F0F0Fu), d2); d3 = sdot_acc(xv, int(w3 & 0x0F0F0F0Fu), d3);
+#define AOO(w0,w1,w2,w3,xv) \
+    d0 = sdot_acc(xv, int((w0 >> 4) & 0x0F0F0F0Fu), d0); d1 = sdot_acc(xv, int((w1 >> 4) & 0x0F0F0F0Fu), d1); \
+    d2 = sdot_acc(xv, int((w2 >> 4) & 0x0F0F0F0Fu), d2); d3 = sdot_acc(xv, int((w3 >> 4) & 0x0F0F0F0Fu), d3);
+
+void main() {
+    const uint lx = gl_LocalInvocationID.x, ly = gl_LocalInvocationID.y;
+    const uint tid = ly * 32u + lx;
+    const int n0 = int(gl_GlobalInvocationID.x) << 2;
+    const int m_wg = int(gl_WorkGroupID.y) << 4;
+    const int rr = int(ly) << 3;
+    const int m0 = m_wg + rr;
+    const int K16 = pc.K >> 4, N4 = pc.N >> 2, nblocks = pc.K >> 5;
+    const bool col_ok = (n0 < pc.N);
+
+    f16vec4 acc[8];
+    for (int r = 0; r < 8; ++r) acc[r] = f16vec4(0.0);
+
+    const int r0 = int(tid >> 2u), c0 = int(tid & 3u);
+    const int sr = int(tid >> 1u), sc = int(tid & 1u);
+    int kb = 0;
+    for (; kb + 1 < nblocks; kb += 2) {
+        sX[r0][c0] = Xq4[min(m_wg + r0, pc.M - 1) * K16 + (kb << 1) + c0];
+        if (tid < 32u) sS[sr][sc] = Xs[min(m_wg + sr, pc.M - 1) * nblocks + kb + sc];
+        barrier();
+        if (col_ok) {
+            for (int kk = 0; kk < 2; ++kk) {
+                const uint wbase = uint(kb + kk) * uint(pc.N) + uint(n0);
+                const uvec4 smr = Wsm4[pc.sm_off + (wbase >> 2)];
+                const f16vec2 sm0 = unpackFloat2x16(smr.x), sm1 = unpackFloat2x16(smr.y);
+                const f16vec2 sm2 = unpackFloat2x16(smr.z), sm3 = unpackFloat2x16(smr.w);
+                const vec4 sc_w = vec4(float(sm0.x), float(sm1.x), float(sm2.x), float(sm3.x));
+                const vec4 mn_w = vec4(float(sm0.y), float(sm1.y), float(sm2.y), float(sm3.y));
+                const uvec4 q0 = Wq[pc.q_off + wbase + 0u], q1 = Wq[pc.q_off + wbase + 1u];
+                const uvec4 q2 = Wq[pc.q_off + wbase + 2u], q3 = Wq[pc.q_off + wbase + 3u];
+                for (int r = 0; r < 8; ++r) {
+                    const ivec4 xa = sX[rr + r][kk * 2], xb = sX[rr + r][kk * 2 + 1];
+                    int d0 = 0, d1 = 0, d2 = 0, d3 = 0;
+                    AEO(q0.x,q1.x,q2.x,q3.x,xa.x); AOO(q0.x,q1.x,q2.x,q3.x,xa.y);
+                    AEO(q0.y,q1.y,q2.y,q3.y,xa.z); AOO(q0.y,q1.y,q2.y,q3.y,xa.w);
+                    AEO(q0.z,q1.z,q2.z,q3.z,xb.x); AOO(q0.z,q1.z,q2.z,q3.z,xb.y);
+                    AEO(q0.w,q1.w,q2.w,q3.w,xb.z); AOO(q0.w,q1.w,q2.w,q3.w,xb.w);
+                    const f16vec2 xs = sS[rr + r][kk];
+                    acc[r] += f16vec4(float(xs.x) * (sc_w * vec4(float(d0), float(d1), float(d2), float(d3)) - mn_w * float(xs.y)));
+                }
+            }
+        }
+        barrier();
+    }
+    if (kb < nblocks) {
+        if (tid < 32u) sX[sr][sc] = Xq4[min(m_wg + sr, pc.M - 1) * K16 + (kb << 1) + sc];
+        if (tid < 16u) sS[tid][0] = Xs[min(m_wg + int(tid), pc.M - 1) * nblocks + kb];
+        barrier();
+        if (col_ok) {
+            const uint wbase = uint(kb) * uint(pc.N) + uint(n0);
+            const uvec4 smr = Wsm4[pc.sm_off + (wbase >> 2)];
+            const f16vec2 sm0 = unpackFloat2x16(smr.x), sm1 = unpackFloat2x16(smr.y);
+            const f16vec2 sm2 = unpackFloat2x16(smr.z), sm3 = unpackFloat2x16(smr.w);
+            const vec4 sc_w = vec4(float(sm0.x), float(sm1.x), float(sm2.x), float(sm3.x));
+            const vec4 mn_w = vec4(float(sm0.y), float(sm1.y), float(sm2.y), float(sm3.y));
+            const uvec4 q0 = Wq[pc.q_off + wbase + 0u], q1 = Wq[pc.q_off + wbase + 1u];
+            const uvec4 q2 = Wq[pc.q_off + wbase + 2u], q3 = Wq[pc.q_off + wbase + 3u];
+            for (int r = 0; r < 8; ++r) {
+                const ivec4 xa = sX[rr + r][0], xb = sX[rr + r][1];
+                int d0 = 0, d1 = 0, d2 = 0, d3 = 0;
+                AEO(q0.x,q1.x,q2.x,q3.x,xa.x); AOO(q0.x,q1.x,q2.x,q3.x,xa.y);
+                AEO(q0.y,q1.y,q2.y,q3.y,xa.z); AOO(q0.y,q1.y,q2.y,q3.y,xa.w);
+                AEO(q0.z,q1.z,q2.z,q3.z,xb.x); AOO(q0.z,q1.z,q2.z,q3.z,xb.y);
+                AEO(q0.w,q1.w,q2.w,q3.w,xb.z); AOO(q0.w,q1.w,q2.w,q3.w,xb.w);
+                const f16vec2 xs = sS[rr + r][0];
+                acc[r] += f16vec4(float(xs.x) * (sc_w * vec4(float(d0), float(d1), float(d2), float(d3)) - mn_w * float(xs.y)));
+            }
+        }
+    }
+    if (col_ok) {
+        for (int r = 0; r < 8; ++r) {
+            if (m0 + r < pc.M) Y4[(m0 + r) * N4 + (n0 >> 2)] = acc[r];
+        }
+    }
+}

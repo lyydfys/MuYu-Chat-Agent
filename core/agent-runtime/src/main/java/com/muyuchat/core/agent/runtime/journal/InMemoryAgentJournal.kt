@@ -368,7 +368,8 @@ class InMemoryAgentJournal : AgentJournal, AgentTaskReader, AgentQuestionReader,
         }
         val updated = existing.copy(
             lastSequence = sequence,
-            revision = existing.revision + 1
+            revision = existing.revision + 1,
+            spentBudget = transition.spentBudget ?: existing.spentBudget
         )
         runs[existing.runId] = updated
         return AgentCommitResult(

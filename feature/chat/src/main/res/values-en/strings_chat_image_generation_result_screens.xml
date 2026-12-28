@@ -49,8 +49,15 @@
     <string name="image_generation_result_screens_image_unreadable">This image file cannot be read right now</string>
     <string name="image_generation_result_screens_edit">Edit</string>
     <string name="image_generation_result_screens_image_to_video">Image to video</string>
+    <string name="image_generation_result_screens_zoom_preview">Zoom preview</string>
+    <string name="image_generation_result_screens_send_to_chat">Send to chat</string>
+    <string name="image_generation_result_screens_edit_unsupported">The current model does not support edit or image-to-image. Switch to a compatible model.</string>
     <string name="image_generation_result_screens_share_image">Share image</string>
     <string name="image_generation_result_screens_share_failed">Failed to share image</string>
+    <string name="image_generation_result_screens_compare_original">Compare</string>
+    <string name="image_generation_result_screens_compare_exit">Done</string>
+    <string name="image_generation_result_screens_compare_before_label">Before</string>
+    <string name="image_generation_result_screens_compare_after_label">After</string>
 
     <plurals name="image_generation_result_screens_image_count_p">
         <item quantity="one">%1$d image</item>

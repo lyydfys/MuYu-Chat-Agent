@@ -119,4 +119,50 @@ class AgentLiveRunCardTest {
         assertEquals("approval-test", decided?.third)
         assertTrue("「允许一次」必须传 allow=true", allowed == true)
     }
+
+    @Test
+    fun queuedInterjectionEditAndWithdrawForwardExactIdentityAndHideWhenClaimed() {
+        var edited: List<Any>? = null
+        var retracted: Triple<String, Long, String>? = null
+        val entries = listOf(
+            com.muyuchat.core.chat.agent.surface.ChatAgentQueuedInterjectionUi(
+                interjectionId = "ij-q1",
+                text = "old instruction",
+                version = 1L,
+                statusToken = "QUEUED"
+            ),
+            com.muyuchat.core.chat.agent.surface.ChatAgentQueuedInterjectionUi(
+                interjectionId = "ij-c2",
+                text = "in-flight instruction",
+                version = 1L,
+                statusToken = "CLAIMED"
+            )
+        )
+        composeRule.setContent {
+            McaTheme {
+                AgentLiveRunCard(
+                    run = run(awaitingApproval = false).copy(
+                        expectedRunRevision = 9L,
+                        queuedInterjections = entries
+                    ),
+                    onEditQueuedInterjection = { runId, rev, ijId, text, done ->
+                        edited = listOf(runId, rev, ijId, text)
+                        done(null)
+                    },
+                    onRetractQueuedInterjection = { runId, rev, ijId, done ->
+                        retracted = Triple(runId, rev, ijId)
+                        done(null)
+                    }
+                )
+            }
+        }
+        composeRule.onNodeWithText("old instruction").assertIsDisplayed()
+        composeRule.onNodeWithText("in-flight instruction").assertIsDisplayed()
+        composeRule.onNodeWithText(string(R.string.agent_live_run_card_steering_claimed)).assertIsDisplayed()
+        composeRule.onNodeWithText(string(R.string.agent_live_run_card_queued_edit)).performClick()
+        composeRule.onNodeWithText(string(R.string.agent_live_run_card_queued_save)).performClick()
+        assertEquals(listOf("run-test", 9L, "ij-q1", "old instruction"), edited)
+        composeRule.onNodeWithText(string(R.string.agent_live_run_card_queued_retract)).performClick()
+        assertEquals(Triple("run-test", 9L, "ij-q1"), retracted)
+    }
 }

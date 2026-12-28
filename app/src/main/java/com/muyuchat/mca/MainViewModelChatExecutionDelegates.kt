@@ -111,145 +111,229 @@ internal fun MainViewModel.submitAgentQuestionAnswer(
     questionId: String,
     answer: String
 ) {
+    if (runId.isBlank() || questionId.isBlank()) return
     viewModelScope.launch {
-        agentWorkspacePorts.runtime.answerQuestion(
-            com.muyuchat.core.agent.contract.AnswerAgentQuestion(
-                commandId = "chat-answer-" + runId + "-" + questionId,
-                runId = runId,
-                expectedRunRevision = expectedRunRevision,
-                questionId = questionId,
-                answer = answer
-            )
-        )
-    }
-}
-
-/**
- * Applies the chat's one-shot decision to a run's pending approval.
- *
- * [allow] maps to `ALLOW_ONCE` / `DENY`; the approval itself is bound to the exact frozen invocation
- * and cannot be reused, so a denial simply ends that call rather than blocking the tool forever.
- */
-/**
- * 从聊天里停止一轮正在执行的 Agent。
- *
- * ## revision 为什么在点击时现读
- *
- * `CancelAgentRun` 带 `expectedRunRevision`，而 run 每提交一步 revision 就前进。
- * 沿用渲染时的旧值会让 owner 直接拒绝，表现为"按了停止但没停"。
- *
- * ## 每一档都记日志
- *
- * 「点了停止却没停」是这条链路最糟的失败形态；静默吞异常会让它无法排查。
- */
-internal fun MainViewModel.stopAgentRun(runId: String) {
-    if (runId.isBlank()) return
-    viewModelScope.launch {
-        val runtime = runCatching { agentWorkspacePorts.runtime }.getOrNull()
-        if (runtime == null) {
-            android.util.Log.w("MCA-STOP", "runtime unavailable; stop ignored run=" + runId)
-            return@launch
-        }
-        val revision = runCatching {
-            runtime.queries.observeRun(runId).first().run.revision
-        }.getOrNull()
-        if (revision == null) {
-            android.util.Log.w("MCA-STOP", "no readable snapshot; stop ignored run=" + runId)
-            return@launch
-        }
         runCatching {
-            runtime.requestCancel(
-                com.muyuchat.core.agent.contract.CancelAgentRun(
-                    commandId = "chat-stop-" + runId + "-" + revision,
+            agentWorkspacePorts.runtime.answerQuestion(
+                com.muyuchat.core.agent.contract.AnswerAgentQuestion(
+                    commandId = "chat-answer-$runId-$expectedRunRevision-$questionId",
                     runId = runId,
-                    expectedRunRevision = revision
+                    expectedRunRevision = expectedRunRevision,
+                    questionId = questionId,
+                    answer = answer
                 )
             )
         }.onSuccess { result ->
-            android.util.Log.w("MCA-STOP", "cancel sent run=" + runId + " revision=" + revision + " result=" + result)
+            if (result is com.muyuchat.core.agent.contract.AgentCommandResult.Rejected) {
+                val msg = com.muyuchat.mca.agent.projection.AgentCommandFailureText.of(result.error)
+                uiStateStore.uiOperationFeedbackWriter().update { it.copy(statusMessage = "回复未生效：$msg") }
+            }
         }.onFailure { failure ->
-            android.util.Log.w("MCA-STOP", "cancel failed run=" + runId + " revision=" + revision +
-                " " + failure.javaClass.simpleName + " " + failure.message)
+            if (failure is kotlinx.coroutines.CancellationException) throw failure
+            val msg = failure.message?.takeIf { it.isNotBlank() } ?: failure.javaClass.simpleName
+            uiStateStore.uiOperationFeedbackWriter().update { it.copy(statusMessage = "回复提交失败：$msg") }
+        }
+    }
+}
+
+private val controlCommandsInFlight = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+/**
+ * 从聊天里停止一轮正在执行的 Agent（允许在暂停等待期间紧急停止）。
+ */
+internal fun MainViewModel.stopAgentRun(runId: String) {
+    if (runId.isBlank()) return
+    val key = "stop:$runId"
+    if (!controlCommandsInFlight.add(key)) return
+    viewModelScope.launch {
+        try {
+            val runtime = runCatching { agentWorkspacePorts.runtime }.getOrNull()
+            if (runtime == null) {
+                android.util.Log.w("MCA-STOP", "runtime unavailable; stop ignored run=" + runId)
+                uiStateStore.uiOperationFeedbackWriter().update { it.copy(statusMessage = "Agent 运行时不可用，未能发送停止。") }
+                return@launch
+            }
+            val snapshot = runCatching {
+                runtime.queries.observeRun(runId).first()
+            }.getOrNull()
+            if (snapshot == null || snapshot.run.runId != runId) {
+                android.util.Log.w("MCA-STOP", "no readable snapshot; stop ignored run=" + runId)
+                uiStateStore.uiOperationFeedbackWriter().update { it.copy(statusMessage = "未读取到任务状态，未能发送停止，请刷新重试。") }
+                return@launch
+            }
+            val targetRun = snapshot.run
+            val wasQueued = targetRun.state == com.muyuchat.core.agent.contract.AgentRunState.QUEUED
+            val action = if (wasQueued) "cancel_queued" else "stop"
+            android.util.Log.i(
+                "MCA-PAUSE-TIMING",
+                "MCA-PAUSE-TIMING phase=T0 action=$action run=$runId task=${targetRun.taskId} " +
+                    "epoch=${targetRun.epoch} rev=${targetRun.revision} state=${targetRun.state.name}"
+            )
+            val result = runtime.requestCancel(
+                com.muyuchat.core.agent.contract.CancelAgentRun(
+                    commandId = "chat-stop-$runId-${targetRun.revision}",
+                    runId = runId,
+                    expectedRunRevision = targetRun.revision
+                )
+            )
+            android.util.Log.i(
+                "MCA-PAUSE-TIMING",
+                "MCA-PAUSE-TIMING phase=T1 action=$action run=$runId " +
+                    "accepted=${result is com.muyuchat.core.agent.contract.AgentCommandResult.Accepted}"
+            )
+            android.util.Log.w("MCA-STOP", "cancel sent run=$runId revision=${targetRun.revision} result=$result")
+            when (result) {
+                is com.muyuchat.core.agent.contract.AgentCommandResult.Accepted -> {
+                    if (wasQueued || targetRun.state.isTerminal) {
+                        sessionForLiveAgentRun(runId)?.let { sessionId ->
+                            LiveAgentRunSessionCache.forget(sessionId, runId)
+                        }
+                    }
+                    val message = if (wasQueued) {
+                        "已取消排队中的任务。"
+                    } else {
+                        "已请求停止任务，正在等待资源释放…"
+                    }
+                    uiStateStore.uiOperationFeedbackWriter().update { it.copy(statusMessage = message) }
+                }
+                is com.muyuchat.core.agent.contract.AgentCommandResult.Rejected -> {
+                    val msg = com.muyuchat.mca.agent.projection.AgentCommandFailureText.of(result.error)
+                    uiStateStore.uiOperationFeedbackWriter().update { it.copy(statusMessage = "停止未生效：$msg") }
+                }
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (failure: Throwable) {
+            android.util.Log.w("MCA-STOP", "cancel failed run=$runId ${failure.javaClass.simpleName} ${failure.message}")
+            val msg = failure.message?.takeIf { it.isNotBlank() } ?: failure.javaClass.simpleName
+            uiStateStore.uiOperationFeedbackWriter().update { it.copy(statusMessage = "停止请求失败：$msg") }
+        } finally {
+            controlCommandsInFlight.remove(key)
         }
     }
 }
 
 /**
  * 接管：暂停这一轮，把手机交回用户。
- *
- * ## 为什么这条命令存在
- *
- * `device.screen`/`device.virtual_screen` 能做的事有一类永远不该由 Agent 自己做：输入密码、
- * 收验证码、扫码付款、以及需要指纹/面容确认的步骤。以前聊天里只有「停止」，用户被要求
- * "你自己去操作"时只能把整轮杀掉，之前的步骤全废。
- *
- * 暂停把手机交给用户，做完再「继续」（见 [continueAgentRun]）——两个动作合起来才算"接管"。
- *
- * revision 同样在点击时现读：暂停命令带 `expectedRunRevision`，用渲染时的旧值会被 owner 拒绝。
  */
 internal fun MainViewModel.pauseAgentRun(runId: String) {
     if (runId.isBlank()) return
+    val key = "pause:$runId"
+    if (!controlCommandsInFlight.add(key)) return
     viewModelScope.launch {
-        val runtime = runCatching { agentWorkspacePorts.runtime }.getOrNull()
-        if (runtime == null) {
-            android.util.Log.w("MCA-TAKEOVER", "runtime unavailable; pause ignored run=" + runId)
-            return@launch
-        }
-        val revision = runCatching {
-            runtime.queries.observeRun(runId).first().run.revision
-        }.getOrNull()
-        if (revision == null) {
-            android.util.Log.w("MCA-TAKEOVER", "no readable snapshot; pause ignored run=" + runId)
-            return@launch
-        }
-        runCatching {
-            runtime.requestPause(
+        try {
+            val runtime = runCatching { agentWorkspacePorts.runtime }.getOrNull()
+            if (runtime == null) {
+                android.util.Log.w("MCA-TAKEOVER", "runtime unavailable; pause ignored run=" + runId)
+                uiStateStore.uiOperationFeedbackWriter().update { it.copy(statusMessage = "Agent 运行时不可用，未能发送暂停。") }
+                return@launch
+            }
+            val snapshot = runCatching {
+                runtime.queries.observeRun(runId).first()
+            }.getOrNull()
+            if (snapshot == null || snapshot.run.runId != runId) {
+                android.util.Log.w("MCA-TAKEOVER", "no readable snapshot; pause ignored run=" + runId)
+                uiStateStore.uiOperationFeedbackWriter().update { it.copy(statusMessage = "未读取到任务状态，未能发送暂停，请刷新重试。") }
+                return@launch
+            }
+            val targetRun = snapshot.run
+            android.util.Log.i(
+                "MCA-PAUSE-TIMING",
+                "MCA-PAUSE-TIMING phase=T0 action=pause run=$runId task=${targetRun.taskId} " +
+                    "epoch=${targetRun.epoch} rev=${targetRun.revision} state=${targetRun.state.name}"
+            )
+            val result = runtime.requestPause(
                 com.muyuchat.core.agent.contract.PauseAgentRun(
-                    commandId = "chat-pause-" + runId + "-" + revision,
+                    commandId = "chat-pause-$runId-${targetRun.revision}",
                     runId = runId,
-                    expectedRunRevision = revision,
+                    expectedRunRevision = targetRun.revision,
                     reason = com.muyuchat.core.agent.contract.AgentPauseReason.USER_REQUESTED
                 )
             )
-        }.onSuccess { result ->
-            android.util.Log.w("MCA-TAKEOVER", "pause sent run=" + runId + " revision=" + revision + " result=" + result)
-        }.onFailure { failure ->
-            android.util.Log.w("MCA-TAKEOVER", "pause failed run=" + runId + " error=" + failure.message)
+            android.util.Log.i(
+                "MCA-PAUSE-TIMING",
+                "MCA-PAUSE-TIMING phase=T1 action=pause run=$runId " +
+                    "accepted=${result is com.muyuchat.core.agent.contract.AgentCommandResult.Accepted}"
+            )
+            android.util.Log.w("MCA-TAKEOVER", "pause sent run=$runId revision=${targetRun.revision} result=$result")
+            when (result) {
+                is com.muyuchat.core.agent.contract.AgentCommandResult.Accepted -> {
+                    uiStateStore.uiOperationFeedbackWriter().update { it.copy(statusMessage = "已请求暂停，等待到达安全边界…") }
+                }
+                is com.muyuchat.core.agent.contract.AgentCommandResult.Rejected -> {
+                    val msg = com.muyuchat.mca.agent.projection.AgentCommandFailureText.of(result.error)
+                    uiStateStore.uiOperationFeedbackWriter().update { it.copy(statusMessage = "暂停未生效：$msg") }
+                }
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (failure: Throwable) {
+            android.util.Log.w("MCA-TAKEOVER", "pause failed run=$runId error=${failure.message}")
+            val msg = failure.message?.takeIf { it.isNotBlank() } ?: failure.javaClass.simpleName
+            uiStateStore.uiOperationFeedbackWriter().update { it.copy(statusMessage = "暂停请求失败：$msg") }
+        } finally {
+            controlCommandsInFlight.remove(key)
         }
     }
 }
 
 /**
- * 接管完继续：把暂停的这条 run 以新的后继 run 续起来。
- *
- * 走的是既有的 `ContinueAgentTask`（与 Agent 任务页同一个命令）：暂停时写的交接摘要会成为
- * 新 run 的起点，所以"我登录好了，接着干"真的能接着干，而不是从头再来。
+ * 接管完继续：防连点，并将后继 run 精确绑定到原会话。
  */
 internal fun MainViewModel.continueAgentRun(runId: String) {
     if (runId.isBlank()) return
+    val key = "continue:$runId"
+    if (!controlCommandsInFlight.add(key)) return
     viewModelScope.launch {
-        val runtime = runCatching { agentWorkspacePorts.runtime }.getOrNull()
-        if (runtime == null) {
-            android.util.Log.w("MCA-TAKEOVER", "runtime unavailable; continue ignored run=" + runId)
-            return@launch
-        }
-        val snapshot = runCatching { runtime.queries.observeRun(runId).first() }.getOrNull()
-        if (snapshot == null) {
-            android.util.Log.w("MCA-TAKEOVER", "no readable snapshot; continue ignored run=" + runId)
-            return@launch
-        }
-        runCatching {
-            runtime.continueTask(
+        try {
+            val runtime = runCatching { agentWorkspacePorts.runtime }.getOrNull()
+            if (runtime == null) {
+                android.util.Log.w("MCA-TAKEOVER", "runtime unavailable; continue ignored run=" + runId)
+                uiStateStore.uiOperationFeedbackWriter().update { it.copy(statusMessage = "Agent 运行时不可用，未能继续任务。") }
+                return@launch
+            }
+            val snapshot = runCatching { runtime.queries.observeRun(runId).first() }.getOrNull()
+            if (snapshot == null) {
+                android.util.Log.w("MCA-TAKEOVER", "no readable snapshot; continue ignored run=" + runId)
+                uiStateStore.uiOperationFeedbackWriter().update { it.copy(statusMessage = "未读取到任务快照，请刷新后重试。") }
+                return@launch
+            }
+            val result = runtime.continueTask(
                 com.muyuchat.core.agent.contract.ContinueAgentTask(
-                    commandId = "chat-continue-" + runId + "-" + snapshot.task.revision,
+                    commandId = "chat-continue-$runId-${snapshot.task.revision}",
                     taskId = snapshot.task.taskId,
                     expectedTaskRevision = snapshot.task.revision
                 )
             )
-        }.onSuccess { result ->
-            android.util.Log.w("MCA-TAKEOVER", "continue sent run=" + runId + " task=" + snapshot.task.taskId + " result=" + result)
-        }.onFailure { failure ->
-            android.util.Log.w("MCA-TAKEOVER", "continue failed run=" + runId + " error=" + failure.message)
+            android.util.Log.w("MCA-TAKEOVER", "continue sent run=$runId task=${snapshot.task.taskId} result=$result")
+            when (result) {
+                is com.muyuchat.core.agent.contract.AgentCommandResult.Accepted -> {
+                    val successorId = result.runId
+                    val sessionForOldRun = sessionForLiveAgentRun(runId)
+                    if (!successorId.isNullOrBlank() && !sessionForOldRun.isNullOrBlank()) {
+                        forgetAgentRun(sessionForOldRun, runId)
+                        noteAgentRunStarted(
+                            runId = successorId,
+                            chatSessionId = sessionForOldRun,
+                            priorityBucket = 3,
+                            isQueued = true
+                        )
+                    }
+                    uiStateStore.uiOperationFeedbackWriter().update { it.copy(statusMessage = "已创建续跑任务，正在重新观察状态…") }
+                }
+                is com.muyuchat.core.agent.contract.AgentCommandResult.Rejected -> {
+                    val msg = com.muyuchat.mca.agent.projection.AgentCommandFailureText.of(result.error)
+                    uiStateStore.uiOperationFeedbackWriter().update { it.copy(statusMessage = "继续未生效：$msg") }
+                }
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (failure: Throwable) {
+            android.util.Log.w("MCA-TAKEOVER", "continue failed run=$runId error=${failure.message}")
+            val msg = failure.message?.takeIf { it.isNotBlank() } ?: failure.javaClass.simpleName
+            uiStateStore.uiOperationFeedbackWriter().update { it.copy(statusMessage = "继续请求失败：$msg") }
+        } finally {
+            controlCommandsInFlight.remove(key)
         }
     }
 }
@@ -260,20 +344,36 @@ internal fun MainViewModel.submitAgentApprovalDecision(
     approvalId: String,
     allow: Boolean
 ) {
+    if (runId.isBlank() || approvalId.isBlank()) return
+    val key = "approval:$runId:$approvalId"
+    if (!controlCommandsInFlight.add(key)) return
     viewModelScope.launch {
-        agentWorkspacePorts.runtime.resolveApproval(
-            com.muyuchat.core.agent.contract.ResolveAgentApproval(
-                commandId = "chat-approval-" + runId + "-" + approvalId,
-                runId = runId,
-                expectedRunRevision = expectedRunRevision,
-                approvalId = approvalId,
-                decision = if (allow) {
-                    com.muyuchat.core.agent.contract.AgentApprovalDecision.ALLOW_ONCE
-                } else {
-                    com.muyuchat.core.agent.contract.AgentApprovalDecision.DENY
-                }
+        try {
+            val result = agentWorkspacePorts.runtime.resolveApproval(
+                com.muyuchat.core.agent.contract.ResolveAgentApproval(
+                    commandId = "chat-approval-$runId-$expectedRunRevision-$approvalId",
+                    runId = runId,
+                    expectedRunRevision = expectedRunRevision,
+                    approvalId = approvalId,
+                    decision = if (allow) {
+                        com.muyuchat.core.agent.contract.AgentApprovalDecision.ALLOW_ONCE
+                    } else {
+                        com.muyuchat.core.agent.contract.AgentApprovalDecision.DENY
+                    }
+                )
             )
-        )
+            if (result is com.muyuchat.core.agent.contract.AgentCommandResult.Rejected) {
+                val msg = com.muyuchat.mca.agent.projection.AgentCommandFailureText.of(result.error)
+                uiStateStore.uiOperationFeedbackWriter().update { it.copy(statusMessage = "审批未生效：$msg") }
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (failure: Throwable) {
+            val msg = failure.message?.takeIf { it.isNotBlank() } ?: failure.javaClass.simpleName
+            uiStateStore.uiOperationFeedbackWriter().update { it.copy(statusMessage = "审批提交失败：$msg") }
+        } finally {
+            controlCommandsInFlight.remove(key)
+        }
     }
 }
 
@@ -319,57 +419,151 @@ internal fun MainViewModel.importAgentTaskPackage(
 }
 
 /**
- * The agent run the chat most recently started, so the transcript can show it working.
+ * 会话绑定的多任务内存运行投影（D97 / ISS-V25-03）。
  *
- * ## Why a single slot rather than a per-conversation map
- *
- * The first version keyed this by chat session id, which is the value the send path knows
- * (`activeChatSessionId`). The transcript polls with the value *it* knows
- * (`ChatUiState.activeConversationId`). Those are usually equal, but not always — a first message in
- * a fresh conversation has no stored id yet — and a mismatch made this lookup silently return null,
- * so the card never appeared and the chat looked frozen while the agent was in fact working.
- *
- * The runtime also serializes agent runs behind one owner slot, so at most one can be live. A single
- * volatile reference is therefore both simpler and immune to the key mismatch. The parameter is kept
- * on the accessors so callers and the loader signature stay unchanged.
+ * 从单槽 `Map<String, String>` 升级为每会话多 run 跟踪：
+ * - 按 `chatSessionId` 精确索引，空字符串绝不共享；
+ * - 显式传入状态优先级时，`QUEUED` (3) / `PAUSED` (2) 绝不覆盖 `RUNNING` (1) / `WAITING_*` (0)；
+ * - 无状态参数的兼容调用在会话内已有显式跟踪 run 时不会覆盖或降级活跃 run；
+ *   仅在会话只含历史无状态条目时保持兼容替换语义；
+ * - 清理时校验 `(chatSessionId, expectedRunId)`，只移除目标 run，其余活跃 run 自动顶上。
+ * - 权威来源仍是持久化的任务→会话绑定与 journal 查询，这里只是当前进程内的快速投影缓存。
  */
-private val liveAgentRun = java.util.concurrent.atomic.AtomicReference<String?>(null)
+internal object LiveAgentRunSessionCache {
+    private data class RunEntry(
+        val runId: String,
+        val priorityBucket: Int,
+        val sequence: Long,
+        val isQueued: Boolean,
+        val explicitlyTracked: Boolean
+    )
 
-/** Records that [runId] is now the in-flight agent turn. */
-internal fun MainViewModel.noteAgentRunStarted(runId: String?) {
-    if (runId.isNullOrBlank()) return
-    liveAgentRun.set(runId)
+    private val bySession = LinkedHashMap<String, LinkedHashMap<String, RunEntry>>()
+    private var nextSequence = 0L
+
+    @Synchronized
+    fun record(chatSessionId: String?, runId: String?) {
+        if (chatSessionId.isNullOrBlank() || runId.isNullOrBlank()) return
+        val sessionRuns = bySession.getOrPut(chatSessionId) { LinkedHashMap() }
+        val existing = sessionRuns[runId]
+        if (existing != null && existing.explicitlyTracked) {
+            sessionRuns[runId] = existing.copy(sequence = ++nextSequence)
+            return
+        }
+        val hasTrackedRuns = sessionRuns.values.any { it.explicitlyTracked }
+        if (hasTrackedRuns) {
+            // Never let a state-less submission blindly clobber an actively tracked run.
+            sessionRuns[runId] = RunEntry(
+                runId = runId,
+                priorityBucket = 3,
+                sequence = ++nextSequence,
+                isQueued = true,
+                explicitlyTracked = false
+            )
+            return
+        }
+        sessionRuns.clear()
+        sessionRuns[runId] = RunEntry(
+            runId = runId,
+            priorityBucket = 1,
+            sequence = ++nextSequence,
+            isQueued = false,
+            explicitlyTracked = false
+        )
+    }
+
+    @Synchronized
+    fun record(
+        chatSessionId: String?,
+        runId: String?,
+        priorityBucket: Int,
+        isQueued: Boolean = priorityBucket >= 3
+    ) {
+        if (chatSessionId.isNullOrBlank() || runId.isNullOrBlank()) return
+        val sessionRuns = bySession.getOrPut(chatSessionId) { LinkedHashMap() }
+        sessionRuns[runId] = RunEntry(
+            runId = runId,
+            priorityBucket = priorityBucket,
+            sequence = ++nextSequence,
+            isQueued = isQueued,
+            explicitlyTracked = true
+        )
+    }
+
+    @Synchronized
+    fun get(chatSessionId: String?): String? {
+        if (chatSessionId.isNullOrBlank()) return null
+        return orderedRunsLocked(chatSessionId).firstOrNull()
+    }
+
+    @Synchronized
+    fun runsFor(chatSessionId: String?): List<String> {
+        if (chatSessionId.isNullOrBlank()) return emptyList()
+        return orderedRunsLocked(chatSessionId)
+    }
+
+    @Synchronized
+    fun sessionFor(runId: String): String? {
+        if (runId.isBlank()) return null
+        return bySession.entries.firstOrNull { (_, runs) -> runs.containsKey(runId) }?.key
+    }
+
+    @Synchronized
+    fun forget(chatSessionId: String?, expectedRunId: String? = null): Boolean {
+        if (chatSessionId.isNullOrBlank()) return false
+        if (expectedRunId.isNullOrBlank()) {
+            return bySession.remove(chatSessionId) != null
+        }
+        val sessionRuns = bySession[chatSessionId] ?: return false
+        val removed = sessionRuns.remove(expectedRunId) != null
+        if (sessionRuns.isEmpty()) bySession.remove(chatSessionId)
+        return removed
+    }
+
+    @Synchronized
+    fun clearForTests() {
+        bySession.clear()
+        nextSequence = 0L
+    }
+
+    private fun orderedRunsLocked(chatSessionId: String): List<String> {
+        val sessionRuns = bySession[chatSessionId] ?: return emptyList()
+        return sessionRuns.values
+            .sortedWith(
+                compareBy<RunEntry> { it.priorityBucket }
+                    .thenByDescending { it.sequence }
+                    .thenBy { it.runId }
+            )
+            .map { it.runId }
+    }
 }
 
-/** The in-flight run, or null when nothing is running. */
-@Suppress("UNUSED_PARAMETER")
-internal fun MainViewModel.liveAgentRunFor(chatSessionId: String): String? = liveAgentRun.get()
+private fun sessionForLiveAgentRun(runId: String): String? = LiveAgentRunSessionCache.sessionFor(runId)
 
-/**
- * 内存里没有时，从库里找回这个会话的非终态 run。
- *
- * ## 为什么这个回退必须有
- *
- * [liveAgentRun] 只在"本进程刚发出这一轮"时非空。用户清后台、系统回收或崩溃重启之后它归 null，
- * 而数据库里那条 run 可能仍是 `RUNNING` —— 于是运行卡查不到 run：卡片不渲染、轨迹入口不出现，
- * 界面上只剩一条每秒重复的 `MCA-LIVE: no live run id`，而 run 就那样悬着。
- *
- * 2026-11-12 真机上正是这个状态：库里有一条 RUNNING，界面什么也没有。
- *
- * ## 反查所需的信息都已持久化
- *
- * - `run → taskId`：journal 的 `readRun`；
- * - `taskId → chatSessionId`：[com.muyuchat.mca.agent.projection.AgentTaskChatBindingStore]（文件型、
- *   原子写、`all()` 可取全表）。
- *
- * 所以这里不需要新建恢复机制，只补一次"内存空了就查库"。选择口径放在
- * [com.muyuchat.mca.agent.projection.AgentLiveRunFallback] 的纯函数里，便于用 JVM 测试钉住。
- *
- * ## 失败时返回 null，而不是抛出
- *
- * 这个函数在轮询路径上每秒被调用一次。一次读库失败只应让卡片继续不显示，
- * 不该把界面拖进异常路径。
- */
+/** Records that [runId] is now an in-flight agent turn bound to [chatSessionId]. */
+internal fun MainViewModel.noteAgentRunStarted(
+    runId: String?,
+    chatSessionId: String? = uiStateStore.current.activeChatSessionId,
+    priorityBucket: Int? = null,
+    isQueued: Boolean? = null
+) {
+    if (priorityBucket != null || isQueued != null) {
+        val resolvedPriority = priorityBucket ?: if (isQueued == true) 3 else 1
+        LiveAgentRunSessionCache.record(
+            chatSessionId = chatSessionId,
+            runId = runId,
+            priorityBucket = resolvedPriority,
+            isQueued = isQueued ?: (resolvedPriority >= 3)
+        )
+    } else {
+        LiveAgentRunSessionCache.record(chatSessionId, runId)
+    }
+}
+
+/** The in-flight run bound to [chatSessionId], or null when blank or none is tracked. */
+internal fun MainViewModel.liveAgentRunFor(chatSessionId: String): String? =
+    LiveAgentRunSessionCache.get(chatSessionId)
+
 internal suspend fun MainViewModel.recoverLiveAgentRunFor(chatSessionId: String): String? {
     if (chatSessionId.isBlank()) return null
     val runtime = runCatching { agentWorkspacePorts.runtime }.getOrNull() ?: return null
@@ -379,10 +573,9 @@ internal suspend fun MainViewModel.recoverLiveAgentRunFor(chatSessionId: String)
 /** 恢复扫描上限；与启动恢复同量级，避免一次轮询扫描过多行。 */
 private const val RECOVERY_SCAN_LIMIT: Int = 20
 
-/** Forgets a run once it settled; the finished summary takes over the transcript. */
-@Suppress("UNUSED_PARAMETER")
-internal fun MainViewModel.forgetAgentRun(chatSessionId: String) {
-    liveAgentRun.set(null)
+/** Forgets a run once it settled, guarded by exact `(chatSessionId, expectedRunId)`. */
+internal fun MainViewModel.forgetAgentRun(chatSessionId: String, expectedRunId: String? = null) {
+    LiveAgentRunSessionCache.forget(chatSessionId, expectedRunId)
 }
 
 fun MainViewModel.selectTab(tab: AppTab) {

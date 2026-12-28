@@ -49,7 +49,8 @@ internal data class ImageViggleUiControls(
 internal fun imageViggleUiControlsForSelection(
     current: ImageViggleUiControls,
     model: ChatModelChoice,
-    selected: Boolean
+    selected: Boolean,
+    recommendedSteps: Int = 6
 ): ImageViggleUiControls {
     val defaultCfgText = model.imageDefaultCfgScale.toString().trimEnd('0').trimEnd('.')
     if (!selected) return current.copy(
@@ -58,15 +59,19 @@ internal fun imageViggleUiControlsForSelection(
         autoSteps = false,
         autoCfg = false
     )
-    val applySteps = !current.stepsEditedByUser &&
-        current.stepsText.toIntOrNull() == model.imageDefaultSteps
-    val applyCfg = !current.cfgEditedByUser &&
-        current.cfgScaleText.toDoubleOrNull() == model.imageDefaultCfgScale
+    val stepsBlank = current.stepsText.isBlank()
+    val cfgBlank = current.cfgScaleText.isBlank()
+    val applySteps = stepsBlank || (!current.stepsEditedByUser &&
+        (current.stepsText.toIntOrNull() == model.imageDefaultSteps || current.autoSteps))
+    val applyCfg = cfgBlank || (!current.cfgEditedByUser &&
+        (current.cfgScaleText.toDoubleOrNull() == model.imageDefaultCfgScale || current.autoCfg))
     return current.copy(
-        stepsText = if (applySteps) "6" else current.stepsText,
+        stepsText = if (applySteps) recommendedSteps.toString() else current.stepsText,
         cfgScaleText = if (applyCfg) "1" else current.cfgScaleText,
         autoSteps = current.autoSteps || applySteps,
-        autoCfg = current.autoCfg || applyCfg
+        autoCfg = current.autoCfg || applyCfg,
+        stepsEditedByUser = if (stepsBlank) false else current.stepsEditedByUser,
+        cfgEditedByUser = if (cfgBlank) false else current.cfgEditedByUser
     )
 }
 

@@ -159,6 +159,7 @@ fun ChatScreen(
     val onContinueAssistantImageTurn = actions.image.onContinueAssistantImageTurn
     val onSetAssistantImageToolAutoApproval = actions.image.onSetAssistantImageToolAutoApproval
     val onDownloadOfficialViggleLora = actions.image.onDownloadOfficialViggleLora
+    val onDownloadOfficialLightX2vLora = actions.image.onDownloadOfficialLightX2vLora
     val onTranslateImagePrompt = actions.image.onTranslateImagePrompt
     val onTranslateImageNegativePrompt = actions.image.onTranslateImageNegativePrompt
     val onMeasureImagePromptTokens = actions.image.onMeasureImagePromptTokens
@@ -419,6 +420,7 @@ fun ChatScreen(
     )
     ModalNavigationDrawer(
         drawerState = drawerState,
+        gesturesEnabled = !appMenuOpen,
         drawerContent = {
             ChatHistoryDrawer(
                 history = state.history,

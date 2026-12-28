@@ -39,6 +39,9 @@ class McaGenerationForegroundServiceContractTest {
         assertTrue(start.contains("AgentRunNotificationProtocol.ACTION_STOP_RUN"))
         assertTrue(start.contains("agentStopActionHandler?.invoke(intent)"))
         assertEquals(2, Regex("return START_NOT_STICKY").findAll(start).count())
+        // Fast fail/cancel before onStartCommand must defer stopping to stopSelf(startId) after promotion.
+        assertTrue(source.contains("pendingStartCalls"))
+        assertTrue(source.contains("val shouldStopNow = synchronized(serviceStateLock) { pendingStartCalls == 0 }"))
     }
 
     private fun serviceSource(): String {

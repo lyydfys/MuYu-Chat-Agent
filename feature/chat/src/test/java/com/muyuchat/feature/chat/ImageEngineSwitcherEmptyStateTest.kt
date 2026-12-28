@@ -50,4 +50,21 @@ class ImageEngineSwitcherEmptyStateTest {
             emptyStateResources.size == 3
         )
     }
+
+    @Test
+    fun compactImageModelPillLabelShortensVerboseNamesCleanly() {
+        assertEquals(
+            "Qwen 2.1 DMD2 · Q4",
+            compactImageModelPillLabel("Qwen-Image-2.1 DMD2 (2-step Q4)")
+        )
+        assertEquals(
+            "Qwen 2.1 · Q4",
+            compactImageModelPillLabel("Qwen-Image-2.1 (Q4)")
+        )
+        assertEquals(
+            "SDXL Turbo QNN",
+            compactImageModelPillLabel("SDXL Turbo QNN")
+        )
+        assertEquals("", compactImageModelPillLabel("   "))
+    }
 }

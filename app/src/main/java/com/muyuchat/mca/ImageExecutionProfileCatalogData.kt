@@ -248,7 +248,7 @@ internal val identityRules: List<BuiltInImageProfileIdentityRule> = listOf(
         "z_image_turbo_fp8",
         aliases = setOf("z_image_turbo_fp8_bundle"),
         repositories = setOf("Kijai/Z-Image_comfy_fp8_scaled"),
-        artifacts = setOf("z-image-turbo_fp8_scaled_e4m3fn_KJ.safetensors", "dit.safetensors"),
+        artifacts = setOf("z-image-turbo_fp8_scaled_e4m3fn_KJ.safetensors"),
         fingerprints = setOf("59610861d46ae8d5d1d371ab7b2532ce64c0835052b395551a8550fa0e3eb3cf")
     ),
     ImageExecutionProfileResolver.identityRule(
@@ -297,6 +297,18 @@ internal val identityRules: List<BuiltInImageProfileIdentityRule> = listOf(
         repositories = setOf("unsloth/Qwen-Image-2.1-FP8"),
         artifacts = setOf("Qwen-Image-2.1-FP8.safetensors", "qwen_image_2.1-int4_convrot.safetensors"),
         fingerprints = setOf("70e151cfbedd37de7f4a11bda8f58180965c85f4960584c3d10acff599fcd205")
+    ),
+    ImageExecutionProfileResolver.identityRule(
+        "qwen_image_21_dmd2_2step_q4",
+        repositories = setOf("evankuo/Qwen-Image-2.1-MNN"),
+        artifacts = setOf("dit_dmd2_2step.qi21"),
+        fingerprints = setOf("4c2141fdcdfb1ce9ec7d9c4e99e45479cddb417365a41d124a5026a5076fff0e")
+    ),
+    ImageExecutionProfileResolver.identityRule(
+        "qwen_image_21_dmd2_2step_q8",
+        repositories = setOf("evankuo/Qwen-Image-2.1-MNN"),
+        artifacts = setOf("dit_dmd2_2step_q8.qi21"),
+        fingerprints = setOf("c7ede9f7b22735d7ef672d887d0d646c1c7dd05c47ab70cb8ffa80d0cb6c7f59")
     ),
     ImageExecutionProfileResolver.identityRule(
         "qwen_image_21_mnn_opencl",

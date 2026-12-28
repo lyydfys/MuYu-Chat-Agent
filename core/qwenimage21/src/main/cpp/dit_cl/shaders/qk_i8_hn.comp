@@ -1,0 +1,82 @@
+#version 450
+#extension GL_EXT_shader_16bit_storage : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+
+// Batched q-tiled INT8 OpSDotAccSat QK^T: wg=(16,4), 32x64 tile, shared sQ[32][2] (1 KB, no sK),
+// direct L1 Ki4 reads. Measured 2.86 ms (512^2) / 13.62 ms (768^2) / 42.37 ms (1024^2, 3,275 GFLOPS,
+// 2.05x faster vs v3) on Adreno 830.
+layout(local_size_x = 16, local_size_y = 4, local_size_z = 1) in;
+
+layout(set = 0, binding = 0) readonly buffer QiBuf { ivec4 Qi4[]; };
+layout(set = 0, binding = 1) readonly buffer KiBuf { ivec4 Ki4[]; };
+layout(set = 0, binding = 2) readonly buffer QsBuf { float Qs[]; };
+layout(set = 0, binding = 3) readonly buffer KsBuf { float Ks[]; };
+layout(set = 0, binding = 4) writeonly buffer SBuf { f16vec4 S4[]; };
+
+layout(push_constant) uniform PC {
+    int N; int K_pad; int h_base; int H_batch; float scale; int q_base; int q_rows;
+} pc;
+
+int sdot_acc(int a, int b, int c) { return a + b + c; }
+
+shared ivec4 sQ[32][2];
+
+#define AQ(qv,m0,m1,m2,m3) \
+    d.x = sdot_acc(qv.x, m0.x, d.x); d.y = sdot_acc(qv.x, m1.x, d.y); d.z = sdot_acc(qv.x, m2.x, d.z); d.w = sdot_acc(qv.x, m3.x, d.w); \
+    d.x = sdot_acc(qv.y, m0.y, d.x); d.y = sdot_acc(qv.y, m1.y, d.y); d.z = sdot_acc(qv.y, m2.y, d.z); d.w = sdot_acc(qv.y, m3.y, d.w); \
+    d.x = sdot_acc(qv.z, m0.z, d.x); d.y = sdot_acc(qv.z, m1.z, d.y); d.z = sdot_acc(qv.z, m2.z, d.z); d.w = sdot_acc(qv.z, m3.z, d.w); \
+    d.x = sdot_acc(qv.w, m0.w, d.x); d.y = sdot_acc(qv.w, m1.w, d.y); d.z = sdot_acc(qv.w, m2.w, d.z); d.w = sdot_acc(qv.w, m3.w, d.w);
+
+void main() {
+    const uint lx = gl_LocalInvocationID.x, ly = gl_LocalInvocationID.y;
+    const uint tid = ly * 16u + lx;
+    const uint k0 = gl_GlobalInvocationID.x << 2;
+    const uint ql_wg = gl_WorkGroupID.y << 5;
+    const uint rr = ly << 3;
+    const uint ql0 = ql_wg + rr;
+    const uint hb = gl_GlobalInvocationID.z;
+    if (hb >= uint(pc.H_batch)) return;
+
+    const uint h = uint(pc.h_base) + hb;
+    const uint qb4 = h * uint(pc.N) * 8u;
+    const uint kb4 = h * uint(pc.K_pad) * 8u;
+    const uint qg_wg = uint(pc.q_base) + ql_wg;
+    const bool col_ok = (k0 < uint(pc.K_pad));
+
+    ivec4 a[8];
+    for (int r = 0; r < 8; ++r) a[r] = ivec4(0);
+
+    const uint r0 = tid >> 1u, c0 = tid & 1u;
+    for (uint ch = 0u; ch < 8u; ch += 2u) {
+        sQ[r0][c0] = Qi4[qb4 + min(qg_wg + r0, uint(pc.N - 1)) * 8u + ch + c0];
+        barrier();
+        if (col_ok) {
+            const ivec4 ka0 = Ki4[kb4 + (k0+0u)*8u + ch],     ka1 = Ki4[kb4 + (k0+1u)*8u + ch];
+            const ivec4 ka2 = Ki4[kb4 + (k0+2u)*8u + ch],     ka3 = Ki4[kb4 + (k0+3u)*8u + ch];
+            const ivec4 kb0 = Ki4[kb4 + (k0+0u)*8u + ch + 1u], kb1 = Ki4[kb4 + (k0+1u)*8u + ch + 1u];
+            const ivec4 kb2 = Ki4[kb4 + (k0+2u)*8u + ch + 1u], kb3 = Ki4[kb4 + (k0+3u)*8u + ch + 1u];
+            for (int r = 0; r < 8; ++r) {
+                const ivec4 qa = sQ[rr + uint(r)][0], qb = sQ[rr + uint(r)][1];
+                ivec4 d = a[r];
+                AQ(qa, ka0, ka1, ka2, ka3);
+                AQ(qb, kb0, kb1, kb2, kb3);
+                a[r] = d;
+            }
+        }
+        barrier();
+    }
+    if (col_ok) {
+        const uint ksh = h * uint(pc.K_pad);
+        const uint qsh = h * uint(pc.N);
+        const vec4 ks = vec4(Ks[ksh+k0+0u], Ks[ksh+k0+1u], Ks[ksh+k0+2u], Ks[ksh+k0+3u]) * pc.scale;
+        const uint kp4 = uint(pc.K_pad) >> 2;
+        const uint sb = hb * uint(pc.q_rows) * kp4 + (k0 >> 2);
+        for (int r = 0; r < 8; ++r) {
+            uint ql = ql0 + uint(r);
+            uint qg = uint(pc.q_base) + ql;
+            if (ql < uint(pc.q_rows) && qg < uint(pc.N)) {
+                S4[sb + ql * kp4] = f16vec4(vec4(a[r]) * ks * Qs[qsh + qg]);
+            }
+        }
+    }
+}

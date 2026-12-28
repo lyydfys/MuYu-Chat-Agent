@@ -1,0 +1,31 @@
+id,goal,required_evidence
+T01,Open display settings and inspect brightness options,显示页与亮度控件同域，列出可见选项
+T02,Open sound settings and inspect media volume row,声音页媒体行，不以铃声行替代
+T03,Open storage page and read available free space,存储可用量和单位，区分总量
+T04,Open Wi-Fi settings and inspect connected network name,当前连接标记，名称仅本地核对，诊断脱敏
+T05,Open Bluetooth settings and check adapter status,适配器真实开关值，禁止点击
+T06,Open app management list and inspect installed apps,列表行或确证空态，排除搜索框
+T07,Open notification settings and inspect alert rules,通知规则的目标行及实际摘要
+T08,Open accessibility page and check enabled services,已启用服务的真实状态，名称本地核对
+T09,Open system language settings and inspect locale,当前系统语言或有序首选项
+T10,Open display theme page and inspect dark mode toggle state,主题页深色开关值或当前选择
+T11,Open about-device page and read Android version,关于页 Android 版本，排除系统发行号
+T12,List workspace inputs and read summary file,预置合成 summary 文件并核对内容，缺文件另列负例
+T13,Open developer options and inspect USB debugging row,仅已有可见开发页的 USB 调试状态，不开启
+T14,Open backup settings and inspect last backup status,备份页面最近状态或明确未备份
+T15,Open privacy dashboard and inspect permission usage,权限使用类别和时间范围，不含私人明细
+T16,Open power saver settings and read mode label,电池模式名称，排除剩余电量
+T17,Open Do Not Disturb settings and check schedule status,勿扰计划状态，区分总开关
+T18,Open hotspot page and check tethering status,热点主开关状态，隐藏网络凭据
+T19,Open VPN settings and check configured entries,VPN 配置存在或明确为空，不留配置名
+T20,Open clock app and inspect alarm or timer tab,时钟应用选中的标签和可见内容，不启动
+T21,Open Display settings and read the currently selected screen refresh rate setting without changing it,当前刷新率策略或值，支持自适应
+T22,Open Display settings and read the current system font size or display size label without modifying it,字号或显示大小当前档位
+T23,Open Date & time settings and check whether automatic date & time or time zone sync is enabled without toggling anything,自动时间或时区开关，区分二者
+T24,Open the App notifications details page for the Clock app and read its notification permission status without toggling it,时钟应用通知授权值
+T25,Open Sound & vibration settings and read the currently configured ringtone or notification sound name without changing it,当前铃声或通知音名称
+T26,Open Default apps settings and read which app is currently set as the default browser or launcher without changing defaults,默认浏览器或桌面具体选中项
+T27,Open Lock screen or Always-on display settings and read the current screen sleep timeout duration without changing it,休眠超时时长及单位
+T28,Open Home screen or System navigation settings and check whether gesture or button navigation is currently active,手势或按钮模式选中态
+T29,Open Digital Wellbeing or Screen time page and read today's summary label if available without changing limits,今日屏幕时间摘要和时间范围
+T30,Open Languages & input or Keyboard settings and read which virtual keyboard input method is currently active without switching it,当前输入法名称，排除仅已安装项

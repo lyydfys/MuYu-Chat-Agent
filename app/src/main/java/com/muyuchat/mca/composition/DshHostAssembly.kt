@@ -186,10 +186,10 @@ internal class DshHostAssembly(
             },
             trialLaunchPort = { trialLaunchPort },
             // Managed repair inventory + verified source: exactly the payload files this build's
-            // manifest declares, re-materialised from the APK's own payload archive.
+            // manifest declares, re-materialised from the selected component's payload archive.
             payloadManifestJson = { packagedPayloadManifestJson() },
             payloadArchiveOpen = {
-                runCatching { application.assets.open("dsh/payload.zip") }.getOrNull()
+                runCatching { componentStore.source().openArchive() }.getOrNull()
             },
             gate = maintenanceGate
         )
@@ -352,6 +352,21 @@ internal class DshHostAssembly(
 
     /** Single app-facing runtime client for AppTab.DSH_WORKSPACE. */
     internal val runtimeClient get() = modeAssembly.runtimeClient
+
+    private val componentStore by lazy {
+        com.muyuchat.core.dsh.runtime.payload.DshComponentStore(application)
+    }
+
+    internal val components by lazy {
+        com.muyuchat.mca.dsh.DshComponentOwner(
+            application, componentStore, scope,
+            hasClosure = { maintenanceAssembly.activeClosurePayload() != null },
+            backupBeforeSwitch = { maintenanceAssembly.backupBeforeComponentSwitch() },
+            change = { operation ->
+                maintenanceAssembly.withComponentLease { modeAssembly.changeComponent(operation) }
+            }
+        )
+    }
     internal val firstFrameReporter get() = modeAssembly.firstFrameReporter
 
     /** Endpoint provider consumed by the DSH runtime owner before a host generation starts. */
@@ -435,26 +450,26 @@ internal class DshHostAssembly(
         runCatching { modeAssembly.close() }
     }
 
-    /** File count from the APK's payload manifest; null when unreadable. */
+    /** File count from the selected component's payload manifest; null when unreadable. */
     private fun packagedPayloadFileCount(): Long? = runCatching {
-        application.assets.open("dsh/MANIFEST.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
+        requireNotNull(componentStore.source().openManifest()).bufferedReader(Charsets.UTF_8).use { it.readText() }
             .let { org.json.JSONObject(it).optLong("fileCount", 0L) }
     }.getOrNull()
 
-    /** Hash from the APK's own payload manifest; null when the asset is unreadable. */
+    /** Hash from the selected component's payload manifest; null when the asset is unreadable. */
     private fun packagedArchiveSha256(): String? = runCatching {
-        application.assets.open("dsh/MANIFEST.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
+        requireNotNull(componentStore.source().openManifest()).bufferedReader(Charsets.UTF_8).use { it.readText() }
             .let { org.json.JSONObject(it).getJSONObject("archive").getString("sha256") }
     }.getOrNull()
 
-    /** Payload version from the APK's own manifest; null when the asset is unreadable. */
+    /** Payload version from the selected component's manifest; null when the asset is unreadable. */
     private fun packagedPayloadVersion(): String? = runCatching {
-        application.assets.open("dsh/MANIFEST.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
+        requireNotNull(componentStore.source().openManifest()).bufferedReader(Charsets.UTF_8).use { it.readText() }
             .let { org.json.JSONObject(it).optString("payloadVersion", "") }
     }.getOrNull()?.takeIf { it.isNotBlank() }
 
     /** Full text of the packaged payload manifest; the managed-repair inventory derives from it. */
     private fun packagedPayloadManifestJson(): String? = runCatching {
-        application.assets.open("dsh/MANIFEST.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
+        requireNotNull(componentStore.source().openManifest()).bufferedReader(Charsets.UTF_8).use { it.readText() }
     }.getOrNull()
 }

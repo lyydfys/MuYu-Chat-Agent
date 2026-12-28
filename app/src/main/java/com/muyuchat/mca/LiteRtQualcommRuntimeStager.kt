@@ -65,9 +65,9 @@ internal object LiteRtQualcommRuntimeStager {
 
     private val EXPECTED_COMMON_SHA256 = mapOf(
         "libLiteRtCompilerPlugin_Qualcomm.so" to
-            "425e5caf007f834748c6bf67aff265d7e21512a01910f219fab6b7749ef57732",
+            "bf201f63d202f0a162ea4e8526691b18b67f7e1b657cdb33215925bd2d5b5b98",
         "libLiteRtDispatch_Qualcomm.so" to
-            "c4abfff6c99ec218f545415a81a2a03a3ee3e21df2ea911902d6b7bbfeda80bf",
+            "fd9bf0a5f08ead80557e8a51f29381abdec750e3db49f18985354a0b5cde126e",
         "libQnnHtp.so" to
             "c0488f2df87932a42ca0a563883e6fba190896bca439ad0fdaa2428358ab5092",
         "libQnnHtpV81Skel.so" to
@@ -340,7 +340,7 @@ internal object LiteRtQualcommRuntimeStager {
         }
         return runCatching {
             val required = (COMMON_FILES + HTP_FILES_BY_VARIANT.getValue(variant)).map { name ->
-                val path = "$assetRoot/$name"
+                val path = if (name in COMMON_FILES) "$ASSET_ROOT/$ABI/$name" else "$assetRoot/$name"
                 inspectAsset(
                     openAsset = openAsset,
                     assetPath = path,
@@ -350,7 +350,7 @@ internal object LiteRtQualcommRuntimeStager {
             }
             val optional = OPTIONAL_FILES.mapNotNull { name ->
                 // Variant directories may intentionally contain only the
-                // precompiled five-file set. If a caller ships the optional
+                // transport pair. If a caller ships the optional
                 // JIT compiler plugin once in the generic V81 asset root,
                 // make it available to every transport variant without
                 // duplicating or mixing variant-specific binaries.

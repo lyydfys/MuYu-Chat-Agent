@@ -231,6 +231,21 @@ class StableDiffusionComponentSelectionTest {
             )
             assertEquals(vision.canonicalPath, echoed.getString("llmVisionPath"))
 
+            // Existing role-manifest bundles predating CONDITIONING still discover llm_vision.gguf on disk.
+            writeRoleManifest(
+                root,
+                family = LocalImageModelFamily.FLUX,
+                components = listOf(
+                    component("DIFFUSION", diffusion.name),
+                    component("VAE", vae.name),
+                    component("TEXT_ENCODER", text.name)
+                )
+            )
+            val manifestDiskFallback = resolveStableDiffusionComponentSelection(
+                model(root, diffusion, LocalImageModelFamily.FLUX)
+            )
+            assertEquals(vision.canonicalPath, manifestDiskFallback.llmVisionPath)
+
             File(root, "manifest.json").delete()
             vision.delete()
             val mmproj = root.touch("mmproj-Qwen3-VL-4B-F16.gguf")

@@ -391,7 +391,8 @@ internal fun resolveStableDiffusionComponentSelection(
         t5xxlPath = t5XxlComponent?.file?.path,
         controlNetPath = controlNet?.file?.path,
         tokenizerPath = tokenizer?.file?.path,
-        llmVisionPath = declaredLlmVision?.file?.path,
+        llmVisionPath = declaredLlmVision?.file?.path
+            ?: inferOptionalLlmVisionPath(root, primaryComponent.file),
         manifestPath = manifestFile.canonicalPath,
         requireVae = requireVaeComponent,
         requireTextEncoder = splitFamily,
@@ -408,14 +409,7 @@ private fun compatibilityStableDiffusionSelection(
 ): StableDiffusionComponentSelection {
     val root = candidateRoot?.canonicalFile ?: primary.parentFile?.canonicalFile
         ?: throw IllegalArgumentException("stable-diffusion.cpp model has no bundle directory.")
-    val inferredLlmVision = root.walkTopDown()
-        .maxDepth(2)
-        .filter { it.isFile && it.canonicalPath != primary.canonicalPath }
-        .firstOrNull { file ->
-            val lower = file.name.lowercase()
-            ("llm_vision" in lower || "llm-vision" in lower || "mmproj" in lower) &&
-                (lower.endsWith(".gguf") || lower.endsWith(".safetensors") || lower.endsWith(".bin"))
-        }?.canonicalPath
+    val inferredLlmVision = inferOptionalLlmVisionPath(root, primary)
     return StableDiffusionComponentSelection(
         mode = STABLE_DIFFUSION_COMPONENT_MODE_COMPATIBILITY,
         family = model.family,
@@ -429,6 +423,16 @@ private fun compatibilityStableDiffusionSelection(
         llmVisionPath = inferredLlmVision
     )
 }
+
+private fun inferOptionalLlmVisionPath(root: File, primary: File): String? =
+    root.walkTopDown()
+        .maxDepth(2)
+        .filter { it.isFile && it.canonicalPath != primary.canonicalPath }
+        .firstOrNull { file ->
+            val lower = file.name.lowercase()
+            ("llm_vision" in lower || "llm-vision" in lower || "mmproj" in lower) &&
+                (lower.endsWith(".gguf") || lower.endsWith(".safetensors") || lower.endsWith(".bin"))
+        }?.canonicalPath
 
 private fun findStableDiffusionManifest(root: File): File? {
     val direct = File(root, "manifest.json")

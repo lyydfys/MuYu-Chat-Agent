@@ -337,7 +337,12 @@ class LiteRtQualcommRuntimeStagerTest {
             else -> FILE_NAMES
         }
         return names.associateWith { name ->
-            File(root, name).apply { writeText("test-$name") }
+            val directory = when (name) {
+                "libLiteRtDispatch_Qualcomm.so", "libQnnHtp.so", "libQnnSystem.so" ->
+                    File(sourceRoot, "litert-qualcomm/arm64-v8a").apply { mkdirs() }
+                else -> root
+            }
+            File(directory, name).apply { writeText("test-$name") }
         }
     }
 

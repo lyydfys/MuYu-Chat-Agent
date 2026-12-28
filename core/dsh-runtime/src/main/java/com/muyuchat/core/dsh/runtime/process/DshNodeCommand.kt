@@ -21,7 +21,7 @@ data class DshNodeExecutable(
  * (`--expose-internals` is required by the official loader/HMR path; `--port 0` lets the
  * official web server pick a free port and print it in the readiness line).
  *
- * 0.3.0-rc.3 compatibility: the same invocation is accepted (`dsh web` still abbreviates
+ * 0.4.0-rc.1 compatibility: the same invocation is accepted (`dsh web` still abbreviates
  * `--profile web`; `@deepseek-ai/dsh-web-app/startup` still parses `--host`, `--port`,
  * `--no-open`, and the Web runtime still prints `dsh web: <authenticatedUrl>` through the
  * `webserver/entry-url` listener registered by `dsh-host-authentication-token`). The payload

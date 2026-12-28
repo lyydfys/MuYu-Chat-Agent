@@ -17,13 +17,23 @@
 <resources>
 
     <string name="agent_live_run_status_queued">Agent queued</string>
+    <string name="agent_live_run_status_loading">Agent loading</string>
+    <string name="agent_live_run_status_reasoning">Agent reasoning</string>
+    <string name="agent_live_run_status_observing_screen">Agent reading screen</string>
+    <string name="agent_live_run_status_executing_action">Agent executing action</string>
+    <string name="agent_live_run_status_verifying">Agent verifying result</string>
     <string name="agent_live_run_status_running">Agent working</string>
     <string name="agent_live_run_status_waiting_resource">Agent waiting for a resource</string>
     <string name="agent_live_run_status_pausing">Agent pausing</string>
     <string name="agent_live_run_status_stopping">Agent stopping</string>
     <string name="agent_live_run_status_paused">Agent paused</string>
     <string name="agent_live_run_status_needs_review">Agent needs review</string>
+    <string name="agent_live_run_status_waiting_approval">Waiting for your approval</string>
+    <string name="agent_live_run_status_waiting_takeover">Waiting for you to take over</string>
     <string name="agent_live_run_status_awaiting_user">Waiting for you</string>
+    <string name="agent_live_run_status_succeeded">Agent completed</string>
+    <string name="agent_live_run_status_failed">Agent failed</string>
+    <string name="agent_live_run_status_cancelled">Agent stopped</string>
     <!-- Quiet-for row: answers "is it still moving", a different question from the status row
          ("what is it doing"). Three buckets because seconds/minutes/hours read differently. -->
     <string name="agent_live_run_status_quiet_seconds">No activity for %1$d s</string>

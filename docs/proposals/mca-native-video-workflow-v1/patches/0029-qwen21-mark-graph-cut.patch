@@ -1,0 +1,31 @@
+--- a/src/model/diffusion/qwen_image_2_1.hpp
++++ b/src/model/diffusion/qwen_image_2_1.hpp
+@@ -1,6 +1,7 @@
+ #ifndef __SD_MODEL_DIFFUSION_QWEN_IMAGE_2_1_H__
+ #define __SD_MODEL_DIFFUSION_QWEN_IMAGE_2_1_H__
+
++#include "core/ggml_graph_cut.h"
+ #include "model/diffusion/qwen_image.hpp"
+
+ namespace Qwen {
+@@ -351,6 +352,8 @@
+             time               = std::dynamic_pointer_cast<TimestepEmbedding>(blocks["time_text_embed.timestep_embedder"])->forward(ctx, time);
+             time               = ggml_silu(ctx->ggml_ctx, time);
+             auto modulation    = std::dynamic_pointer_cast<Linear>(blocks["modulation.1"])->forward(ctx, time);
++            sd::ggml_graph_cut::mark_graph_cut(time, "qwen_image_2_1.prelude", "time");
++            sd::ggml_graph_cut::mark_graph_cut(modulation, "qwen_image_2_1.prelude", "modulation");
+             auto mod           = ggml_ext_chunk(ctx->ggml_ctx, modulation, 4, 0);
+             auto zero_shift    = ggml_ext_zeros(ctx->ggml_ctx, config.hidden_size, 1, 1, 1);
+             auto text          = std::dynamic_pointer_cast<QwenImage21TextProjection>(blocks["txt_in"])->forward(ctx, context);
+@@ -367,9 +370,11 @@
+                 }
+                 joint = joint == nullptr ? h : ggml_concat(ctx->ggml_ctx, joint, h, 1);
+             }
++            sd::ggml_graph_cut::mark_graph_cut(joint, "qwen_image_2_1.prelude", "joint");
+             for (int i = 0; i < config.num_layers; ++i) {
+                 auto block = std::dynamic_pointer_cast<QwenImage21TransformerBlock>(blocks["transformer_blocks." + std::to_string(i)]);
+                 joint      = block->forward(ctx, joint, mod, pe, token_indices, zero_shift, layout, masks);
++                sd::ggml_graph_cut::mark_graph_cut(joint, "qwen_image_2_1.transformer_blocks." + std::to_string(i), "joint");
+             }
+             joint      = ggml_ext_slice(ctx->ggml_ctx, joint, 1, layout.prefix_length, joint->ne[1]);
+             auto scale = std::dynamic_pointer_cast<Linear>(blocks["norm_out.linear"])->forward(ctx, ggml_ext_chunk(ctx->ggml_ctx, time, 2, 1)[0]);

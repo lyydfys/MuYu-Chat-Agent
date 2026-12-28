@@ -135,14 +135,19 @@ internal fun validateLocalImageProfileProductOptions(
     options: LocalImageGenerationOptions
 ) {
     val capabilities = profile.capabilities
-    val qwen21TextOnly = profile.runtime == LocalImageRuntime.STABLE_DIFFUSION_CPP &&
-        profile.profileId == "sdcpp.qwen-image-2.1"
-    if (qwen21TextOnly && options.taskMode != LocalImageTaskMode.TEXT_TO_IMAGE) {
-        localImageInputReject("task_mode_execution_unsupported", "Qwen-Image-2.1 GGUF 当前原生引擎仅接入文生图，未包含图像编辑编码器执行链。")
+    val qwen21Sdcpp = profile.runtime == LocalImageRuntime.STABLE_DIFFUSION_CPP &&
+        profile.profileId in QWEN_IMAGE_21_SDCPP_PROFILE_IDS
+    if (qwen21Sdcpp &&
+        options.taskMode !in setOf(LocalImageTaskMode.TEXT_TO_IMAGE, LocalImageTaskMode.EDIT)
+    ) {
+        localImageInputReject(
+            "task_mode_execution_unsupported",
+            "Qwen-Image-2.1 当前原生引擎仅支持文生图与图像编辑（EDIT），不支持该任务模式。"
+        )
     }
     val sharedQnnVaePreview = profile.hasSharedQnnVaePreviewTopology()
     val runtimeHasNativePreview =
-        (profile.runtime == LocalImageRuntime.STABLE_DIFFUSION_CPP && !qwen21TextOnly) ||
+        (profile.runtime == LocalImageRuntime.STABLE_DIFFUSION_CPP && !qwen21Sdcpp) ||
             sharedQnnVaePreview
     if (profile.runtime == LocalImageRuntime.QNN_HTP &&
         options.taskMode != LocalImageTaskMode.TEXT_TO_IMAGE

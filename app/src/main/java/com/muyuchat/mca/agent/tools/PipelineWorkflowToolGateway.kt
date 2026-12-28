@@ -4,8 +4,11 @@ import com.muyuchat.core.agent.contract.AgentApproval
 import com.muyuchat.core.agent.contract.AgentRun
 import com.muyuchat.core.agent.contract.AgentTask
 import com.muyuchat.core.agent.contract.AgentToolCatalog
+import com.muyuchat.core.agent.contract.AgentToolResult
 import com.muyuchat.core.agent.contract.AgentToolResultStatus
+import com.muyuchat.core.agent.contract.AgentToolSideEffect
 import com.muyuchat.core.agent.contract.FrozenToolCommand
+import com.muyuchat.core.agent.contract.ToolInvocationStatus
 import com.muyuchat.core.agent.runtime.AgentJsonParseResult
 import com.muyuchat.core.agent.runtime.AgentJsonValue
 import com.muyuchat.core.agent.runtime.StrictJsonCodec
@@ -22,9 +25,17 @@ import com.muyuchat.core.agent.runtime.run.AgentMonotonicClock
 import com.muyuchat.core.agent.runtime.run.AgentResumeToolDecision
 import com.muyuchat.core.agent.runtime.run.AgentDeviceResourceKeyResolver
 import com.muyuchat.core.agent.runtime.run.AgentDeviceResourceLock
+import com.muyuchat.core.agent.runtime.run.AgentTaskVerificationStatus
 import com.muyuchat.core.agent.runtime.run.AgentToolExecutionPipeline
 import com.muyuchat.core.agent.runtime.run.AgentToolInvocationPipeline
+import com.muyuchat.core.agent.runtime.run.AgentUnifiedDispatchGuard
 import com.muyuchat.core.agent.runtime.run.AuthorizedToolCommand
+import com.muyuchat.core.agent.runtime.run.GUI_CONTROL_DIRECTIVE_EVENT_TYPE
+import com.muyuchat.core.agent.runtime.run.GuiControlDirective
+import com.muyuchat.core.agent.runtime.run.UnifiedPreDispatchDecision
+import com.muyuchat.core.agent.runtime.run.UnifiedPreDispatchRequest
+import com.muyuchat.core.agent.runtime.run.directiveEventSummary
+import com.muyuchat.core.agent.runtime.run.shouldEmitDirectiveEvent
 import com.muyuchat.core.agent.runtime.AgentTranscriptEntry
 import com.muyuchat.mca.agent.workflow.WorkflowExecutionErrorCodes
 import com.muyuchat.mca.agent.workflow.WorkflowToolCall
@@ -96,7 +107,9 @@ class PipelineWorkflowToolGateway(
     private val receipts: WorkflowToolReceiptStore,
     private val events: com.muyuchat.core.agent.runtime.run.AgentRunEventSink? = null,
     private val resume: AgentLoopResume?,
-    private val codec: StrictJsonCodec = StrictAgentJsonCodec()
+    private val codec: StrictJsonCodec = StrictAgentJsonCodec(),
+    private val dispatchGuard: AgentUnifiedDispatchGuard? = null,
+    private val readRun: (suspend (String) -> AgentRun?)? = null
 ) : WorkflowToolGateway {
 
     private val invocationPipeline = AgentToolInvocationPipeline(
@@ -183,6 +196,19 @@ class PipelineWorkflowToolGateway(
             }
             null -> Unit
         }
+        val guard = dispatchGuard
+        if (guard != null) {
+            val gate = guard.checkRunAndInterjection(
+                runId = state.run.runId,
+                taskId = task.taskId,
+                expectedRevision = state.run.revision,
+                expectedEpoch = state.run.epoch,
+                readRun = readRun
+            )
+            if (gate is UnifiedPreDispatchDecision.Block) {
+                return failed(gate.errorCode, gate.safeMessage)
+            }
+        }
         val prepared = invocationPipeline.prepare(
             AgentInvocationProposalRequest(
                 run = state.run,
@@ -256,8 +282,82 @@ class PipelineWorkflowToolGateway(
         if (budget is com.muyuchat.core.agent.runtime.run.AgentBudgetDecision.Exceeded) {
             return failed(WorkflowExecutionErrorCodes.BUDGET_EXHAUSTED, budget.error.safeMessage)
         }
-        val spent = budgetPolicy.chargeToolInvocation(state.run.spentBudget)
-        state.updateRun(state.run.copy(spentBudget = spent))
+        val existingInvocation = try {
+            toolLedger.readInvocation(authorization.command.invocationId)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
+            null
+        }
+        val alreadyDispatched = existingInvocation != null && existingInvocation.status !in setOf(
+            ToolInvocationStatus.PROPOSED,
+            ToolInvocationStatus.VALIDATED,
+            ToolInvocationStatus.WAITING_APPROVAL,
+            ToolInvocationStatus.APPROVED
+        )
+        val guard = dispatchGuard
+        val descriptor = catalog.find(authorization.command.toolKey)?.descriptor
+        val sideEffecting = descriptor != null && descriptor.sideEffect != AgentToolSideEffect.READ_ONLY
+        val preSig = guard?.currentPageSignature(state.run.runId)
+        if (guard != null && !alreadyDispatched) {
+            val decision = guard.checkPreDispatch(
+                request = UnifiedPreDispatchRequest(
+                    runId = state.run.runId,
+                    taskId = task.taskId,
+                    expectedRevision = state.run.revision,
+                    toolKey = authorization.command.toolKey,
+                    normalizedArgumentsJson = authorization.command.normalizedArgumentsJson,
+                    sideEffecting = sideEffecting,
+                    expectedEpoch = state.run.epoch
+                ),
+                readRun = readRun
+            )
+            if (decision is UnifiedPreDispatchDecision.Block) {
+                val isRunBarrierBlock =
+                    decision.reason == com.muyuchat.core.agent.runtime.run.UnifiedDispatchBlockReason.RUN_NOT_FOUND ||
+                        decision.reason == com.muyuchat.core.agent.runtime.run.UnifiedDispatchBlockReason.RUN_IDENTITY_MISMATCH ||
+                        decision.reason == com.muyuchat.core.agent.runtime.run.UnifiedDispatchBlockReason.RUN_STALE_REVISION
+                val blockedResult = AgentToolResult(
+                    status = AgentToolResultStatus.NOT_EXECUTED,
+                    summary = decision.safeMessage,
+                    errorCode = decision.errorCode,
+                    possibleSideEffects = false
+                )
+                if (!isRunBarrierBlock) {
+                    try {
+                        val emitted = events?.toolResult(
+                            run = state.run,
+                            toolKey = authorization.command.toolKey,
+                            invocationId = authorization.command.invocationId,
+                            result = blockedResult
+                        ) ?: state.run
+                        state.updateRun(emitted)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: com.muyuchat.core.agent.runtime.journal.AgentJournalRejectedException) {
+                        // Run transitioned concurrently; still close the un-dispatched ledger row.
+                    }
+                }
+                try {
+                    toolLedger.markTerminal(
+                        invocationId = authorization.command.invocationId,
+                        status = ToolInvocationStatus.NOT_EXECUTED,
+                        possibleSideEffects = false,
+                        resultRef = null,
+                        atMillis = clock.nowMillis()
+                    )
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Throwable) {
+                    // Best-effort ledger close; WorkflowToolOutcome.Failed already reports the block.
+                }
+                return failed(decision.errorCode, decision.safeMessage)
+            }
+        }
+        if (!alreadyDispatched) {
+            val spent = budgetPolicy.chargeToolInvocation(state.run.spentBudget)
+            state.updateRun(state.run.copy(spentBudget = spent))
+        }
         val outcome = try {
             executionPipeline.execute(
                 authorization = authorization,
@@ -269,7 +369,7 @@ class PipelineWorkflowToolGateway(
                     state.updateRun(emitted)
                     emitted
                 },
-                readRun = { null }
+                readRun = readRun ?: { null }
             )
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -278,6 +378,23 @@ class PipelineWorkflowToolGateway(
                 WorkflowExecutionErrorCodes.TOOL_UNKNOWN,
                 "The tool execution ended without a proven terminal result."
             )
+        }
+        val post = guard?.recordPostDispatch(
+            runId = state.run.runId,
+            toolKey = authorization.command.toolKey,
+            normalizedArgumentsJson = authorization.command.normalizedArgumentsJson,
+            result = outcome.result,
+            sideEffecting = sideEffecting,
+            preDispatchPageSignature = preSig
+        )
+        if (post != null && post.shouldEmitDirectiveEvent()) {
+            val emitted = events?.append(
+                state.run,
+                GUI_CONTROL_DIRECTIVE_EVENT_TYPE,
+                directiveEventSummary(codec, authorization.command.toolKey, post),
+                authorization.command.invocationId
+            ) ?: state.run
+            state.updateRun(emitted)
         }
         state.appendIfAbsent(
             AgentTranscriptEntry.ToolResult(
@@ -311,6 +428,33 @@ class PipelineWorkflowToolGateway(
             )
         } catch (_: Throwable) {
             // Bounded receipt storage is best effort; the ledger row remains authoritative.
+        }
+        if (post != null) {
+            when {
+                post.directive == GuiControlDirective.NEEDS_REVIEW ||
+                    post.verificationReport.status == AgentTaskVerificationStatus.UNKNOWN_SIDE_EFFECT -> {
+                    return failed(
+                        WorkflowExecutionErrorCodes.TOOL_UNKNOWN,
+                        post.verificationReport.evidence.safeMessage.ifBlank { outcome.result.summary }
+                    )
+                }
+                post.directive == GuiControlDirective.PAUSE_TAKEOVER ||
+                    post.directive == GuiControlDirective.NEEDS_USER_DISAMBIGUATION -> {
+                    return failed(
+                        post.verificationReport.evidence.reasonCode.ifBlank { WorkflowExecutionErrorCodes.TOOL_FAILED },
+                        post.verificationReport.evidence.safeMessage.ifBlank { outcome.result.summary }
+                    )
+                }
+                outcome.result.status == AgentToolResultStatus.SUCCEEDED &&
+                    post.verificationReport.evidence.hostsTasks == false -> {
+                    return failed(
+                        post.verificationReport.evidence.reasonCode.ifBlank { WorkflowExecutionErrorCodes.TOOL_FAILED },
+                        post.verificationReport.evidence.safeMessage.ifBlank {
+                            "Virtual screen cannot host application tasks."
+                        }
+                    )
+                }
+            }
         }
         return when (outcome.result.status) {
             AgentToolResultStatus.SUCCEEDED -> succeeded(outcome.result.dataJson, outcome.result.summary, outcome.result.artifactIds)

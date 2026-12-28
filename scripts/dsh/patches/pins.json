@@ -1,10 +1,10 @@
 {
   "patches": [
     {
-      "after": "542ad86fb42a9fe6b23b5b675032b2ec603cca670f85849104f7017a87ae973a",
-      "afterSize": 150154,
+      "after": "ce4c5b7c770a9c830fcfd2563b8066437f5c05ffadd9d0c2b193d05a1be1f6f8",
+      "afterSize": 156160,
       "appliesTo": "dshroot/lib/node_modules/@deepseek-ai/dsh-api-session-controller/lib/index.js",
-      "before": "b01d403a8519fe3f1b18fd7f4a1733b345c0465582776f594d8d13b3b0310c28",
+      "before": "9641023b758beb5c2953a5d097bd849facbd3b8fa0519a53a165053fcdfc5ada",
       "file": "deepseek-ai_dsh-api-session-controller_lib_index.js.diff",
       "kind": "modify"
     },
@@ -17,18 +17,18 @@
       "kind": "modify"
     },
     {
-      "after": "20f9960bf9a2baffda5dbf11793ecd567b6b895a648655ae0b2555be388464ed",
-      "afterSize": 252578,
+      "after": "b7dc3eec554d1e8014d9ac5bdcd71cfcd745d50069f66f73a6a81377d3de6e6d",
+      "afterSize": 253314,
       "appliesTo": "dshroot/lib/node_modules/@deepseek-ai/dsh-app-boot/lib/index.js",
-      "before": "97f6fdd5beb6eaa9765ed113c090ce3385f23e0891748ea167237cd9799efbfe",
+      "before": "301398a745bafd73cae5137f0b580c6dfe484f281da67ebc3845a1c89ebc589e",
       "file": "deepseek-ai_dsh-app-boot_lib_index.js.diff",
       "kind": "modify"
     },
     {
-      "after": "114398230997d8986f28f782c22b7c2dd8cca19cb83cf5431c483ac88816f741",
-      "afterSize": 54621,
+      "after": "2723e2b637aff2ba75633e9b8e95fb0bd1d7e6d8de16a41ffdc780a7c9a7c884",
+      "afterSize": 54663,
       "appliesTo": "dshroot/lib/node_modules/@deepseek-ai/dsh-attachment-local/lib/index.js",
-      "before": "8eae0130e2c3f36352f3ce1aaeaed49c04886d9f77528d399612eafb06108fa9",
+      "before": "4c5391173deb95d8af1137711374b4a2fa8db6d151cc7cc88d07deba39ec85b6",
       "file": "deepseek-ai_dsh-attachment-local_lib_index.js.diff",
       "kind": "modify"
     },
@@ -49,34 +49,34 @@
       "kind": "modify"
     },
     {
-      "after": "d86ac9e8ab66a5a5be2b52f8089d110c5137f81d143a32fc677000869d5da29b",
-      "afterSize": 137480,
+      "after": "d0927d3f09bd113ffc34517692178bd537ba51e205e493482fb0b4946040b0c3",
+      "afterSize": 137941,
       "appliesTo": "dshroot/lib/node_modules/@deepseek-ai/dsh-llm-deepseek/lib/index.js",
-      "before": "01957ea15b98476d67b8c4e1f8bd1c48682ffdb6bc184e4afe42289a120a8782",
+      "before": "47d3f76b089877302b677603478948016acdbe8e3c980537a2b3430e974ae706",
       "file": "deepseek-ai_dsh-llm-deepseek_lib_index.js.diff",
       "kind": "modify"
     },
     {
-      "after": "4a2c8bc1851ad8a756ad6ae583762120b04463888537c78e9727542e1f4a8c2d",
-      "afterSize": 84896,
+      "after": "c42a9c430453e07c87755fbb8c652c57181e3c4576184c3e3e14f3e67530126d",
+      "afterSize": 76815,
       "appliesTo": "dshroot/lib/node_modules/@deepseek-ai/dsh-ptc-runtime-node/lib/index.js",
-      "before": "bd5d9bbcf75372ac12fec2ed0b9fe8004a5dcbb9a52bbcba710ac774ec135a84",
+      "before": "669b5906d5dfb6bf53c482e6787e8c7708868c45ca3436fb67436d21e724d6c8",
       "file": "deepseek-ai_dsh-ptc-runtime-node_lib_index.js.diff",
       "kind": "modify"
     },
     {
-      "after": "4c1647f7569bcd2c410b23438d49061ddda8411bb1a1147fd6e8ef379b37a8e5",
-      "afterSize": 155174,
+      "after": "304edc06928ace11eb31b0109c91f3dca5d4fd46c089291713f36ea53413006d",
+      "afterSize": 163966,
       "appliesTo": "dshroot/lib/node_modules/@deepseek-ai/dsh-session-persistence-jsonl/lib/index.js",
-      "before": "062bedf05da1c2963f1549e2dcdff875cee774e92aeef1493078df1309a3ff05",
+      "before": "8a7d835d1f21f8a2aa0b3c450a845cd141e2c1c5a3d3867bdca98246af1e43f6",
       "file": "deepseek-ai_dsh-session-persistence-jsonl_lib_index.js.diff",
       "kind": "modify"
     },
     {
-      "after": "eadf20ed07887e6f24f20e5a7b912bcdbaa08d0034fe80c5d3ffb7b135b48c9e",
-      "afterSize": 27340,
+      "after": "0820eff1b5c79573039444346b85a28dbbcfafd259ea0b68e73c8082d916484d",
+      "afterSize": 24877,
       "appliesTo": "dshroot/lib/node_modules/@deepseek-ai/dsh-storage-json/lib/index.js",
-      "before": "dbf03390337fd5d2072cbc27f5029073d1c379f65d75dc60a22811f045952de9",
+      "before": "49ce49d599866b2fa77452414c9cb95dff38926bc4f6072fafb12a16f5a00f50",
       "file": "deepseek-ai_dsh-storage-json_lib_index.js.diff",
       "kind": "modify"
     },
@@ -97,10 +97,10 @@
       "kind": "modify"
     },
     {
-      "after": "d28f1b093071533ee9662741bf3fe336dae6d767917d80222db85dcae8a2d9fa",
-      "afterSize": 35748,
+      "after": "92421327b6872883e337c6aa96fc48e7458f7b35e6c49d5e4809ce5ab8cc6542",
+      "afterSize": 37030,
       "appliesTo": "dshroot/lib/node_modules/@deepseek-ai/dsh-util-file-operations/lib/index.js",
-      "before": "faa698d1e659bbd2cd48b2a1a823d832dedd35000ba4f61dbdc9b87b401ea1aa",
+      "before": "dd4cece7459d111a74b69f7856da5ecc6f1d17e1068fa63f97357295a74e0492",
       "file": "deepseek-ai_dsh-util-file-operations_lib_index.js.diff",
       "kind": "modify"
     },
@@ -113,10 +113,10 @@
       "kind": "modify"
     },
     {
-      "after": "9aa11f7a5b609694d197c11235660e21ed9d6b160455da6d07dc91eeffbc5a0e",
+      "after": "e374951709cdd0006e5b989990e620e1e9869c0e94e9e596528f90fd730f337e",
       "afterSize": 892,
       "appliesTo": "dshroot/lib/node_modules/@deepseek-ai/dsh-web-frontend/dist/index.html",
-      "before": "2da61176edc489055f5f8dce06c62a72149028f459269bb33160ef6c75d5dbbd",
+      "before": "0f4472c4191cc928122c551528f746b9bce889980bf5882ca87d5bfed26490ca",
       "file": "deepseek-ai_dsh-web-frontend_dist_index.html.diff",
       "kind": "modify"
     },
@@ -137,10 +137,10 @@
       "kind": "modify"
     },
     {
-      "after": "af81d9d54d11fbe50b5c229b0b45a629114dc38df7cff5e4d3d8239e9bb6da94",
-      "afterSize": 52696,
+      "after": "3c62012b389bb51fd28318f09845e539018a23af4853993b1dfcbb5256d9e82f",
+      "afterSize": 86096,
       "appliesTo": "dshroot/lib/node_modules/@deepseek-ai/dsh-compaction-basic/lib/index.js",
-      "before": "c140eb3624e511c3bae341312a90047511db31628e18a1a33ec428e7fa881e7c",
+      "before": "00b58e6a36131e4fc07a00509cd5afd45406fde5aa4c10f6475cc4b3669ff747",
       "file": "deepseek-ai_dsh-compaction-basic_lib_index.js.diff",
       "kind": "modify"
     }

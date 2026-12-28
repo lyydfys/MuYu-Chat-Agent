@@ -173,6 +173,13 @@ class AgentTerminalExecTool(
                     val truncated = outcome.truncated ||
                         stdout.length < outcome.stdout.length ||
                         stderr.length < outcome.stderr.length
+                    // Classify on the full sandbox output before truncation so a trailing test
+                    // summary line is not lost on large logs (never echoed raw into checkReason).
+                    val check = WorkspaceCheckResultParser.classify(
+                        exitCode = outcome.exitCode,
+                        stdout = outcome.stdout,
+                        stderr = outcome.stderr
+                    )
                     val data = JSONObject()
                         .put("command", rawCommand)
                         .put("arguments", tokens.size)
@@ -180,6 +187,12 @@ class AgentTerminalExecTool(
                         .put("stdout", stdout)
                         .put("stderr", stderr)
                         .put("truncated", truncated)
+                        .put("checkStatus", check.status.name)
+                        .put("testsPassed", check.passedCount)
+                        .put("testsFailed", check.failedCount)
+                        .put("testsSkipped", check.skippedCount)
+                        .put("canClaimTestsPassed", check.canClaimTestsPassed)
+                        .put("checkReason", check.reason)
                     AgentToolResults.success(
                         command = command,
                         descriptor = descriptor,

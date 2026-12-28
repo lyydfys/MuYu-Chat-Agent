@@ -1,9 +1,8 @@
 --- a/@deepseek-ai/dsh-storage-json/lib/index.js
 +++ b/@deepseek-ai/dsh-storage-json/lib/index.js
-@@ -50,6 +50,18 @@
- 	const handle = await open(path, "r");
- 	try {
- 		await handle.sync();
+@@ -46,1 +46,13 @@
+-		await handle.sync();
++		await handle.sync();
 +	} catch (error) {
 +		/*
 +		 * Android 适配：目录 fsync 是「尽力而为」。Android 的只读根目录（open("/") 成功、
@@ -16,6 +15,3 @@
 +			return;
 +		}
 +		throw error;
- 	} finally {
- 		await handle.close();
- 	}

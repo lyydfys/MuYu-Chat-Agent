@@ -75,7 +75,7 @@ class SocketAdbTransportTest {
         assertTrue("the public key payload must be published", published != null && published.isNotEmpty())
         assertEquals(0, published!!.last().toInt())
         val decoded = Base64.getDecoder().decode(published.copyOf(published.size - 1))
-        assertEquals("adb's RSAPublicKey wire format is 520 bytes", 520, decoded.size)
+        assertEquals("adb's RSAPublicKey wire format is 524 bytes", 524, decoded.size)
         assertNull(server.serverError)
     }
 

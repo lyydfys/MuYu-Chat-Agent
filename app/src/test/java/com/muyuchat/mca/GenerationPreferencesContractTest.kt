@@ -231,6 +231,43 @@ class GenerationPreferencesContractTest {
     }
 
     @Test
+    fun startupMigratesLegacyRuntimeOnceWithoutSeedingTheNextModel() {
+        val context = FakePreferencesContext()
+        val legacy = GenerationParams(nCtx = 6144, nThreads = 3,
+            advancedJson = """{"n_batch":96,"n_ubatch":48}""")
+        val key = ModelGenerationProfileKey.local("old")
+        val store = ModelGenerationProfileStore(context)
+        val restored = store.restoreAtStartup(key, legacy, setOf("n_batch"))
+        assertEquals(6144, restored.nCtx)
+        assertEquals(setOf("n_batch"), store.runtimeEditsFor("old"))
+        val other = store.loadOrCreate("local:new", restored)
+        assertEquals("{}", other.advancedJson)
+        val reopened = ModelGenerationProfileStore(context)
+        assertEquals(6144, reopened.restoreAtStartup(key, other, emptySet()).nCtx)
+        assertTrue(reopened.runtimeEditsFor("new").isEmpty())
+    }
+
+    @Test
+    fun reloadingStoreKeepsRuntimeEditsOnTheirOwnBackendAndModel() {
+        val context = FakePreferencesContext()
+        val store = ModelGenerationProfileStore(context)
+        val a = GenerationParams(nCtx = 4096, temperature = 0.31f,
+            advancedJson = """{"n_gpu_layers":5,"n_batch":128,"n_ubatch":64,"cache_type_k":"q8_0"}""")
+        store.save("local:a", a)
+        val b = store.loadOrCreate("local:b", a)
+        val cloud = store.loadOrCreate("cloud:a", a)
+        assertEquals("{}", b.advancedJson)
+        assertEquals("{}", cloud.advancedJson)
+        store.save("cloud:a", cloud.copy(temperature = 0.82f))
+        val reopened = ModelGenerationProfileStore(context)
+        assertEquals(0.31f, reopened.load("local:a", cloud).temperature, 0.001f)
+        assertEquals(0.82f, reopened.load("cloud:a", a).temperature, 0.001f)
+        assertTrue("n_batch" in reopened.runtimeEditsFor("a"))
+        assertTrue(reopened.runtimeEditsFor("b").isEmpty())
+        assertEquals(4096, reopened.load("local:a", b).nCtx)
+    }
+
+    @Test
     fun `cloud presets name a wire format and leave the endpoint to the user`() {
         assertEquals(
             listOf("openai", "responses", "anthropic"),

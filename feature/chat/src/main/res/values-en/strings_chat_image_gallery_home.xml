@@ -39,4 +39,20 @@
     <string name="image_standalone_upscale_compare_after">Upscaled</string>
     <string name="image_standalone_upscale_compare_reset">Reset 1.0x</string>
 
+    <!-- Studio navigation and tablet split tabs -->
+    <string name="image_gallery_home_tab_create">Create</string>
+    <string name="image_gallery_home_tab_library">Library</string>
+    <string name="image_gallery_home_tab_library_count">Library %1$d</string>
+    <string name="image_gallery_home_tab_tools">Tools</string>
+    <string name="image_gallery_home_inspiration_title">Inspiration</string>
+    <string name="image_gallery_home_edit_flow_title">Dual-Image Workflow</string>
+    <string name="image_gallery_home_edit_step_subject">Subject</string>
+    <string name="image_gallery_home_edit_step_reference">Outfit Ref</string>
+    <string name="image_gallery_home_edit_step_template">Pick Template</string>
+    <string name="image_gallery_home_tools_backup_title">Backup &amp; Restore</string>
+    <string name="image_gallery_home_tools_backup_subtitle">Export or restore your local images and full generation parameters.</string>
+    <string name="image_gallery_home_tools_backup_action">Open</string>
+    <string name="image_gallery_home_translation_badge_downloading">Downloading</string>
+    <string name="image_gallery_home_translation_badge_setup">Translate</string>
+
 </resources>

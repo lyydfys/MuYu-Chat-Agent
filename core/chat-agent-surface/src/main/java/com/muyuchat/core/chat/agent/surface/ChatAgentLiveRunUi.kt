@@ -128,7 +128,25 @@ data class ChatAgentLiveRunUi(
      * 0 是一个测量结果（"前面没人"），null 是"没有这个信息"。渲染层据此隐藏整段，
      * 不会把未知写成「前面还有 0 个任务」。
      */
-    val queueAheadCount: Int? = null
+    val queueAheadCount: Int? = null,
+    /**
+     * Authoritative run revision carried alongside [queuedInterjections] so edit/retract commands
+     * pass optimistic-concurrency validation directly to `AgentRunOwner`.
+     */
+    val expectedRunRevision: Long = 0L,
+    /**
+     * Undelivered user interjections currently buffered for this run (live queue and/or durable
+     * `PAUSED` store). Empty when nothing is pending; renders no extra chrome when empty.
+     */
+    val queuedInterjections: List<ChatAgentQueuedInterjectionUi> = emptyList()
+)
+
+/** Flat display projection of one queued/claimed user interjection attached to a live run. */
+data class ChatAgentQueuedInterjectionUi(
+    val interjectionId: String,
+    val text: String,
+    val version: Long = 1L,
+    val statusToken: String = "QUEUED"
 )
 
 /**

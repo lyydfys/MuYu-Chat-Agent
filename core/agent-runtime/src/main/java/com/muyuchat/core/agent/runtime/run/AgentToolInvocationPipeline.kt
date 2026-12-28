@@ -220,7 +220,8 @@ class AgentToolInvocationPipeline(
                     descriptor.toolKey,
                     lastFailureReasonFor(request.entries, descriptor.toolKey)
                 ),
-                toolKey = descriptor.toolKey
+                toolKey = descriptor.toolKey,
+                runAfterProposal = runAfterProposal
             )
         }
         val decision = try {
@@ -272,7 +273,7 @@ class AgentToolInvocationPipeline(
                     null
                 }
                 val boundApproval = approval
-                if (!bound || boundApproval == null || waiting !is AgentToolInvocationUpdate.Updated) {
+                if (boundApproval == null || !bound || waiting !is AgentToolInvocationUpdate.Updated) {
                     Preparation.Unbound(invocation.invocationId, runAfterProposal, command)
                 } else {
                     Preparation.Waiting(

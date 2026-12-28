@@ -70,7 +70,9 @@ class QwenImage21WorkerService : Service() {
                         useGpu = request.useGpu,
                         backend = request.backend,
                         qnnRuntimePath = request.qnnRuntimePath,
-                        threads = request.threads
+                        threads = request.threads,
+                        streamingDitQ8 = request.streamingDitQ8,
+                        useTextEncoder4B = request.useTextEncoder4B
                     )
                     if (!next.cancelled.get()) {
                         sendComplete(next, statusPayload(next.requestId).put("loadMs", modelLoadMs))
@@ -106,8 +108,8 @@ class QwenImage21WorkerService : Service() {
                     require(outputParent != null && (outputParent.isDirectory || outputParent.mkdirs())) {
                         "Cannot create the output image directory."
                     }
-                    val inputImage = request.inputImagePath?.takeIf(String::isNotBlank)?.let(::File)
-                    require(inputImage == null) {
+                    val inputImage = request.inputImagePath?.takeIf(String::isNotBlank)
+                    require(inputImage == null || request.backend.isStreaming) {
                         "Qwen-Image-2.1 text-to-image mode does not include image-edit components. Choose a text-to-image request."
                     }
                     ensureLoaded(
@@ -117,7 +119,9 @@ class QwenImage21WorkerService : Service() {
                         useGpu = request.useGpu,
                         backend = request.backend,
                         qnnRuntimePath = request.qnnRuntimePath,
-                        threads = request.threads
+                        threads = request.threads,
+                        streamingDitQ8 = request.streamingDitQ8,
+                        useTextEncoder4B = request.useTextEncoder4B
                     )
                     checkNotCancelled(next)
                     // This is a snapshot of system availability after loading, not total
@@ -139,19 +143,46 @@ class QwenImage21WorkerService : Service() {
                     generationStarted = SystemClock.elapsedRealtime()
                     emitProgress(next, 0, "generation_started")
                     nativeCallStarted = true
-                    val code = QwenImage21.generate(
-                        handleForGeneration,
-                        request.prompt,
-                        null,
-                        output.absolutePath,
-                        request.width,
-                        request.height,
-                        request.steps,
-                        request.seed,
-                        QwenImage21.ProgressListener { percent ->
-                            if (!next.cancelled.get()) emitProgress(next, percent.coerceIn(0, 100), "denoising")
-                        }
-                    )
+                    val code = if (request.backend.isStreaming || request.modeCode == 1) {
+                        QwenImage21.setStreamingConfig(
+                            handleForGeneration,
+                            loadedBackend == QwenImage21Backend.VULKAN_STREAMING ||
+                                loadedBackend == QwenImage21Backend.HTP_STREAMING,
+                            request.streamingDitQ8,
+                            request.useTextEncoder4B
+                        )
+                        QwenImage21.setTeCacheDir(handleForGeneration, request.teCacheDir)
+                        QwenImage21.generateV2(
+                            handleForGeneration,
+                            request.prompt,
+                            inputImage.orEmpty(),
+                            output.absolutePath,
+                            request.width,
+                            request.height,
+                            request.steps,
+                            request.seed,
+                            1,
+                            request.tinyVae,
+                            request.threads,
+                            QwenImage21.ProgressListener { percent ->
+                                if (!next.cancelled.get()) emitProgress(next, percent.coerceIn(0, 100), "denoising")
+                            }
+                        )
+                    } else {
+                        QwenImage21.generate(
+                            handleForGeneration,
+                            request.prompt,
+                            null,
+                            output.absolutePath,
+                            request.width,
+                            request.height,
+                            request.steps,
+                            request.seed,
+                            QwenImage21.ProgressListener { percent ->
+                                if (!next.cancelled.get()) emitProgress(next, percent.coerceIn(0, 100), "denoising")
+                            }
+                        )
+                    }
                     checkNotCancelled(next)
                     if (code != 0) {
                         val detail = runCatching { QwenImage21.lastError(handleForGeneration) }

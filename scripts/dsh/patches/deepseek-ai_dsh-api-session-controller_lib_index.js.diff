@@ -1,19 +1,12 @@
 --- a/@deepseek-ai/dsh-api-session-controller/lib/index.js
 +++ b/@deepseek-ai/dsh-api-session-controller/lib/index.js
-@@ -21,6 +21,9 @@
- import { isAbsolute } from "node:path";
- import { FsError } from "@deepseek-ai/dsh-fs";
- import mime from "mime-types";
+@@ -24,1 +24,4 @@
+-import mime from "mime-types";
++import mime from "mime-types";
 +// MCA Android: a double tap or a retried request can fork the same (sessionId, atSeq) twice within seconds, which surfaces as
 +// duplicate sessions in the list. Reuse the in-flight promise instead of creating a second child session.
 +const mcaForkDedupe = new Map();
- //#region lib/types/agent.js
- /** Agent activation, composition, and initial model route owned by API Session. */
- var __addDisposableResource$6 = function(env, value, async) {
-@@ -3803,7 +3806,15 @@
- 		* @returns the new Session identity.
- 		*/
- 		fork(request) {
+@@ -3909 +3912,9 @@
 -			return this.commands.fork(request);
 +			const dedupeKey = request.sessionId + ":" + (request.atSeq ?? "");
 +			const hit = mcaForkDedupe.get(dedupeKey);
@@ -24,6 +17,3 @@
 +			const promise = this.commands.fork(request);
 +			mcaForkDedupe.set(dedupeKey, { at: Date.now(), promise });
 +			return promise;
- 		}
- 		/**
- 		* Admit one prompt after explicitly resuming its Session.

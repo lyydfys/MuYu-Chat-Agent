@@ -42,7 +42,8 @@ sealed interface A11yCommand {
 
     data class Scroll(
         val direction: A11yScrollDirection,
-        override val expectedPackage: String? = null
+        override val expectedPackage: String? = null,
+        val targetBounds: A11yRect? = null
     ) : A11yCommand
 
     data class Screenshot(

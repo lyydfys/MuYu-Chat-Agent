@@ -299,8 +299,9 @@ internal suspend fun CoroutineScope.runLoadModelBody(
         runtimeProfileStore.reconstructedProfile(it)
     } ?: persistedState?.activeExecutionProfile
     store.update { it.copy(modelLoadStage = "正在解析模型运行配置") }
+    val modelEdits = modelGenerationProfileStore.runtimeEditsFor(model.id)
     val overrides = packageLoadOverrides(
-        identity.capabilities, admission.runtimeUserOverrideFields,
+        identity.capabilities, modelEdits,
         if (identity.capabilities.isMiniCpmPackage()) modelGenerationProfileStore.accelerationEdits(model.id)
         else emptySet()
     )
@@ -310,7 +311,6 @@ internal suspend fun CoroutineScope.runLoadModelBody(
         identity = identity,
         qairtAdmissionPassed = qairtAdmissionPassed,
         device = device,
-        admission = admission,
         engine = engine,
         runtimeProfileStore = runtimeProfileStore,
         params = params,
@@ -580,6 +580,10 @@ internal suspend fun CoroutineScope.runLoadModelBody(
         statusMessage = "正式加载已验证，正在发布运行状态…",
         busy = true
     )
+    admission.runtimeUserOverrideFields.apply {
+        clear()
+        addAll(modelEdits)
+    }
     admission.activeRuntimeIdentity = identity
     admission.activeVisionProjectorStamp = loadedVisionProjectorStamp(model, identity)
     admission.activeModelForRuntimeProfile = model

@@ -12,6 +12,8 @@ import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -39,12 +41,16 @@ import androidx.compose.runtime.setValue
 import android.content.Context
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 
 
@@ -67,8 +73,10 @@ import androidx.compose.ui.semantics.Role as SemanticsRole
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import com.muyuchat.core.designsystem.LocalMcaDarkTheme
 import com.muyuchat.core.designsystem.McaIconSize
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ImageInputTaskModePanel(
     taskMode: ImageGenerationUiTaskMode,
@@ -85,12 +93,41 @@ internal fun ImageInputTaskModePanel(
     referenceImageUris: List<String> = emptyList(),
     increaseRefIndex: Boolean = false,
     supportsMultiReferenceEdit: Boolean = false,
+    isQwenImage21Model: Boolean = false,
+    isQwenImage21Dmd2: Boolean = false,
+    isQwenImage21Gguf: Boolean = false,
+    hasQwenDmd2EditComponents: Boolean = false,
+    qwenWeightVariants: List<ChatQwenWeightVariantChoice> = emptyList(),
+    qwenWeightVariant: String? = null,
+    onQwenWeightVariantChange: (String?) -> Unit = {},
+    onDownloadQwenWeightVariant: (String) -> Unit = {},
+    qwenBackendMode: String = "auto",
+    onQwenBackendModeChange: (String) -> Unit = {},
+    onDownloadQwenEditPack: () -> Unit = {},
+    widthText: String = "",
+    heightText: String = "",
+    stepsText: String = "",
+    onWidthTextChange: (String) -> Unit = {},
+    onHeightTextChange: (String) -> Unit = {},
+    onStepsTextChange: (String) -> Unit = {},
+    qwenVersionModels: List<ChatModelChoice> = emptyList(),
+    selectedModelId: String? = null,
+    onSelectModel: (String) -> Unit = {},
+    onOpenModels: () -> Unit = {},
+    loras: List<ImageLoraUiItem> = emptyList(),
+    selectedLoras: List<ImageGenerationUiLoraDraft> = emptyList(),
+    loraImporting: Boolean = false,
+    onToggleLora: (String) -> Unit = {},
+    onDownloadOfficialViggleLora: () -> Unit = {},
+    onDownloadOfficialLightX2vLora: (String) -> Unit = {},
     inputRestoreWarning: String?,
     strengthText: String,
     controlStrengthText: String,
     clipSkipText: String,
     vaeTilingEnabled: Boolean,
     onTaskModeChange: (ImageGenerationUiTaskMode) -> Unit,
+    onPromptChange: (String) -> Unit = {},
+    currentPrompt: String = "",
     onPickImageRole: (String) -> Unit,
     onCropImageRole: (String) -> Unit,
     onDrawImageMask: () -> Unit,
@@ -141,16 +178,285 @@ internal fun ImageInputTaskModePanel(
                     }
                 }
             }
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(
-                    ImageGenerationUiTaskMode.entries.filter(supportedTaskModes::contains),
-                    key = { it.name }
-                ) { mode ->
-                    McaChip(
-                        selected = mode == taskMode,
-                        onClick = { onTaskModeChange(mode) },
-                        label = { Text(mode.label) }
+            val darkTheme = LocalMcaDarkTheme.current
+            val scheme = MaterialTheme.colorScheme
+            val segmentBg: (Boolean) -> Color = { isSelected ->
+                when {
+                    !isSelected -> Color.Transparent
+                    darkTheme -> scheme.primary.copy(alpha = 0.20f)
+                    else -> scheme.primaryContainer
+                }
+            }
+            val segmentBorder: (Boolean) -> BorderStroke? = { isSelected ->
+                if (isSelected && darkTheme) {
+                    BorderStroke(0.6.dp, scheme.primary.copy(alpha = 0.48f))
+                } else {
+                    null
+                }
+            }
+            val segmentTextColor: (Boolean) -> Color = { isSelected ->
+                when {
+                    !isSelected -> scheme.onSurfaceVariant
+                    darkTheme -> scheme.onSurface
+                    else -> scheme.onPrimaryContainer
+                }
+            }
+            val availableModes = ImageGenerationUiTaskMode.entries.filter(supportedTaskModes::contains)
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = if (darkTheme) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surface,
+                shape = RoundedCornerShape(14.dp),
+                border = McaHairline.stroke(),
+            ) {
+                if (availableModes.size <= 4) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        availableModes.forEach { mode ->
+                            val selected = mode == taskMode
+                            Surface(
+                                onClick = { onTaskModeChange(mode) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 38.dp),
+                                shape = RoundedCornerShape(10.dp),
+                                color = segmentBg(selected),
+                                border = segmentBorder(selected),
+                                shadowElevation = if (selected && !darkTheme) 1.dp else 0.dp,
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = mode.label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                        color = segmentTextColor(selected),
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        availableModes.forEach { mode ->
+                            val selected = mode == taskMode
+                            Surface(
+                                onClick = { onTaskModeChange(mode) },
+                                modifier = Modifier.heightIn(min = 38.dp),
+                                shape = RoundedCornerShape(10.dp),
+                                color = segmentBg(selected),
+                                border = segmentBorder(selected),
+                                shadowElevation = if (selected && !darkTheme) 1.dp else 0.dp,
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = mode.label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                        color = segmentTextColor(selected),
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if (isQwenImage21Model) {
+                val qualityOptions = listOf(
+                    512 to stringResource(R.string.image_input_generation_panels_qwen_quality_512),
+                    768 to stringResource(R.string.image_input_generation_panels_qwen_quality_768),
+                    1024 to stringResource(R.string.image_input_generation_panels_qwen_quality_1024),
+                )
+                val currentW = widthText.toIntOrNull()
+                val currentH = heightText.toIntOrNull()
+                Text(
+                    text = stringResource(R.string.image_input_generation_panels_qwen_quality_label),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = if (darkTheme) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surface,
+                    shape = RoundedCornerShape(14.dp),
+                    border = McaHairline.stroke(),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        qualityOptions.forEach { (dim, label) ->
+                            val selected = currentW == dim && currentH == dim
+                            Surface(
+                                onClick = {
+                                    onWidthTextChange(dim.toString())
+                                    onHeightTextChange(dim.toString())
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 36.dp),
+                                shape = RoundedCornerShape(10.dp),
+                                color = segmentBg(selected),
+                                border = segmentBorder(selected),
+                                shadowElevation = if (selected && !darkTheme) 1.dp else 0.dp,
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 7.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                        color = segmentTextColor(selected),
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                if (!isQwenImage21Dmd2) {
+                    val stepOptions = listOf(4, 6, 8, 20)
+                    val curSteps = stepsText.toIntOrNull()
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.image_input_generation_panels_qwen_steps_preset_label),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(
+                            modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            stepOptions.forEach { step ->
+                                McaChip(
+                                    selected = curSteps == step,
+                                    onClick = { onStepsTextChange(step.toString()) },
+                                    label = { Text("${step}S") },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            if (isQwenImage21Dmd2) {
+                val backendOptions = listOf(
+                    "auto" to stringResource(R.string.image_input_generation_panels_qwen_backend_auto),
+                    "htp_streaming" to stringResource(R.string.image_input_generation_panels_qwen_backend_htp),
+                    "vulkan_streaming" to stringResource(R.string.image_input_generation_panels_qwen_backend_vulkan),
+                    "opencl_streaming" to stringResource(R.string.image_input_generation_panels_qwen_backend_opencl),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = stringResource(R.string.image_input_generation_panels_qwen_backend_short_label),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    Surface(
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
+                        shape = CircleShape,
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Icon(
+                                McaIcons.Bolt,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(12.dp),
+                            )
+                            Text(
+                                text = stringResource(R.string.image_input_generation_panels_qwen_backend_priority_badge),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                    }
+                }
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = if (darkTheme) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surface,
+                    shape = RoundedCornerShape(14.dp),
+                    border = McaHairline.stroke(),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        backendOptions.forEach { (modeKey, modeLabel) ->
+                            val selected = qwenBackendMode == modeKey
+                            Surface(
+                                onClick = { onQwenBackendModeChange(modeKey) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 36.dp),
+                                shape = RoundedCornerShape(10.dp),
+                                color = segmentBg(selected),
+                                border = segmentBorder(selected),
+                                shadowElevation = if (selected && !darkTheme) 1.dp else 0.dp,
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 7.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = modeLabel,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                        color = segmentTextColor(selected),
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
             if (selectedModelIsCloud && (
@@ -202,45 +508,231 @@ internal fun ImageInputTaskModePanel(
                     ImageStrengthField(redrawStrengthLabel, strengthText, onStrengthTextChange)
                 }
                 ImageGenerationUiTaskMode.EDIT -> {
-                    ImageInputRoleRow(
-                        inputImageLabel,
-                        "input",
-                        inputImageUri,
-                        onPickImageRole,
-                        onClearImageRole,
-                        onEdit = onCropImageRole
-                    )
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        McaButton(
-                            style = McaButtonStyle.Text,
-                            onClick = onSketchImage,
-                            modifier = Modifier.heightIn(min = 48.dp)
+                    val canUseQwenOutfitSwap = isQwenImage21Model
+                    val primaryEditLabel = if (canUseQwenOutfitSwap) {
+                        stringResource(R.string.image_input_generation_panels_qwen_edit_primary_role_label)
+                    } else {
+                        inputImageLabel
+                    }
+                    if (isQwenImage21Dmd2 && !hasQwenDmd2EditComponents) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.42f),
+                            shape = RoundedCornerShape(14.dp),
+                            border = McaHairline.stroke(),
                         ) {
-                            Icon(
-                                McaIcons.Edit,
-                                contentDescription = null,
-                                modifier = Modifier.size(McaIconSize.S)
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                stringResource(
-                                    if (inputImageUri == null) {
-                                        R.string.image_editor_sketch_open_blank_action
-                                    } else {
-                                        R.string.image_editor_sketch_edit_action
-                                    }
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(
+                                        R.string.image_input_generation_panels_qwen_edit_components_missing
+                                    ),
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                    style = MaterialTheme.typography.bodySmall,
                                 )
+                                McaButton(
+                                    style = McaButtonStyle.Primary,
+                                    onClick = onDownloadQwenEditPack,
+                                    modifier = Modifier.heightIn(min = 44.dp)
+                                ) {
+                                    Icon(
+                                        McaIcons.Download,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(McaIconSize.S)
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        stringResource(
+                                            R.string.image_input_generation_panels_qwen_edit_download_pack_action
+                                        ),
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (canUseQwenOutfitSwap) {
+                        val quickTemplates = listOf(
+                            "outfit_swap" to (
+                                stringResource(R.string.image_input_generation_panels_qwen_outfit_swap_template_action) to
+                                    stringResource(R.string.image_input_generation_panels_qwen_outfit_swap_template_prompt)
+                                ),
+                            "swap_bg" to (
+                                stringResource(R.string.image_input_generation_panels_qwen_swap_bg_template_action) to
+                                    stringResource(R.string.image_input_generation_panels_qwen_swap_bg_template_prompt)
+                                ),
+                            "recolor" to (
+                                stringResource(R.string.image_input_generation_panels_qwen_recolor_template_action) to
+                                    stringResource(R.string.image_input_generation_panels_qwen_recolor_template_prompt)
+                                ),
+                            "relight" to (
+                                stringResource(R.string.image_input_generation_panels_qwen_relight_template_action) to
+                                    stringResource(R.string.image_input_generation_panels_qwen_relight_template_prompt)
+                                ),
+                        )
+                        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                            val compact = maxWidth < 460.dp
+                            val rows = if (compact) quickTemplates.chunked(2) else listOf(quickTemplates)
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                rows.forEach { rowItems ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        rowItems.forEach { (key, entry) ->
+                                            val (chipLabel, promptText) = entry
+                                            val icon = when (key) {
+                                                "outfit_swap" -> McaIcons.AutoAwesome
+                                                "swap_bg" -> McaIcons.Layers
+                                                "recolor" -> McaIcons.AutoFixHigh
+                                                else -> McaIcons.LightMode
+                                            }
+                                            val isTemplateActive = currentPrompt.trim().isNotEmpty() &&
+                                                currentPrompt.trim() == promptText.trim()
+                                            Surface(
+                                                onClick = { onPromptChange(promptText) },
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .heightIn(min = 42.dp),
+                                                shape = RoundedCornerShape(12.dp),
+                                                color = when {
+                                                    isTemplateActive && darkTheme -> MaterialTheme.colorScheme.primary.copy(alpha = 0.20f)
+                                                    isTemplateActive -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
+                                                    darkTheme -> MaterialTheme.colorScheme.surfaceContainerHigh
+                                                    else -> MaterialTheme.colorScheme.surface
+                                                },
+                                                border = if (isTemplateActive) {
+                                                    BorderStroke(0.8.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.56f))
+                                                } else {
+                                                    McaHairline.stroke()
+                                                },
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.Center,
+                                                ) {
+                                                    Icon(
+                                                        icon,
+                                                        contentDescription = null,
+                                                        tint = MaterialTheme.colorScheme.primary,
+                                                        modifier = Modifier.size(15.dp),
+                                                    )
+                                                    Spacer(Modifier.width(6.dp))
+                                                    Text(
+                                                        chipLabel,
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = if (isTemplateActive && !darkTheme) {
+                                                            MaterialTheme.colorScheme.onPrimaryContainer
+                                                        } else {
+                                                            MaterialTheme.colorScheme.onSurface
+                                                        },
+                                                        maxLines = 1,
+                                                        softWrap = false,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ImageInputRoleRow(
+                            primaryEditLabel,
+                            "input",
+                            inputImageUri,
+                            onPickImageRole,
+                            onClearImageRole,
+                            onEdit = onCropImageRole,
+                            hint = if (canUseQwenOutfitSwap) {
+                                stringResource(R.string.image_input_generation_panels_qwen_edit_primary_role_hint)
+                            } else {
+                                null
+                            },
+                            onSketch = if (canUseQwenOutfitSwap) onSketchImage else null,
+                        )
+                        if (!canUseQwenOutfitSwap) {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                McaButton(
+                                    style = McaButtonStyle.Text,
+                                    onClick = onSketchImage,
+                                    modifier = Modifier.heightIn(min = 44.dp)
+                                ) {
+                                    Icon(
+                                        McaIcons.Edit,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(McaIconSize.S)
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        stringResource(
+                                            if (inputImageUri == null) {
+                                                R.string.image_editor_sketch_open_blank_action
+                                            } else {
+                                                R.string.image_editor_sketch_edit_action
+                                            }
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                        if (supportsMultiReferenceEdit) {
+                            ImageReferenceImagesPanel(
+                                referenceImageUris = referenceImageUris,
+                                increaseRefIndex = increaseRefIndex,
+                                onPickImageRole = onPickImageRole,
+                                onClearImageRole = onClearImageRole,
+                                onIncreaseRefIndexChange = onIncreaseRefIndexChange,
+                                maxReferenceCount = if (isQwenImage21Dmd2) {
+                                    1
+                                } else {
+                                    MAX_IMAGE_EDIT_REFERENCE_COUNT
+                                },
+                                showIncreaseRefIndex = !isQwenImage21Dmd2,
+                                titleOverride = if (canUseQwenOutfitSwap) {
+                                    stringResource(R.string.image_input_generation_panels_qwen_edit_ref_title)
+                                } else {
+                                    null
+                                },
+                                slotLabelRes = if (canUseQwenOutfitSwap) {
+                                    R.string.image_input_generation_panels_qwen_edit_ref_slot_label
+                                } else {
+                                    R.string.image_input_generation_panels_reference_image_slot_label
+                                },
+                                slotNumberOffset = if (canUseQwenOutfitSwap) 1 else 0,
+                                slotHintOverride = if (canUseQwenOutfitSwap) {
+                                    stringResource(R.string.image_input_generation_panels_qwen_edit_ref_hint)
+                                } else {
+                                    null
+                                },
                             )
                         }
                     }
-                    if (supportsMultiReferenceEdit) {
-                        ImageReferenceImagesPanel(
-                            referenceImageUris = referenceImageUris,
-                            increaseRefIndex = increaseRefIndex,
-                            onPickImageRole = onPickImageRole,
-                            onClearImageRole = onClearImageRole,
-                            onIncreaseRefIndexChange = onIncreaseRefIndexChange,
-                        )
+                    if (isQwenImage21Dmd2) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(
+                                McaIcons.Info,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Text(
+                                text = stringResource(R.string.image_input_generation_panels_qwen_edit_size_hint),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        }
                     }
                 }
                 ImageGenerationUiTaskMode.INPAINT -> {
@@ -306,6 +798,174 @@ internal fun ImageInputTaskModePanel(
                     ImageStrengthField(controlStrengthLabel, controlStrengthText, onControlStrengthTextChange)
                 }
             }
+            if (isQwenImage21Model) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = if (darkTheme) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surface,
+                    shape = RoundedCornerShape(14.dp),
+                    border = McaHairline.stroke(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.image_input_generation_panels_qwen_version_lora_label),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = stringResource(R.string.image_input_generation_panels_qwen_version_browse_models),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .clickable { onOpenModels() }
+                                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                            )
+                        }
+                        if (qwenVersionModels.size > 1) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                qwenVersionModels.forEach { variant ->
+                                    McaChip(
+                                        selected = variant.id == selectedModelId,
+                                        onClick = { onSelectModel(variant.id) },
+                                        label = { Text(compactImageModelPillLabel(variant.displayName)) },
+                                    )
+                                }
+                            }
+                        }
+                        if (!selectedModelIsCloud && qwenWeightVariants.isNotEmpty()) {
+                            QwenWeightVariantSwitcher(
+                                modelKey = selectedModelId.orEmpty(),
+                                variants = qwenWeightVariants,
+                                qwenWeightVariant = qwenWeightVariant,
+                                onQwenWeightVariantChange = onQwenWeightVariantChange,
+                                onDownloadQwenWeightVariant = onDownloadQwenWeightVariant,
+                            )
+                        }
+                        if (isQwenImage21Gguf && supportsLora) {
+                            Text(
+                                text = stringResource(R.string.image_input_generation_panels_qwen_gguf_lora_title),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            val selectedLoraIds = selectedLoras.mapTo(mutableSetOf(), ImageGenerationUiLoraDraft::id)
+                            val hasViggle = loras.any { it.isQwenImage21ViggleV021 }
+                            val hasLightX2vV1 = loras.any { it.isQwenImage21LightX2vV1 }
+                            val hasLightX2vV2Rl = loras.any { it.isQwenImage21LightX2vV2Rl }
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                if (!hasViggle) {
+                                    McaChip(
+                                        selected = false,
+                                        enabled = !loraImporting,
+                                        onClick = onDownloadOfficialViggleLora,
+                                        leadingIcon = {
+                                            Icon(
+                                                McaIcons.Download,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(14.dp),
+                                            )
+                                        },
+                                        label = {
+                                            Text(
+                                                stringResource(
+                                                    R.string.image_input_generation_panels_qwen_gguf_viggle_action
+                                                )
+                                            )
+                                        },
+                                    )
+                                }
+                                if (!hasLightX2vV1) {
+                                    McaChip(
+                                        selected = false,
+                                        enabled = !loraImporting,
+                                        onClick = { onDownloadOfficialLightX2vLora("lightx2v_v1_4step") },
+                                        leadingIcon = {
+                                            Icon(
+                                                McaIcons.Download,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(14.dp),
+                                            )
+                                        },
+                                        label = {
+                                            Text(
+                                                stringResource(
+                                                    R.string.image_input_generation_panels_qwen_gguf_lightx2v_v1_action
+                                                )
+                                            )
+                                        },
+                                    )
+                                }
+                                if (!hasLightX2vV2Rl) {
+                                    McaChip(
+                                        selected = false,
+                                        enabled = !loraImporting,
+                                        onClick = { onDownloadOfficialLightX2vLora("lightx2v_v2_rl_4step") },
+                                        leadingIcon = {
+                                            Icon(
+                                                McaIcons.Download,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(14.dp),
+                                            )
+                                        },
+                                        label = {
+                                            Text(
+                                                stringResource(
+                                                    R.string.image_input_generation_panels_qwen_gguf_lightx2v_v2_rl_action
+                                                )
+                                            )
+                                        },
+                                    )
+                                }
+                                loras.forEach { adapter ->
+                                    val enabled = adapter.id in selectedLoraIds
+                                    McaChip(
+                                        selected = enabled,
+                                        onClick = { onToggleLora(adapter.id) },
+                                        label = {
+                                            Text(
+                                                text = when {
+                                                    adapter.isQwenImage21ViggleV021 -> "Viggle v0.2.1 (6S)"
+                                                    adapter.isQwenImage21LightX2vV1 -> "LightX2V v1 (4S)"
+                                                    adapter.isQwenImage21LightX2vV2Rl -> "LightX2V v2 RL (4S)"
+                                                    else -> adapter.name
+                                                },
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        },
+                                    )
+                                }
+                            }
+                            Text(
+                                text = stringResource(R.string.image_input_generation_panels_qwen_gguf_lora_note),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        } else if (isQwenImage21Dmd2) {
+                            Text(
+                                text = stringResource(R.string.image_input_generation_panels_qwen_dmd2_quality_note),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
 }
 
 @Composable
@@ -330,6 +990,9 @@ internal fun ImageInputGenerationParametersPanel(
     onSamplerChange: (String) -> Unit,
     useConvRotWeight: Boolean? = null,
     onUseConvRotWeightChange: (Boolean?) -> Unit = {},
+    qwenWeightVariant: String? = null,
+    onQwenWeightVariantChange: (String?) -> Unit = {},
+    onDownloadQwenWeightVariant: (String) -> Unit = {},
 ) {
     // i18n: 宽高输入框的支撑文案在宽、高两处各用一次，先在 composable 顶层取好。
     val runtimeSizeCombinationHint =
@@ -496,6 +1159,8 @@ internal fun ImageInputGenerationParametersPanel(
                     )
                 }
                 if (executionModel.isQwenImage21Gguf) {
+                    val activeQwenWeightInstalled = qwenWeightVariant != null &&
+                        executionModel.qwenWeightVariants.any { it.id == qwenWeightVariant && it.installed }
                     val viggleIncluded = selectedLoras.any { selection ->
                         loras.any { adapter ->
                             adapter.id == selection.id && adapter.isQwenImage21ViggleV021
@@ -503,30 +1168,55 @@ internal fun ImageInputGenerationParametersPanel(
                     }
                     val viggleSelected = viggleIncluded && selectedLoras.size == 1 &&
                         selectedLoras.single().multiplierText.toDoubleOrNull() == 1.0
-                    Text(
-                        when {
-                            !viggleIncluded ->
-                                stringResource(R.string.image_input_generation_panels_viggle_lora_not_enabled_hint)
-                            !viggleSelected ->
-                                stringResource(
-                                    R.string.image_input_generation_panels_viggle_lora_needs_single_selection_hint
-                                )
-                            cfgScaleText.toDoubleOrNull() != 1.0 ->
-                                stringResource(R.string.image_input_generation_panels_viggle_lora_requires_cfg_one_hint)
-                            stepsText.toIntOrNull() == 4 ->
-                                stringResource(R.string.image_input_generation_panels_viggle_lora_four_step_hint)
-                            stepsText.toIntOrNull()?.let { it in 5..8 } == true ->
-                                stringResource(
-                                    R.string.image_input_generation_panels_viggle_lora_distilled_schedule_hint
-                                )
-                            else ->
-                                stringResource(
-                                    R.string.image_input_generation_panels_viggle_lora_native_scheduler_hint
-                                )
-                        },
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall
-                    )
+                    val lightningIncluded = selectedLoras.any { selection ->
+                        loras.any { adapter ->
+                            adapter.id == selection.id && adapter.isQwenImage21LightX2v
+                        }
+                    }
+                    val lightningSelected = lightningIncluded && selectedLoras.size == 1 &&
+                        selectedLoras.single().multiplierText.toDoubleOrNull() == 1.0
+                    val qwenLoraHint = when {
+                        lightningIncluded && !lightningSelected ->
+                            stringResource(
+                                R.string.image_input_generation_panels_lightx2v_needs_single_selection_hint
+                            )
+                        lightningSelected && cfgScaleText.toDoubleOrNull() != 1.0 ->
+                            stringResource(
+                                R.string.image_input_generation_panels_lightx2v_requires_cfg_one_hint
+                            )
+                        lightningSelected && stepsText.toIntOrNull() == 4 ->
+                            stringResource(R.string.image_input_generation_panels_lightx2v_four_step_hint)
+                        lightningSelected ->
+                            stringResource(
+                                R.string.image_input_generation_panels_lightx2v_native_scheduler_hint
+                            )
+                        !viggleIncluded && activeQwenWeightInstalled -> null
+                        !viggleIncluded ->
+                            stringResource(R.string.image_input_generation_panels_viggle_lora_not_enabled_hint)
+                        !viggleSelected ->
+                            stringResource(
+                                R.string.image_input_generation_panels_viggle_lora_needs_single_selection_hint
+                            )
+                        cfgScaleText.toDoubleOrNull() != 1.0 ->
+                            stringResource(R.string.image_input_generation_panels_viggle_lora_requires_cfg_one_hint)
+                        stepsText.toIntOrNull() == 4 ->
+                            stringResource(R.string.image_input_generation_panels_viggle_lora_four_step_hint)
+                        stepsText.toIntOrNull()?.let { it in 5..8 } == true ->
+                            stringResource(
+                                R.string.image_input_generation_panels_viggle_lora_distilled_schedule_hint
+                            )
+                        else ->
+                            stringResource(
+                                R.string.image_input_generation_panels_viggle_lora_native_scheduler_hint
+                            )
+                    }
+                    if (qwenLoraHint != null) {
+                        Text(
+                            qwenLoraHint,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
                 }
                 Text(
                     stringResource(R.string.image_input_generation_panels_sampler_label),
@@ -541,7 +1231,10 @@ internal fun ImageInputGenerationParametersPanel(
                         )
                     }
                 }
-                if (!executionModel.cloud && executionModel.supportsImageConvRotWeight) {
+                if (!executionModel.cloud &&
+                    executionModel.qwenWeightVariants.isEmpty() &&
+                    executionModel.supportsImageConvRotWeight
+                ) {
                     val convRotSelected = useConvRotWeight == true
                     McaChip(
                         selected = convRotSelected,
@@ -555,6 +1248,119 @@ internal fun ImageInputGenerationParametersPanel(
                     )
                 }
             }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun QwenWeightVariantSwitcher(
+    modelKey: String,
+    variants: List<ChatQwenWeightVariantChoice>,
+    qwenWeightVariant: String?,
+    onQwenWeightVariantChange: (String?) -> Unit,
+    onDownloadQwenWeightVariant: (String) -> Unit,
+) {
+    var pendingDownloadVariantId by rememberSaveable(modelKey) {
+        mutableStateOf<String?>(null)
+    }
+    val pendingVariant = pendingDownloadVariantId?.let { id ->
+        variants.firstOrNull { it.id == id && !it.installed }
+    }
+    val activeVariant = qwenWeightVariant?.let { id ->
+        variants.firstOrNull { it.id == id && it.installed }
+    }
+    Text(
+        stringResource(R.string.image_input_generation_panels_qwen_weight_switcher_title),
+        style = MaterialTheme.typography.labelSmall,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        McaChip(
+            selected = activeVariant == null && pendingVariant == null,
+            onClick = {
+                pendingDownloadVariantId = null
+                onQwenWeightVariantChange(null)
+            },
+            label = {
+                Text(stringResource(R.string.image_input_generation_panels_qwen_weight_default_label))
+            }
+        )
+        for (variant in variants) {
+            val sizeGb = String.format(java.util.Locale.US, "%.2f", variant.sizeBytes / 1_000_000_000.0)
+            val badge = when {
+                variant.installed -> " · " + stringResource(R.string.image_input_generation_panels_qwen_weight_installed_suffix)
+                variant.canReuseLocally -> " · " + stringResource(R.string.image_input_generation_panels_qwen_weight_reuse_suffix)
+                else -> " · $sizeGb GB"
+            }
+            McaChip(
+                selected = activeVariant?.id == variant.id || pendingVariant?.id == variant.id,
+                onClick = {
+                    if (variant.installed) {
+                        pendingDownloadVariantId = null
+                        onQwenWeightVariantChange(variant.id)
+                    } else {
+                        pendingDownloadVariantId = variant.id
+                    }
+                },
+                label = { Text("${variant.shortLabel}$badge") }
+            )
+        }
+    }
+    if (pendingVariant != null) {
+        val sizeGb = String.format(java.util.Locale.US, "%.2f", pendingVariant.sizeBytes / 1_000_000_000.0)
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            color = McaTonal.fill(),
+            shape = McaShape.CardAction,
+            border = McaHairline.stroke()
+        ) {
+            Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = pendingVariant.note,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall
+                )
+                McaButton(
+                    style = McaButtonStyle.Primary,
+                    onClick = { onDownloadQwenWeightVariant(pendingVariant.id) },
+                    modifier = Modifier.heightIn(min = 42.dp)
+                ) {
+                    Icon(
+                        McaIcons.Download,
+                        contentDescription = null,
+                        modifier = Modifier.size(McaIconSize.S)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        if (pendingVariant.canReuseLocally) {
+                            stringResource(R.string.image_input_generation_panels_qwen_weight_reuse_action)
+                        } else {
+                            stringResource(
+                                R.string.image_input_generation_panels_qwen_weight_download_action,
+                                sizeGb
+                            )
+                        },
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+        }
+    } else {
+        Text(
+            text = activeVariant?.note
+                ?: stringResource(R.string.image_input_generation_panels_qwen_weight_switcher_hint),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.labelSmall,
+        )
+    }
 }
 
 @Composable

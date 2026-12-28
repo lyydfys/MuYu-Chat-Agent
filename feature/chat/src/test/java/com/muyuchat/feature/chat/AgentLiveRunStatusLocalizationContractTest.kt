@@ -52,6 +52,41 @@ class AgentLiveRunStatusLocalizationContractTest {
         )
     }
 
+    @Test
+    fun `all 9 steering lifecycle states are mapped with strict locale parity and no CJK in en`() {
+        val text = source(TEXT)
+        listOf(
+            "SUBMITTING", "ACCEPTED", "QUEUED", "CLAIMED", "INCLUDED",
+            "APPLIED", "WITHDRAWN", "REJECTED", "INEFFECTIVE"
+        ).forEach { token ->
+            assertTrue("steering lifecycle token $token must be mapped", text.contains("\"$token\""))
+        }
+        val zhXml = source(CARD_RES_ZH)
+        val enXml = source(CARD_RES_EN)
+        assertEquals(stringKeys(zhXml), stringKeys(enXml))
+        listOf(
+            "提交中",
+            "已接收",
+            "等待安全点",
+            "已纳入执行",
+            "已应用",
+            "已撤回",
+            "未生效",
+            "已拒绝",
+            "恢复未应用指令"
+        ).forEach { zhLabel ->
+            assertTrue("values card strings must contain '$zhLabel'", zhXml.contains(zhLabel))
+        }
+        assertTrue(stringKeys(zhXml).contains("agent_live_run_card_recover_unapplied"))
+        val cjk = Regex("[\\u4e00-\\u9fff]")
+        val badEn = Regex("""<(?:string|item)[^>]*>([^<]*)</(?:string|item)>""")
+            .findAll(enXml)
+            .map { it.groupValues[1] }
+            .filter { cjk.containsMatchIn(it) }
+            .toList()
+        assertTrue("values-en card strings must not contain CJK: $badEn", badEn.isEmpty())
+    }
+
     private fun stringKeys(xml: String): Set<String> =
         Regex("""<string name="([a-z_]+)">""").findAll(xml).map { it.groupValues[1] }.toSet()
 
@@ -73,5 +108,7 @@ class AgentLiveRunStatusLocalizationContractTest {
         const val TEXT = "feature/chat/src/main/java/com/muyuchat/feature/chat/AgentRunStatusText.kt"
         const val RES_ZH = "feature/chat/src/main/res/values/strings_agent_live_run_status.xml"
         const val RES_EN = "feature/chat/src/main/res/values-en/strings_agent_live_run_status.xml"
+        const val CARD_RES_ZH = "feature/chat/src/main/res/values/strings_chat_agent_live_run_card.xml"
+        const val CARD_RES_EN = "feature/chat/src/main/res/values-en/strings_chat_agent_live_run_card.xml"
     }
 }

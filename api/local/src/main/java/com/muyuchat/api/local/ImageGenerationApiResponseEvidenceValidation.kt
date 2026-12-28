@@ -41,11 +41,24 @@ internal object ImageGenerationApiResponseEvidenceValidation {
 
     private const val QWEN_IMAGE_21_EXECUTION_SCHEMA = "qwen_image_21_mnn_v1"
 
+    private const val QWEN_IMAGE_21_DMD2_EXECUTION_SCHEMA = "qwen_image_21_dmd2_v1"
+
     private const val QWEN_IMAGE_21_PROFILE_ID = "mnn.qwen-image-2.1.opencl"
+
+    private const val QWEN_IMAGE_21_DMD2_Q4_PROFILE_ID = "qi21.qwen-image-2.1.dmd2.q4"
+
+    private const val QWEN_IMAGE_21_DMD2_Q8_PROFILE_ID = "qi21.qwen-image-2.1.dmd2.q8"
+
+    private val QWEN_IMAGE_21_DMD2_PROFILE_IDS = setOf(
+        QWEN_IMAGE_21_DMD2_Q4_PROFILE_ID,
+        QWEN_IMAGE_21_DMD2_Q8_PROFILE_ID
+    )
 
     private const val QWEN_IMAGE_21_RUNTIME = "MNN_DIFFUSION"
 
     private const val QWEN_IMAGE_21_BACKEND_PROOF = "mnn_runtime_resolution_after_native_run"
+
+    private const val QWEN_IMAGE_21_DMD2_BACKEND_PROOF = "qi21_native_streaming_engine_run"
 
     private const val QWEN_IMAGE_21_BACKEND_SCOPE = "primary_runtime"
 
@@ -53,11 +66,21 @@ internal object ImageGenerationApiResponseEvidenceValidation {
 
     private const val QWEN_IMAGE_21_HEIGHT = 512
 
+    private const val QWEN_IMAGE_21_DMD2_MAX_WIDTH = 1920L
+
+    private const val QWEN_IMAGE_21_DMD2_MAX_HEIGHT = 1088L
+
     private const val QWEN_IMAGE_21_MIN_STEPS = 2L
 
     private const val QWEN_IMAGE_21_MAX_STEPS = 40L
 
     private val QWEN_IMAGE_21_BACKENDS = setOf("MNN_OPENCL", "MNN_CPU", "MNN_QNN")
+
+    private val QWEN_IMAGE_21_DMD2_BACKENDS = setOf(
+        "QI21_OPENCL_STREAMING",
+        "QI21_VULKAN_STREAMING",
+        "QI21_HTP_STREAMING"
+    )
 
     internal fun validateExecutionEvidence(
         execution: JSONObject,
@@ -208,10 +231,16 @@ internal object ImageGenerationApiResponseEvidenceValidation {
             return outer
         }
 
-        if (pairedString("executionSchema") != QWEN_IMAGE_21_EXECUTION_SCHEMA ||
-            pairedString("profileId") != QWEN_IMAGE_21_PROFILE_ID ||
+        val schema = pairedString("executionSchema")
+        val profileId = pairedString("profileId")
+        val isDmd2 = schema == QWEN_IMAGE_21_DMD2_EXECUTION_SCHEMA && profileId in QWEN_IMAGE_21_DMD2_PROFILE_IDS
+        val isLegacy = schema == QWEN_IMAGE_21_EXECUTION_SCHEMA && profileId == QWEN_IMAGE_21_PROFILE_ID
+        val taskMode = pairedString("taskMode")
+        val taskModeValid = taskMode == ImageGenerationApiTaskMode.TEXT_TO_IMAGE.wireName ||
+            (isDmd2 && taskMode == ImageGenerationApiTaskMode.EDIT.wireName)
+        if ((!isLegacy && !isDmd2) ||
             pairedString("runtime") != QWEN_IMAGE_21_RUNTIME ||
-            pairedString("taskMode") != ImageGenerationApiTaskMode.TEXT_TO_IMAGE.wireName
+            !taskModeValid
         ) {
             invalid("Qwen-Image-2.1 execution schema, profile, runtime, or task mode is invalid.")
         }
@@ -244,15 +273,17 @@ internal object ImageGenerationApiResponseEvidenceValidation {
         ) {
             invalid("Qwen execution did not prove a completed native run on the resolved backend.")
         }
-        if (pairedString("backendExecutionProof") != QWEN_IMAGE_21_BACKEND_PROOF ||
+        val expectedProof = if (isDmd2) QWEN_IMAGE_21_DMD2_BACKEND_PROOF else QWEN_IMAGE_21_BACKEND_PROOF
+        val allowedBackends = if (isDmd2) QWEN_IMAGE_21_DMD2_BACKENDS else QWEN_IMAGE_21_BACKENDS
+        if (pairedString("backendExecutionProof") != expectedProof ||
             pairedString("backendExecutionScope") != QWEN_IMAGE_21_BACKEND_SCOPE
         ) {
             invalid("Qwen native backend execution proof is missing or unsupported.")
         }
         val requestedBackend = pairedString("requestedBackend")
         val effectiveBackend = pairedString("effectiveBackend")
-        if (requestedBackend !in QWEN_IMAGE_21_BACKENDS ||
-            effectiveBackend !in QWEN_IMAGE_21_BACKENDS || requestedBackend != effectiveBackend
+        if (requestedBackend !in allowedBackends ||
+            effectiveBackend !in allowedBackends || requestedBackend != effectiveBackend
         ) {
             invalid("Qwen requested and effective native backends do not match a supported backend.")
         }
@@ -272,7 +303,14 @@ internal object ImageGenerationApiResponseEvidenceValidation {
 
         val width = pairedPositiveLong("width")
         val height = pairedPositiveLong("height")
-        if (width != QWEN_IMAGE_21_WIDTH.toLong() || height != QWEN_IMAGE_21_HEIGHT.toLong()) {
+        if (isDmd2) {
+            if (width !in 256L..QWEN_IMAGE_21_DMD2_MAX_WIDTH ||
+                height !in 256L..QWEN_IMAGE_21_DMD2_MAX_HEIGHT ||
+                width % 32L != 0L || height % 32L != 0L
+            ) {
+                invalid("Qwen-Image-2.1 DMD2 schema v1 requires 32-aligned dimensions from 256 up to 1920x1088.")
+            }
+        } else if (width != QWEN_IMAGE_21_WIDTH.toLong() || height != QWEN_IMAGE_21_HEIGHT.toLong()) {
             invalid("Qwen-Image-2.1 schema v1 only supports its packaged 512x512 output graph.")
         }
         val steps = pairedPositiveLong("steps")
@@ -335,11 +373,28 @@ internal object ImageGenerationApiResponseEvidenceValidation {
         fun rejectControl(message: String): Nothing =
             reject("image_control_mismatch", message)
 
-        if (request.taskMode != ImageGenerationApiTaskMode.TEXT_TO_IMAGE ||
-            request.inputImage != null || request.maskImage != null || request.controlImage != null ||
-            request.strength != null || request.controlStrength != null
-        ) {
-            rejectInput("Qwen-Image-2.1 only accepts text-to-image requests without image inputs.")
+        val isDmd2 = execution.optString("executionSchema") == QWEN_IMAGE_21_DMD2_EXECUTION_SCHEMA &&
+            execution.optString("profileId") in QWEN_IMAGE_21_DMD2_PROFILE_IDS
+        val totalEditInputs = (if (request.inputImage != null) 1 else 0) + request.referenceImages.size
+        val taskInputValid = when {
+            request.taskMode == ImageGenerationApiTaskMode.TEXT_TO_IMAGE ->
+                request.inputImage == null && request.maskImage == null &&
+                    request.controlImage == null && request.referenceImages.isEmpty() &&
+                    request.strength == null && request.controlStrength == null
+            isDmd2 && request.taskMode == ImageGenerationApiTaskMode.EDIT ->
+                totalEditInputs in 1..2 && request.maskImage == null &&
+                    request.controlImage == null && request.strength == null &&
+                    request.controlStrength == null
+            else -> false
+        }
+        if (!taskInputValid) {
+            rejectInput(
+                if (isDmd2) {
+                    "Qwen-Image-2.1 DMD2 only accepts text-to-image or edit requests with 1-2 images and no mask/control/strength."
+                } else {
+                    "Qwen-Image-2.1 only accepts text-to-image requests without image inputs."
+                }
+            )
         }
         if (request.imageCount != 1) {
             reject("invalid_image_provider_response", "Qwen-Image-2.1 returns exactly one image per request.")

@@ -145,6 +145,22 @@ class ChatHistorySeedTest {
         assertTrue(seed.seedText.toByteArray(Charsets.UTF_8).size <= 220)
     }
 
+    @Test
+    fun `stripChatHistorySeedHint removes only the trailing generated footer`() {
+        assertEquals(
+            "battery",
+            stripChatHistorySeedHint("battery\n\n先读 inputs/chat-history-1798256047008.txt 了解此前对话")
+        )
+        assertEquals(
+            "123*45+6",
+            stripChatHistorySeedHint("123*45+6\n\n先读 inputs/chat-history.txt 了解此前对话")
+        )
+        assertEquals(
+            "帮我看看 inputs/chat-history-123.txt 里写了什么",
+            stripChatHistorySeedHint("帮我看看 inputs/chat-history-123.txt 里写了什么")
+        )
+    }
+
     // ---------------------------------------------------------------- fixtures
 
     private fun message(role: Role, content: String): ChatMessage =

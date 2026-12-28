@@ -115,6 +115,14 @@ internal class DshModeAssembly(
      * carries the previous generation's disconnect (`PROCESS_EXITED`), which must not replace the
      * typed refusal the user has to act on.
      */
+    private val startGate = kotlinx.coroutines.sync.Mutex()
+
+    internal suspend fun changeComponent(action: () -> Unit) = startGate.withLock {
+        runtimeClient.stop()
+        check(client.snapshot.value.phase == DshRuntimePhase.STOPPED) { "DSH 未完全停止，请稍后重试" }
+        action()
+    }
+
     private val localSnapshot = MutableStateFlow(client.snapshot.value)
     private val admissionRefusalAtMillis = AtomicLong(0L)
 
@@ -146,7 +154,6 @@ internal class DshModeAssembly(
          * endpoint provider and is handed a fresh generation, and the first then seeds against either a dead port or a generation the second has already
          * replaced. The device log shows exactly that churn - generations 2, 3 and 4 inside one boot, with the seeder's catalog read refused in between.
          */
-        private val startGate = kotlinx.coroutines.sync.Mutex()
 
         private suspend fun startWith(
             start: suspend () -> DshRuntimeSnapshot

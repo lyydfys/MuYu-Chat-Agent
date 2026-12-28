@@ -189,24 +189,32 @@ internal class AdbProtobufWriter {
 }
 
 /**
- * The `PeerInfo` payload, as this module encodes it.
+ * The `PeerInfo` payload (`packages/modules/adb/pairing_connection/include/adb/pairing/pairing_connection.h`).
  *
- * **Assumption, not verified.** AOSP's `pairing_connection.cpp` writes `sizeof(PeerInfo)` raw bytes,
- * which suggests a packed struct rather than a protobuf message, while the same file includes a
- * generated `pairing.pb.h` for the packet type enum. Both candidate layouts are plausible; this module
- * encodes the protobuf shape (`type = 1`, `public_key = 2`, `system_identity = 3`) behind
- * [AdbPairingWireAssumptions], and [AdbPairingWireAssumptions.PEER_INFO_LAYOUT_PROTOBUF] is marked
- * unverified so the controller refuses to run a real pairing until it is confirmed.
+ * AOSP defines a packed fixed-size 8,192-byte struct (NOT protobuf):
+ * ```cpp
+ * struct PeerInfo {
+ *     uint8_t type;                 // ADB_RSA_PUB_KEY = 0, ADB_DEVICE_GUID = 1
+ *     uint8_t data[8192 - 1];       // zero-padded C string: "<base64(RSAPublicKey)> <identity>\0"
+ * } __attribute__((packed));
+ * ```
  */
 data class AdbPeerInfo(
-    /** `PeerInfo::Type`: 0 = UNKNOWN, 1 = ADB. */
+    /** `PeerInfoType`: 0 = `ADB_RSA_PUB_KEY`, 1 = `ADB_DEVICE_GUID`. */
     val type: Int,
     /** Our adb RSA public key in adb's own `RSAPublicKey` wire format (see [AdbIdentity]). */
     val publicKey: ByteArray,
     /** Human-readable device/system identity shown in the pairing UI. */
     val systemIdentity: String
 ) {
-    /** Protobuf encoding with field numbers 1/2/3 (see class KDoc: unverified layout). */
+    /** Encodes to AOSP's packed 8,192-byte `PeerInfo` struct (base64 key + optional identity + NUL). */
+    fun toPackedBytes(): ByteArray = encodeRsaPubKeyPacked(
+        publicKeyBase64 = java.util.Base64.getEncoder().encodeToString(publicKey),
+        systemIdentity = systemIdentity,
+        type = type
+    )
+
+    /** Legacy protobuf encoding retained only for reference; do not send to `adbd`. */
     fun toProtobufBytes(): ByteArray = AdbProtobufWriter()
         .writeVarintField(FIELD_TYPE, type.toLong())
         .writeBytesField(FIELD_PUBLIC_KEY, publicKey)
@@ -214,10 +222,49 @@ data class AdbPeerInfo(
         .toByteArray()
 
     companion object {
-        const val TYPE_ADB: Int = 1
+        /** AOSP `PeerInfoType::ADB_RSA_PUB_KEY`. */
+        const val TYPE_ADB: Int = 0
+        /** AOSP `PeerInfoType::ADB_DEVICE_GUID`. */
+        const val TYPE_ADB_DEVICE_GUID: Int = 1
+        /** AOSP `kMaxPeerInfoSize` (`sizeof(PeerInfo)`). */
+        const val PACKED_SIZE: Int = 8_192
+        const val MAX_DATA_SIZE: Int = PACKED_SIZE - 1
         const val FIELD_TYPE: Int = 1
         const val FIELD_PUBLIC_KEY: Int = 2
         const val FIELD_SYSTEM_IDENTITY: Int = 3
+
+        /** Encodes `PeerInfo` with an already Base64-encoded adb RSA public key (`adb_auth_get_userkey()`). */
+        fun encodeRsaPubKeyPacked(
+            publicKeyBase64: String,
+            systemIdentity: String = "",
+            type: Int = TYPE_ADB
+        ): ByteArray {
+            val line = if (systemIdentity.isBlank()) {
+                publicKeyBase64.trim()
+            } else {
+                "${publicKeyBase64.trim()} ${systemIdentity.trim()}"
+            }
+            val payload = line.toByteArray(Charsets.UTF_8)
+            require(payload.size <= MAX_DATA_SIZE - 1) {
+                "PeerInfo payload exceeds ${MAX_DATA_SIZE - 1} bytes"
+            }
+            val out = ByteArray(PACKED_SIZE)
+            out[0] = type.toByte()
+            payload.copyInto(out, destinationOffset = 1)
+            // Trailing NUL and remaining zero padding are guaranteed by ByteArray allocation.
+            return out
+        }
+
+        /** Decodes and validates an 8,192-byte packed `PeerInfo` reply from `adbd`. */
+        fun decodePacked(bytes: ByteArray): Pair<Int, String>? {
+            if (bytes.size != PACKED_SIZE) return null
+            val type = bytes[0].toInt() and 0xFF
+            if (type != TYPE_ADB && type != TYPE_ADB_DEVICE_GUID) return null
+            var end = 1
+            while (end < bytes.size && bytes[end] != 0.toByte()) end++
+            val text = bytes.copyOfRange(1, end).toString(Charsets.UTF_8)
+            return type to text
+        }
     }
 }
 
@@ -269,10 +316,11 @@ class AdbPairingCipher(private val key: ByteArray, private val nonce: ByteArray)
 }
 
 /**
- * Twelve-byte counter nonce, starting at zero and incrementing big-endian.
+ * Twelve-byte counter nonce matching AOSP `pairing_auth/aes_128_gcm.cpp`:
+ * `std::array<uint8_t, 12> nonce = {}; memcpy(nonce.data(), &seq, sizeof(seq));`
  *
- * The exact nonce policy of AOSP's `Aes128Gcm` is one of the open questions for this slice; keeping it
- * in a tiny class means a corrected policy is a one-file change and can be tested for wraparound.
+ * Little-endian 64-bit sequence counter in bytes `0..7`; bytes `8..11` stay zero.
+ * Separate instances must be kept for encryption (`enc_sequence_`) and decryption (`dec_sequence_`).
  */
 class AdbPairingNonceCounter(start: Long = 0) {
     private var counter: Long = start
@@ -280,10 +328,8 @@ class AdbPairingNonceCounter(start: Long = 0) {
     /** Bytes for the next packet; increments afterwards. */
     fun next(): ByteArray {
         val out = ByteArray(AdbPairingCipher.NONCE_BYTES)
-        // First four bytes stay zero: 64-bit counter in the low half, big-endian.
         for (index in 0 until 8) {
-            out[AdbPairingCipher.NONCE_BYTES - 1 - index] =
-                ((counter ushr (8 * index)) and 0xFF).toByte()
+            out[index] = ((counter ushr (8 * index)) and 0xFF).toByte()
         }
         counter++
         return out

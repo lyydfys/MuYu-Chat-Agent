@@ -273,15 +273,6 @@ import kotlin.math.roundToInt
 import com.muyuchat.core.designsystem.SystemBackMotionHandler
 import com.muyuchat.core.engine.isAsciiTriggerWordCharacter
 
-internal val QWEN_IMAGE_21_VERIFIED_SIZE_PAIRS: Set<Pair<Int, Int>> = setOf(
-    512 to 512, 576 to 448, 448 to 576, 640 to 416, 416 to 640,
-    672 to 384, 384 to 672,
-    384 to 384, 448 to 320, 320 to 448, 480 to 320, 320 to 480,
-    512 to 288, 288 to 512,
-    320 to 320, 384 to 288, 288 to 384, 384 to 256, 256 to 384,
-    416 to 256, 256 to 416
-)
-
 internal fun Float.cleanParamText(): String =
     if (this % 1f == 0f) toInt().toString() else "%.2f".format(java.util.Locale.US, this).trimEnd('0').trimEnd('.')
 

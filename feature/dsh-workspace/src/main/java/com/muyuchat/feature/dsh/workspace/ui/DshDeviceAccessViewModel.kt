@@ -153,8 +153,8 @@ fun dshDeviceGrantHint(kind: DshDeviceChannelKind): String = when (kind) {
 
     DshDeviceChannelKind.ADB ->
         "先在设备上开启「无线调试」，或在有 root 时执行 adb tcpip 5555（本版本未提供一键开启）。" +
-            "无 root 请用系统的无线调试配对；配对后仍需把本 App 的公钥登记到 /data/misc/adb/adb_keys" +
-            "（本版本未提供一键写入，需要手动或用你自己的 adb）。SPAKE2 配对流程本版本尚未接入。"
+            "支持实验性无线配对与 STLS TLS 1.3 直连；配对后请填写「无线调试」页面显示的连接端口" +
+            "（配对端口是一次性的，配对完成后即关闭）。"
 }
 
 /**
@@ -317,8 +317,10 @@ class DshDeviceAccessViewModel internal constructor(
     /**
      * Runs one experimental pairing attempt.
      *
-     * Inputs are validated locally before the channel is touched. A success fills
-     * [DshDeviceAccessUiState.adbEndpoint] with the proven endpoint so the user can connect; a failure
+     * Inputs are validated locally before the channel is touched. A pairing port is ephemeral and
+     * closes right after pairing, so a success never overwrites [DshDeviceAccessUiState.adbEndpoint]
+     * with the pairing port: it keeps an existing endpoint when the host matches and the port
+     * differs, or clears the port so the user enters the Wireless Debugging connect port. A failure
      * renders only the stable reason code plus the unverified assumption names.
      */
     fun startPairing() {
@@ -338,11 +340,26 @@ class DshDeviceAccessViewModel internal constructor(
             val result = adb.pair(endpoint.host, endpoint.port, code)
             _state.update { current ->
                 if (result.succeeded) {
+                    val existing = dshAdbEndpointFrom(current.adbEndpoint)
+                    val nextEndpoint = if (existing != null &&
+                        existing.host == endpoint.host &&
+                        existing.port != endpoint.port
+                    ) {
+                        current.adbEndpoint
+                    } else {
+                        "${endpoint.host}:"
+                    }
+                    val connectHint = "请填写「无线调试」页面显示的连接端口（配对端口已关闭）"
+                    val resultMessage = if (result.message.contains("连接端口")) {
+                        result.message
+                    } else {
+                        "${result.message}；$connectHint"
+                    }
                     current.copy(
                         pairingBusy = false,
-                        pairingResult = result.message,
+                        pairingResult = resultMessage,
                         pairingFailure = null,
-                        adbEndpoint = "${endpoint.host}:${endpoint.port}"
+                        adbEndpoint = nextEndpoint
                     )
                 } else {
                     current.copy(
@@ -358,8 +375,9 @@ class DshDeviceAccessViewModel internal constructor(
         }
     }
 
-    /** Cancels a running pairing attempt; the channel reports `cancelled`. */
+    /** Cancels a running pairing attempt; closes the socket so retries do not hit `concurrent_pairing`. */
     fun cancelPairing() {
+        adb.cancelPairing()
         pairingJob?.cancel()
         pairingJob = null
         _state.update { it.copy(pairingBusy = false) }

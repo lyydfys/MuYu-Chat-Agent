@@ -128,6 +128,7 @@ internal fun localApiModelsJson(port: LocalApiPayloadPort): String {
                 .put("display_name", model.displayName)
                 .put("displayName", model.displayName)
                 .put("runtime", model.runtime.storageValue)
+                .put("loaded", selected)
                 .put("vision_projector", model.visionProjectorFileName)
                 .put("vision_ready", visionReady)
                 .put("vision_validated", visionValidated)

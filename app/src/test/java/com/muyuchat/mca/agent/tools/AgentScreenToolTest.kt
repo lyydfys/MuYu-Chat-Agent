@@ -44,7 +44,7 @@ class AgentScreenToolTest {
     fun executionScreenIsCheckedForEveryCall() = runBlocking {
         val port = RecordingPort()
         var background = true
-        val tool = AgentScreenTool(port) { background }
+        val tool = AgentScreenTool(port, preferVirtual = { background })
         val cmd = command("""{"action":"read"}""")
         assertEquals("EXECUTION_SURFACE_MISMATCH", tool.execute(cmd, toolContext()).errorCode)
         assertTrue(port.actions.isEmpty())
@@ -99,6 +99,25 @@ class AgentScreenToolTest {
         val backward = RecordingPort()
         execute(backward, """{"action":"scroll","forward":false}""")
         assertEquals(listOf(AgentScreenAction.Scroll(forward = false, distance = 0)), backward.actions)
+
+        val targeted = RecordingPort()
+        execute(
+            targeted,
+            """{"action":"scroll","forward":true,"targetBounds":{"x":874,"y":391,"w":1242,"h":2809},"regionHint":"main_content","containerIndex":1,"hints":["耗电","MCA"]}"""
+        )
+        assertEquals(
+            listOf(
+                AgentScreenAction.Scroll(
+                    forward = true,
+                    distance = 0,
+                    targetBounds = A11yRect(874, 391, 1242, 2809),
+                    regionHint = "main_content",
+                    containerIndex = 1,
+                    targetHints = listOf("耗电", "MCA")
+                )
+            ),
+            targeted.actions
+        )
     }
 
     @Test
@@ -203,5 +222,105 @@ class AgentScreenToolTest {
     fun `an unreadable screen returns the engine's own hint`() {
         assertEquals(A11yTreePolicy.EMPTY_SCREEN_HINT, renderSnapshotText(emptyList()))
         assertEquals(A11yTreePolicy.EMPTY_SCREEN_HINT, renderSnapshotText(listOf(node(0, ""))))
+    }
+
+    @Test
+    fun `every mutating action sends a non-null postcondition and non-blank goal`() = runBlocking {
+        data class SessionCall(
+            val action: AgentScreenAction,
+            val condition: ScreenActionCondition?,
+            val goal: String
+        )
+        val calls = mutableListOf<SessionCall>()
+        val port = object : AgentScreenPort {
+            override suspend fun act(action: AgentScreenAction): AgentScreenOutcome =
+                AgentScreenOutcome.Observed("ok")
+
+            override suspend fun actInSession(
+                sessionKey: String,
+                action: AgentScreenAction,
+                expectedCondition: ScreenActionCondition?,
+                isSideEffecting: Boolean,
+                goal: String
+            ): AgentScreenOutcome {
+                calls += SessionCall(action, expectedCondition, goal)
+                return AgentScreenOutcome.Observed("ok")
+            }
+        }
+        val tool = AgentScreenTool(port)
+        val longText = "a".repeat(60)
+        listOf(
+            """{"action":"launch","text":"com.android.settings"}""",
+            """{"action":"launch","text":"Settings App"}""",
+            """{"action":"input","text":"$longText"}""",
+            """{"action":"tap","text":"Save"}""",
+            """{"action":"scroll","forward":true}""",
+            """{"action":"back"}""",
+            """{"action":"home"}"""
+        ).forEach { args ->
+            assertEquals(
+                AgentToolResultStatus.SUCCEEDED,
+                tool.execute(command(args), toolContext()).status
+            )
+        }
+
+        assertEquals(7, calls.size)
+        assertEquals(ScreenActionCondition.AppForeground("com.android.settings"), calls[0].condition)
+        assertEquals(ScreenActionCondition.PageChanged(targetText = null), calls[1].condition)
+        // Privacy fix: InputText must never copy raw user text into postconditions or goal logs.
+        assertEquals(ScreenActionCondition.PageChanged(targetText = null), calls[2].condition)
+        assertEquals("input text (len=60)", calls[2].goal)
+        assertFalse(calls[2].goal.contains("aaaa"))
+        assertEquals(ScreenActionCondition.PageChanged(targetText = null), calls[3].condition)
+        assertEquals(ScreenActionCondition.PageChanged(targetText = null), calls[4].condition)
+        assertEquals(ScreenActionCondition.PageChanged(targetText = null), calls[5].condition)
+        assertEquals(ScreenActionCondition.PageChanged(targetText = null), calls[6].condition)
+        calls.forEach { call ->
+            assertTrue("goal must be non-blank for ${call.action}", call.goal.isNotBlank())
+        }
+    }
+
+    @Test
+    fun `structured guiMeta fields are written at top level of result data`() = runBlocking {
+        val meta = GuiOutcomeMeta(
+            outcome = GuiActionOutcome.LOOP_DETECTED,
+            directive = RecoveryDirective.SWITCH_STRATEGY,
+            noProgressCount = 2,
+            cycleDetected = true,
+            pageChanged = true,
+            pageSignature = "deadbeef01234567",
+            evidenceIndices = listOf(1, 4),
+            reason = "aba_cycle"
+        )
+        val port = RecordingPort(AgentScreenOutcome.Observed("ok", guiMeta = meta))
+        val result = AgentScreenTool(port).execute(command("""{"action":"tap","text":"Back"}"""), toolContext())
+        val data = resultData(result)
+
+        assertEquals("LOOP_DETECTED", data.getString("guiOutcome"))
+        assertEquals("SWITCH_STRATEGY", data.getString("guiDirective"))
+        assertEquals(2, data.getInt("noProgressCount"))
+        assertTrue(data.getBoolean("cycleDetected"))
+        assertTrue(data.getBoolean("pageChanged"))
+        assertEquals("deadbeef01234567", data.getString("pageSignature"))
+        val indices = data.getJSONArray("evidenceIndices")
+        assertEquals(2, indices.length())
+        assertEquals(1, indices.getInt(0))
+        assertEquals(4, indices.getInt(1))
+    }
+
+    @Test
+    fun `surface mismatch invokes onSurfaceMismatch callback`() = runBlocking {
+        var reported: Triple<String, String, Boolean>? = null
+        val tool = AgentScreenTool(
+            port = RecordingPort(),
+            preferVirtual = { true },
+            onSurfaceMismatch = { runId, surface, _, canSwitch ->
+                reported = Triple(runId, surface, canSwitch)
+            }
+        )
+        val ctx = toolContext()
+        val res = tool.execute(command("""{"action":"read"}"""), ctx)
+        assertEquals("EXECUTION_SURFACE_MISMATCH", res.errorCode)
+        assertEquals(Triple(ctx.runId, "virtual_screen", true), reported)
     }
 }

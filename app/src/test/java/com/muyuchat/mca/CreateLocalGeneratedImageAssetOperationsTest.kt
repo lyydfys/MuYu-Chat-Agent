@@ -311,7 +311,8 @@ class CreateLocalGeneratedImageAssetOperationsTest {
 
         val validate = body.indexOf("validateLocalImagePromptExecutionBinding(")
         val outcome = body.indexOf("port.recordLocalImageExecutionOutcome(model, failureMessage = null)")
-        val attachEvidence = body.indexOf(".withNativeExecution(port.executionWithQnnVerificationEvidence(")
+        val attachEvidence = Regex("""\.withNativeExecution\(\s*port\.executionWithQnnVerificationEvidence\(""")
+            .find(body)?.range?.first ?: error("Missing native execution evidence")
         val write = body.indexOf("writeImageAssetBytesAtomically(")
         assertTrue("binding validation must precede the success record", validate in 0 until outcome)
         assertTrue("the success record must precede the evidence stamp", outcome < attachEvidence)

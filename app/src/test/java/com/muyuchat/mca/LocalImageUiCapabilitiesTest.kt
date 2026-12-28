@@ -945,6 +945,64 @@ class LocalImageUiCapabilitiesTest {
         return record(root, primary, runtime, family)
     }
 
+    @Test
+    fun qwen21SdcppVariantsDisableUnsupportedLivePreview() {
+        val variants = listOf(
+            "qwen_image_21_q4_k_m" to "qwen-image-2.1-Q4_K_M.gguf",
+            "qwen_image_21_turbo" to "dit-convrot.safetensors",
+            "qwen_image_21_fp8" to "dit-convrot.safetensors"
+        )
+        variants.forEach { (recommendationId, primaryName) ->
+            val root = Files.createTempDirectory("qwen21-preview-$recommendationId").toFile()
+            try {
+                val primary = File(root, primaryName).apply { writeBytes(byteArrayOf(1)) }
+                writeRecommendationManifest(root, recommendationId)
+                val model = record(
+                    root = root,
+                    primary = primary,
+                    runtime = LocalImageRuntime.STABLE_DIFFUSION_CPP,
+                    family = LocalImageModelFamily.QWEN_IMAGE
+                )
+                val capabilities = model.imageCapabilitiesForUi()
+                assertEquals(recommendationId, false, capabilities.supportsLivePreview)
+                assertNull(recommendationId, capabilities.previewMode)
+            } finally {
+                root.deleteRecursively()
+            }
+        }
+    }
+
+    @Test
+    fun qwen21BaseVariantsExposeDistilledLoraSurfaceWhileTurboDoesNot() {
+        val cases = listOf(
+            Triple("qwen_image_21_q4_k_m", "qwen-image-2.1-Q4_K_M.gguf", true),
+            Triple("qwen_image_21_fp8", "dit.safetensors", true),
+            Triple("qwen_image_21_turbo", "dit.safetensors", false)
+        )
+        cases.forEach { (recommendationId, primaryName, expectedBaseLoraSurface) ->
+            val root = Files.createTempDirectory("qwen21-lora-surface-$recommendationId").toFile()
+            try {
+                val primary = File(root, primaryName).apply { writeBytes(byteArrayOf(1)) }
+                writeRecommendationManifest(root, recommendationId)
+                val model = record(
+                    root = root,
+                    primary = primary,
+                    runtime = LocalImageRuntime.STABLE_DIFFUSION_CPP,
+                    family = LocalImageModelFamily.QWEN_IMAGE
+                )
+                val outcome = model.resolveExecutionProfileOutcomeForUi()
+                val capabilities = model.imageCapabilitiesForUi()
+                assertEquals(
+                    "$recommendationId (profileId=${outcome.resolution?.profile?.profileId}, err=${outcome.readinessError})",
+                    expectedBaseLoraSurface,
+                    capabilities.isQwenImage21Gguf
+                )
+            } finally {
+                root.deleteRecursively()
+            }
+        }
+    }
+
     private fun writeRecommendationManifest(root: File, recommendationId: String) {
         File(root, "manifest.json").writeText(
             JSONObject()

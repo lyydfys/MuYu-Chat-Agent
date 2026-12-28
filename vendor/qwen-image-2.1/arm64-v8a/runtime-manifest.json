@@ -13,8 +13,30 @@
     },
     {
       "file": "libqwenimage21_jni.so",
-      "sizeBytes": 367040,
-      "sha256": "1a73a0966f42d3078cb2fca2595adf8c7e90ba00c3e30fc9a8a64c7ca397b8a5"
+      "sizeBytes": 723088,
+      "sha256": "167daabe45d8467da6ff98eb11efc85523c23ec5b068dee8aa54f4f748d3e475"
+    }
+  ],
+  "dspSkeletons": [
+    {
+      "file": "libqi21_htp_v73.so",
+      "sizeBytes": 468904,
+      "sha256": "3d832fd1df85427b9363a4499d23d6fec2337e95fb909d1915470f2a99a8b8a9"
+    },
+    {
+      "file": "libqi21_htp_v75.so",
+      "sizeBytes": 407432,
+      "sha256": "00667a667f9b82ee5be1382e49a3043801b7606b4d031710492b764042ed8a27"
+    },
+    {
+      "file": "libqi21_htp_v79.so",
+      "sizeBytes": 407880,
+      "sha256": "096e2f9e255620d5a618489062f4d2efd83981e9f826ee2d819e6d9f4d6266c0"
+    },
+    {
+      "file": "libqi21_htp_v81.so",
+      "sizeBytes": 407880,
+      "sha256": "ff1335d9537419bb0f2916a9cfa881e0a454af4aff78f4c59c6925d9876d2dc1"
     }
   ]
 }

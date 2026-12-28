@@ -37,4 +37,20 @@
     <string name="image_standalone_upscale_compare_after">超分结果</string>
     <string name="image_standalone_upscale_compare_reset">复位 1.0x</string>
 
+    <!-- Studio 导航与双栏标签 -->
+    <string name="image_gallery_home_tab_create">创作</string>
+    <string name="image_gallery_home_tab_library">图库</string>
+    <string name="image_gallery_home_tab_library_count">图库 %1$d</string>
+    <string name="image_gallery_home_tab_tools">工具</string>
+    <string name="image_gallery_home_inspiration_title">创作灵感</string>
+    <string name="image_gallery_home_edit_flow_title">双图编辑流程</string>
+    <string name="image_gallery_home_edit_step_subject">人物底图</string>
+    <string name="image_gallery_home_edit_step_reference">服装参考</string>
+    <string name="image_gallery_home_edit_step_template">点模板生成</string>
+    <string name="image_gallery_home_tools_backup_title">图库备份与恢复</string>
+    <string name="image_gallery_home_tools_backup_subtitle">导出或恢复本地生成的作品及完整参数。</string>
+    <string name="image_gallery_home_tools_backup_action">打开</string>
+    <string name="image_gallery_home_translation_badge_downloading">翻译下载中</string>
+    <string name="image_gallery_home_translation_badge_setup">离线翻译</string>
+
 </resources>

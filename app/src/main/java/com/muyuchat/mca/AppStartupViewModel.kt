@@ -15,6 +15,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -99,11 +100,11 @@ class AppStartupViewModel(application: Application) : AndroidViewModel(applicati
     /** Publishes a real phase boundary; ignored once the app model is ready. */
     private fun mark(phase: AppStartupPhase, progress: Float) {
         if (state.value.model != null) return
-        mutableState.value = state.value.copy(
+        mutableState.update { it.copy(
             loading = true,
             phase = phase,
             progress = progress.coerceIn(0f, 1f),
-        )
+        ) }
     }
 
     init { start(checkPreviousAttempt = true) }
@@ -129,33 +130,31 @@ class AppStartupViewModel(application: Application) : AndroidViewModel(applicati
             launch {
                 delay(5_000L)
                 if (starting && state.value.model == null) {
-                    mutableState.value = state.value.copy(slow = true)
+                    mutableState.update { it.copy(slow = true) }
                 }
             }
             var prepared: MainViewModel? = null
             var published = false
             try {
                 val app = getApplication<McaApplication>()
-                val previous = withContext(Dispatchers.IO) { StartupDiagnostics.read(app) }
-                stamp("diagnostics-read")
-                mark(AppStartupPhase.PREPARING, 0.05f)
-                if (checkPreviousAttempt && StartupDiagnostics.interruptedProcess(previous)) {
-                    mutableState.value = AppStartupState(loading = false,
-                        problem = "上次启动未完成。可以暂缓扫描模型后进入应用，模型和聊天记录都会保留。",
-                        diagnostic = previous.toString(2))
-                    return@launch
-                }
-                withContext(Dispatchers.IO) { StartupDiagnostics.record(app, true, null) }
-                stamp("diagnostics-record")
-                mark(AppStartupPhase.MIGRATING, 0.12f)
-                // Retain the instance even if the Activity is closed during construction;
-                // finally clears its ViewModelStore and cancels any owned work.
-                val migrated = withContext(Dispatchers.IO) {
-                    ModelIdentityReferenceMigration(app).migratePendingReferences()
-                }
-                stamp("migration")
-                mark(AppStartupPhase.ASSEMBLING, 0.22f)
-                prepared = withContext(Dispatchers.IO) {
+                // Stay on IO across the ordered startup checks. Waiting for a main-thread
+                // continuation after each disk read serializes construction behind first draw.
+                val main = withContext(Dispatchers.IO) {
+                    val previous = StartupDiagnostics.read(app)
+                    stamp("diagnostics-read")
+                    mark(AppStartupPhase.PREPARING, 0.05f)
+                    if (checkPreviousAttempt && StartupDiagnostics.interruptedProcess(previous)) {
+                        mutableState.value = AppStartupState(loading = false,
+                            problem = "上次启动未完成。可以暂缓扫描模型后进入应用，模型和聊天记录都会保留。",
+                            diagnostic = previous.toString(2))
+                        return@withContext null
+                    }
+                    StartupDiagnostics.record(app, true, null)
+                    stamp("diagnostics-record")
+                    mark(AppStartupPhase.MIGRATING, 0.12f)
+                    val migrated = ModelIdentityReferenceMigration(app).migratePendingReferences()
+                    stamp("migration")
+                    mark(AppStartupPhase.ASSEMBLING, 0.22f)
                     val container = app.processRuntimeOwner.container()
                     stamp("container")
                     val installationScopeId = container.runtimeProfileStore.installationScopeId()
@@ -171,11 +170,10 @@ class AppStartupViewModel(application: Application) : AndroidViewModel(applicati
                             modelIdentityReferencesMigrated = migrated,
                             runtimeRoot = runtimeRoot
                         )
-                    )
-                }
+                    ).also { prepared = it }
+                } ?: return@launch
                 stamp("viewmodel")
                 mark(AppStartupPhase.READING, 0.35f)
-                val main = requireNotNull(prepared)
                 ViewModelProvider(children, object : ViewModelProvider.Factory {
                     @Suppress("UNCHECKED_CAST")
                     override fun <T : ViewModel> create(modelClass: Class<T>): T = main as T

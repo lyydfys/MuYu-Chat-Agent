@@ -27,6 +27,14 @@ internal fun imageModelIntros(): Map<String, ModelIntro> {
         variantNote = "卡片提供 FP8 / Q4_K_M / MNN OpenCL 等端侧量化分发形态；榜单成绩对应官方原版推理。"
     )
 
+    fun dmd2(quant: String) = qwenImage21Std.copy(
+        contextLength = "图像宽高需为 32 的倍数",
+        summary = "Qwen-Image 2.1 的 DMD2 两步蒸馏版，使用 $quant 权重逐层加载 DiT，适合在手机上快速尝试文生图。",
+        capabilities = listOf("两步文生图", "OpenCL / Vulkan 流式推理", "TAEQI2.1 微型解码器"),
+        benchmarks = emptyList(),
+        variantNote = "发布日期与发布方指基础模型。此处为 $quant 流式版本，权重仅供非商业研究使用。"
+    )
+
     val qwenImage21TurboIntro = ModelIntro(
         releaseDate = "2026-09-14",
         publisher = "Qwen（阿里通义千问）",
@@ -591,6 +599,8 @@ internal fun imageModelIntros(): Map<String, ModelIntro> {
         // Existing 27 models
         "qwen_image_21_fp8" to qwenImage21Std,
         "qwen_image_21_q4_k_m" to qwenImage21Std,
+        "qwen_image_21_dmd2_2step_q4" to dmd2("Q4"),
+        "qwen_image_21_dmd2_2step_q8" to dmd2("Q8"),
         "qwen_image_21_mnn_opencl" to qwenImage21Std,
         "qwen_image_21_turbo" to qwenImage21TurboIntro,
         "qwen_image_2512_q2" to qwenImage2512Intro,

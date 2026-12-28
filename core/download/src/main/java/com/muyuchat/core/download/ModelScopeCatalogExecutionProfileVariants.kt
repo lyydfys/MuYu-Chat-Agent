@@ -415,6 +415,14 @@ internal fun recommendedImageExecutionProfile(
         supportsNegativePrompt = false
     )
     "qwen_image_21_mnn_opencl" -> qwenImage21MnnExecutionProfile()
+    "qwen_image_21_dmd2_2step_q4" -> qwenImage21Dmd2ExecutionProfile(
+        profileId = "qi21.qwen-image-2.1.dmd2.q4",
+        unet = "dit_dmd2_2step.qi21"
+    )
+    "qwen_image_21_dmd2_2step_q8" -> qwenImage21Dmd2ExecutionProfile(
+        profileId = "qi21.qwen-image-2.1.dmd2.q8",
+        unet = "dit_dmd2_2step_q8.qi21"
+    )
     "qwen_image_21_q4_k_m" -> qwenImage21GgufExecutionProfile()
     "qwen_image_21_turbo" -> qwenImage21GgufExecutionProfile(
         profileId = "sdcpp.qwen-image-2.1-turbo",
@@ -425,7 +433,7 @@ internal fun recommendedImageExecutionProfile(
         size = 1024,
         textEncoder = "Qwen_Qwen3-VL-8B-Instruct-Q4_0.gguf",
         unet = "dit.safetensors",
-        supportsLivePreview = true
+        supportsLivePreview = false
     )
     "qwen_image_21_fp8" -> qwenImage21GgufExecutionProfile(
         profileId = "sdcpp.qwen-image-2.1-fp8",
@@ -436,7 +444,7 @@ internal fun recommendedImageExecutionProfile(
         size = 1024,
         textEncoder = "Qwen_Qwen3-VL-8B-Instruct-Q4_0.gguf",
         unet = "dit.safetensors",
-        supportsLivePreview = true
+        supportsLivePreview = false
     )
     "qwen_image_2512_q2" -> stableDiffusionCppExecutionProfile(
         maxPromptTokens = 512,
@@ -761,6 +769,85 @@ internal fun qwenImage21GgufExecutionProfile(
         )
     )
 }
+
+internal fun qwenImage21Dmd2ExecutionProfile(
+    profileId: String,
+    unet: String
+): ImageEngineExecutionProfileSpec =
+    ImageEngineExecutionProfileSpec(
+        profileId = profileId,
+        profileRevision = 1,
+        family = ImageEngineModelFamily.QWEN_IMAGE,
+        variant = ImageEngineModelVariant.QWEN_IMAGE_21,
+        tokenizer = ImageEngineTokenizerContractSpec(
+            backend = ImageEngineTokenizerBackend.MNN_QWEN_IMAGE,
+            maxLength = 512,
+            clip1PadRule = ImageEngineClipPadRule.MODEL_DECLARED,
+            supportsPromptWeighting = false,
+            supportsTextualInversion = false,
+            separateNegativePrompt = false
+        ),
+        conditioning = ImageEngineConditioningContractSpec(
+            diskDataType = ImageEngineEmbeddingDataType.GRAPH_INTERNAL,
+            conversionStrategy = ImageEngineEmbeddingConversionStrategy.GRAPH_EXECUTION,
+            textEncoderInputShape = listOf(1, 512),
+            textEncoderOutputShapes = listOf(listOf(1, 512, 4_096)),
+            concatenationOrder = listOf("positive")
+        ),
+        scheduler = imageScheduler(
+            algorithm = ImageEngineSchedulerAlgorithm.FLOW_MATCH,
+            predictionType = ImageEnginePredictionType.FLOW,
+            defaultSteps = 2,
+            minSteps = 2,
+            maxSteps = 2
+        ),
+        vae = ImageEngineVaeContractSpec(
+            scalingLocation = ImageEngineVaeScalingLocation.RUNTIME_NATIVE,
+            scalingFactor = 1.0,
+            inputShape = listOf(1, 64, 32, 32),
+            outputShape = listOf(1, 4, 512, 512),
+            inputLayout = ImageEngineTensorLayout.RUNTIME_NATIVE,
+            outputLayout = ImageEngineTensorLayout.RUNTIME_NATIVE,
+            outputRange = ImageEnginePixelRange.RUNTIME_NATIVE,
+            channelOrder = ImageEngineChannelOrder.RUNTIME_NATIVE
+        ),
+        graph = ImageEngineGraphContractSpec(
+            textEncoder = "text_encoder/llm.mnn",
+            unet = unet,
+            vae = "vae_decoder_tiny.mnn",
+            tokenizerSidecar = null,
+            configSidecars = listOf(
+                "text_encoder/te_config.json",
+                "text_encoder/te_llm_config.json",
+                "text_encoder/llm_config.json",
+                "text_encoder/embeddings_int4.bin"
+            ),
+            workerStrategy = ImageEngineWorkerStrategy.DEDICATED_WORKER
+        ),
+        defaults = ImageEngineGenerationDefaultsSpec(
+            width = 512,
+            height = 512,
+            steps = 2,
+            cfgScale = 1.0,
+            useCfg = false
+        ),
+        capabilities = ImageEngineGenerationCapabilitiesSpec(
+            supportedSchedulers = setOf(ImageEngineSchedulerAlgorithm.FLOW_MATCH),
+            minWidth = 256,
+            maxWidth = 1_920,
+            minHeight = 256,
+            maxHeight = 1_088,
+            widthMultiple = 32,
+            heightMultiple = 32,
+            supportsNegativePrompt = false,
+            supportsPromptWeighting = false,
+            supportsTextualInversion = false,
+            supportsVaeTiling = false,
+            supportsLivePreview = false,
+            supportsLora = false,
+            maxBatchCount = 1
+        )
+    )
 
 internal fun qwenImage21MnnExecutionProfile(): ImageEngineExecutionProfileSpec =
     ImageEngineExecutionProfileSpec(

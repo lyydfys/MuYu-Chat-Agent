@@ -14,6 +14,11 @@ private val GENERIC_DIFFUSION_ARTIFACT_STEMS = setOf(
     "diffusion_model"
 )
 
+private val GENERIC_SHARED_DIFFUSION_FILES = setOf(
+    "dit.safetensors",
+    "dit-convrot.safetensors"
+)
+
 // P5/S44: called by the manifest-migration extraction (pure normalizer).
 internal fun normalizeRepositoryIdentity(value: String): String {
     val normalized = value.trim().lowercase().replace('\\', '/').trim('/')
@@ -58,6 +63,7 @@ internal fun normalizeIdentityToken(value: String): String = value
 // P5/S46: module-visible for the resolver's catalog map (pure classifier).
 internal fun isStrongCatalogImageArtifactIdentity(value: String): Boolean {
     val leaf = value.trim().replace('\\', '/').substringAfterLast('/')
+    if (leaf.lowercase() in GENERIC_SHARED_DIFFUSION_FILES) return false
     val stem = leaf.substringBeforeLast('.', leaf)
     return normalizeIdentityToken(stem) !in GENERIC_DIFFUSION_ARTIFACT_STEMS
 }

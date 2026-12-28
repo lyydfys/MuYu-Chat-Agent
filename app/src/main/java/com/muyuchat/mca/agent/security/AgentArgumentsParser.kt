@@ -23,7 +23,7 @@ internal class ArgumentsParser(private val text: String) {
                 skipWhitespace()
                 expect(':', "Tool arguments must use ':' between key and value.")
                 skipWhitespace()
-                fields[key] = parseValue()
+                fields[key] = parseValue(depth = 1)
                 skipWhitespace()
                 when (peek()) {
                     ',' -> index++
@@ -37,9 +37,16 @@ internal class ArgumentsParser(private val text: String) {
             }
         }
 
-        private fun parseValue(): AgentArgValue = when (val char = peek()) {
+        private fun parseValue(depth: Int): AgentArgValue = when (val char = peek()) {
             '"' -> AgentArgValue.Text(parseString())
-            '{', '[' -> fail("Nested JSON values are not valid V1 tool arguments.")
+            '{' -> {
+                if (depth >= MAX_NESTING_DEPTH) fail("Nested JSON values exceed allowed depth.")
+                parseNestedObject(depth + 1)
+            }
+            '[' -> {
+                if (depth >= MAX_NESTING_DEPTH) fail("Nested JSON values exceed allowed depth.")
+                parseArray(depth + 1)
+            }
             't' -> {
                 expectLiteral("true")
                 AgentArgValue.Bool(true)
@@ -54,6 +61,59 @@ internal class ArgumentsParser(private val text: String) {
             }
             '-', in '0'..'9' -> AgentArgValue.Integer(parseInteger())
             else -> fail("Unsupported JSON value in tool arguments.")
+        }
+
+        private fun parseNestedObject(depth: Int): AgentArgValue.ObjValue {
+            expect('{', "Expected JSON object.")
+            val fields = LinkedHashMap<String, AgentArgValue>()
+            skipWhitespace()
+            if (peek() == '}') {
+                index++
+                return AgentArgValue.ObjValue(fields)
+            }
+            while (true) {
+                skipWhitespace()
+                val key = parseString()
+                if (fields.containsKey(key)) fail("Tool arguments must not contain duplicate keys.")
+                if (fields.size >= MAX_ARRAY_OR_OBJECT_ITEMS) fail("Tool arguments object exceeds max entries.")
+                skipWhitespace()
+                expect(':', "Tool arguments must use ':' between key and value.")
+                skipWhitespace()
+                fields[key] = parseValue(depth)
+                skipWhitespace()
+                when (peek()) {
+                    ',' -> index++
+                    '}' -> {
+                        index++
+                        return AgentArgValue.ObjValue(fields)
+                    }
+                    else -> fail("Tool arguments object is not terminated correctly.")
+                }
+            }
+        }
+
+        private fun parseArray(depth: Int): AgentArgValue.ListValue {
+            expect('[', "Expected JSON array.")
+            val items = ArrayList<AgentArgValue>()
+            skipWhitespace()
+            if (peek() == ']') {
+                index++
+                return AgentArgValue.ListValue(items)
+            }
+            while (true) {
+                skipWhitespace()
+                if (items.size >= MAX_ARRAY_OR_OBJECT_ITEMS) fail("Tool arguments array exceeds max items.")
+                items += parseValue(depth)
+                skipWhitespace()
+                when (peek()) {
+                    ',' -> index++
+                    ']' -> {
+                        index++
+                        return AgentArgValue.ListValue(items)
+                    }
+                    else -> fail("Tool arguments array is not terminated correctly.")
+                }
+            }
         }
 
         private fun parseString(): String {
@@ -145,7 +205,7 @@ internal class ArgumentsParser(private val text: String) {
             }
             val literal = text.substring(start, index)
             val parsed = literal.toLongOrNull() ?: fail("Tool argument integer is out of range.")
-            if (index < text.length && text[index] !in charArrayOf(',', '}', ' ', '\t', '\n', '\r')) {
+            if (index < text.length && text[index] !in charArrayOf(',', '}', ']', ' ', '\t', '\n', '\r')) {
                 fail("Tool argument values must be integers; fractions and exponents are not supported.")
             }
             return parsed
@@ -173,4 +233,9 @@ internal class ArgumentsParser(private val text: String) {
         private fun peek(): Char = if (index < text.length) text[index] else '\u0000'
 
         private fun fail(detail: String): Nothing = throw InvalidArguments(detail)
+
+        private companion object {
+            const val MAX_NESTING_DEPTH = 3
+            const val MAX_ARRAY_OR_OBJECT_ITEMS = 64
+        }
     }

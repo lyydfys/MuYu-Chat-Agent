@@ -10,6 +10,27 @@ import org.junit.Test
 
 class ModelGenerationProfileStoreTest {
     @Test
+    fun newModelsDoNotShareRuntimeOrSamplingFieldsAndSavedSettingsRoundTrip() {
+        val first = GenerationParams(nCtx = 4096, nThreads = 2, temperature = 0.17f, historyLimit = 13,
+            advancedJson = """{"n_batch":128,"n_ubatch":64,"cache_type_k":"q8_0"}""")
+        val second = freshModelParams(ModelGenerationProfileKey.local("b"), "role")
+        val cloud = freshModelParams(ModelGenerationProfileKey.cloud("a"), "role")
+        assertEquals(GenerationParams(systemPrompt = "role"), second)
+        assertEquals(GenerationPreferences.CLOUD_DEFAULT_OUTPUT_TOKENS, cloud.nPredict)
+        assertEquals("{}", cloud.advancedJson)
+        val restored = restoreScopedModel(first.scopedModelJson(), second)
+        assertEquals(4096, restored.nCtx)
+        assertEquals(2, restored.nThreads)
+        assertEquals(13, restored.historyLimit)
+        assertEquals("role", restored.systemPrompt)
+        assertEquals(0.17f, restored.temperature)
+        val advanced = org.json.JSONObject(restored.advancedJson)
+        assertEquals(128, advanced.getInt("n_batch"))
+        assertEquals(64, advanced.getInt("n_ubatch"))
+        assertEquals("q8_0", advanced.getString("cache_type_k"))
+    }
+
+    @Test
     fun profileKeepsSemanticFieldsButNeverReplacesAssistantOrLoadFields() {
         val defaults = GenerationParams(
             nCtx = 16_384,

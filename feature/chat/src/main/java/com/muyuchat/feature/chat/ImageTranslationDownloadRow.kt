@@ -34,7 +34,8 @@ internal fun ImageTranslationDownloadRow(
     downloading: Boolean,
     progress: Float?,
     onDownload: () -> Unit,
-    onCancel: () -> Unit
+    onCancel: () -> Unit,
+    showDivider: Boolean = true
 ) {
     val titleText = stringResource(R.string.image_translation_download_row_title)
     val installedLabel = stringResource(R.string.image_translation_download_row_installed)
@@ -48,10 +49,16 @@ internal fun ImageTranslationDownloadRow(
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Icon(
+                McaIcons.Translate,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(McaIconSize.S)
+            )
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(titleText, style = MaterialTheme.typography.titleSmall)
                 Text(
                     status,
@@ -95,6 +102,8 @@ internal fun ImageTranslationDownloadRow(
                 )
             }
         }
-        HorizontalDivider()
+        if (showDivider) {
+            HorizontalDivider()
+        }
     }
 }

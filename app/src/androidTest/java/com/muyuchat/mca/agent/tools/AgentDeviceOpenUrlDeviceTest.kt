@@ -47,10 +47,16 @@ class AgentDeviceOpenUrlDeviceTest {
             )
             assertEquals(AgentToolResultStatus.SUCCEEDED, result.status)
         } finally {
-            // Return to the app so the remaining device suite is not left in another task.
-            InstrumentationRegistry.getInstrumentation().uiAutomation
-                .performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
-            Unit
+            // Bound back navigation so an external browser task cannot wedge the instrumentation runner.
+            val backThread = Thread {
+                runCatching {
+                    InstrumentationRegistry.getInstrumentation().uiAutomation
+                        .performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
+                }
+            }
+            backThread.isDaemon = true
+            backThread.start()
+            backThread.join(3_000L)
         }
         Unit
     }

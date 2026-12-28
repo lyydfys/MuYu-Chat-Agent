@@ -206,7 +206,8 @@ class DshAdbPairingPortTest {
     ) = DshAdbPairingPort(
         saveEndpoint = saveEndpoint,
         assumptions = AdbPairingWireAssumptions.ALL_VERIFIED,
-        transportFactory = { device }
+        transportFactory = { device },
+        publicKeyBase64Provider = { java.util.Base64.getEncoder().encodeToString(ByteArray(64) { 7 }) }
     )
 
     /** In-memory ADB transport: connect always succeeds, `shell` answers the probe command. */
@@ -286,7 +287,7 @@ class DshAdbPairingPortTest {
                 type = AdbPeerInfo.TYPE_ADB,
                 publicKey = byteArrayOf(1, 2, 3),
                 systemIdentity = "fake-adbd"
-            ).toProtobufBytes()
+            ).toPackedBytes()
             val payload = if (mode == Mode.BAD_REPLY) {
                 ByteArray(peerInfo.size + AdbPairingCipher.TAG_BYTES) { 0x5A }
             } else {

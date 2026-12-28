@@ -75,11 +75,11 @@ internal fun ImageAssetTile(
     Box(
         modifier = modifier
             .testTag("image.asset.${image.id}")
-            .clip(RoundedCornerShape(2.dp))
+            .clip(RoundedCornerShape(10.dp))
             .background(if (darkTheme) MaterialTheme.colorScheme.surfaceVariant else Color(0xFFEDEFF1))
             .then(
                 if (selected) {
-                    Modifier.border(3.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(2.dp))
+                    Modifier.border(2.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(10.dp))
                 } else {
                     Modifier
                 }

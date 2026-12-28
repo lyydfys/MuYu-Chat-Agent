@@ -1,0 +1,18 @@
+id,milestone,capability,reference_anchor,mca_anchor,probe,pass_condition
+P01,3.0,窗口与节点,UiAccessibilityService.readNode,DshA11yTreeReader,左右同名且旋转,只读取受控窗口的正确字段
+P02,3.0,选择器和点击,StandardUiTools.collect_matches,AgentScreenTargetResolver,三个同名控件,角色和行消歧且无误点
+P03,3.0,人工接管,AndroidUiAutomation.executeOperation,AgentLiveController,暂停中换页,无自动写入且恢复重观察
+P04,3.0,权限与恢复,AIToolHandler.executeAccessPreflightAsync,AgentLoopApprovalResume,审批后文件变化,旧授权失效
+P05,3.0,自主任务,待同机实测,AgentGoalCompletionJudge,盲题完整交付,外部独立核对目标
+P06,3.0,差异与撤销,StandardFileSystemTools.editFile,WorkspaceEditBatchSupport,双文件改动后恢复,字节一致且不覆盖用户修改
+P07,3.0,浏览器,StandardBrowserAutomationTools,AgentBrowserTool,切标签后旧引用,拒绝过期动作
+P08,3.1,系统能力,StandardSystemOperationTools,现有Android工具,同一任务分别要求查状态和打开页面,两种请求分别满足
+P09,3.1,技能记忆,SkillManager,AgentSkillDistiller,换版本后技能复用,只复用有效步骤且重新授权
+P10,3.2,交互式开发环境,StandardTerminalTools,AndroidAgentTerminalSandbox,隔离工程检查与取消,实际退出和资源释放
+P11,3.3,多智能体,待同机实测,AgentWorkflowGraphRunExecutor,分支失败与父任务取消,无超预算和迟到写入
+P12,3.4,插件,ToolPkgWasmRuntime,现有ToolPkg,纯转换插件升级撤销,超限可回收且授权不外溢
+P13,3.4,MCP,MCPToolExecutor,AgentMcpRunGrantBinder,服务离线再上线,版本与授权重新核对
+P14,3.5,异构推理,待同机实测,BackendRuntimeOwner,持续推理和生图竞争,温控资源记录完整且互斥正确
+P15,3.5,创作,待同机实测,现有媒体执行owner,生成离线海报并预览,产物可解码且页面可见
+P16,3.6,远端任务,上游设备空间设计,待独立授权,远端断线重连,无重放且本地可独立使用
+P17,4.0,多Host,UiAutomation Host,可选共享纯决策,第二平台回放,等价且可退出

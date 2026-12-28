@@ -68,6 +68,23 @@ object A11yWire {
                 .put("depth", node.depth)
                 .put("ref", node.ref.wire)
             if (node.redacted) json.put("redacted", true)
+            val isRedacted = node.redacted || node.password
+            node.resourceId?.takeIf { it.isNotBlank() }?.let { json.put("resourceId", it) }
+            if (node.parentIndex >= 0) json.put("parentIndex", node.parentIndex)
+            if (node.displayId != 0) json.put("displayId", node.displayId)
+            node.visible?.let { json.put("visible", it) }
+            node.enabled?.let { json.put("enabled", it) }
+            node.checkable?.let { json.put("checkable", it) }
+            if (!isRedacted) {
+                node.stateDescription?.takeIf { it.isNotBlank() }?.let { json.put("stateDescription", it) }
+            }
+            node.role?.takeIf { it.isNotBlank() }?.let { json.put("role", it) }
+            if (node.actions.isNotEmpty()) json.put("actions", JSONArray(node.actions))
+            node.rangeMin?.takeIf { it.isFinite() }?.let { json.put("rangeMin", it.toDouble()) }
+            node.rangeMax?.takeIf { it.isFinite() }?.let { json.put("rangeMax", it.toDouble()) }
+            if (!isRedacted) {
+                node.rangeCurrent?.takeIf { it.isFinite() }?.let { json.put("rangeCurrent", it.toDouble()) }
+            }
             nodes.put(json)
         }
         val document = JSONObject()

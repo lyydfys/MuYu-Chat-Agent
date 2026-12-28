@@ -377,3 +377,156 @@ class AgentLiveRunFallbackOtherAwaitingTest {
         )
     }
 }
+
+/**
+ * D97 / ISS-V25-03 regression coverage: a newer QUEUED run must never outrank a RUNNING,
+ * PAUSING, STOPPING, WAITING_APPROVAL, WAITING_USER, PAUSED, NEEDS_REVIEW, or INTERRUPTED run
+ * in the same chat session unless the user explicitly selected `preferredRunId`.
+ */
+class AgentLiveRunFallbackMultiTaskPriorityTest {
+
+    private val now = 1_794_400_000_000L
+
+    private fun stateRun(
+        runId: String,
+        taskId: String,
+        stateName: String,
+        updatedAtMillis: Long,
+        awaitingUser: Boolean = stateName == "WAITING_APPROVAL" || stateName == "WAITING_USER"
+    ) = NonTerminalRun(
+        runId = runId,
+        taskId = taskId,
+        updatedAtMillis = updatedAtMillis,
+        awaitingUser = awaitingUser,
+        priorityBucket = NonTerminalRun.priorityFor(stateName, awaitingUser)
+    )
+
+    @Test
+    fun `priorityFor maps every lifecycle state to the documented bucket`() {
+        assertEquals(0, NonTerminalRun.priorityFor("WAITING_APPROVAL", awaitingUser = false))
+        assertEquals(0, NonTerminalRun.priorityFor("WAITING_USER", awaitingUser = false))
+        assertEquals(0, NonTerminalRun.priorityFor("RUNNING", awaitingUser = true))
+        assertEquals(1, NonTerminalRun.priorityFor("RUNNING", awaitingUser = false))
+        assertEquals(1, NonTerminalRun.priorityFor("PAUSING", awaitingUser = false))
+        assertEquals(1, NonTerminalRun.priorityFor("STOPPING", awaitingUser = false))
+        assertEquals(2, NonTerminalRun.priorityFor("PAUSED", awaitingUser = false))
+        assertEquals(2, NonTerminalRun.priorityFor("NEEDS_REVIEW", awaitingUser = false))
+        assertEquals(2, NonTerminalRun.priorityFor("INTERRUPTED", awaitingUser = false))
+        assertEquals(3, NonTerminalRun.priorityFor("QUEUED", awaitingUser = false))
+        assertEquals(3, NonTerminalRun.priorityFor("WAITING_RESOURCE", awaitingUser = false))
+    }
+
+    @Test
+    fun `newer queued run never beats running pausing or stopping runs`() {
+        val bindings = mapOf("task-active" to "session-a", "task-queued" to "session-a")
+        for (activeState in listOf("RUNNING", "PAUSING", "STOPPING")) {
+            val runs = listOf(
+                stateRun("run-queued-newer", "task-queued", "QUEUED", now - 500L),
+                stateRun("run-active", "task-active", activeState, now - 5_000L)
+            )
+            assertEquals(
+                "newer QUEUED must never shadow $activeState",
+                "run-active",
+                AgentLiveRunFallback.latestForSession(runs, bindings, "session-a", nowMillis = now)
+            )
+        }
+    }
+
+    @Test
+    fun `newer queued run never beats paused needs_review or interrupted runs`() {
+        val bindings = mapOf("task-resumable" to "session-a", "task-queued" to "session-a")
+        for (resumableState in listOf("PAUSED", "NEEDS_REVIEW", "INTERRUPTED")) {
+            val runs = listOf(
+                stateRun("run-queued-newer", "task-queued", "QUEUED", now - 500L),
+                stateRun("run-resumable", "task-resumable", resumableState, now - 5_000L)
+            )
+            assertEquals(
+                "newer QUEUED must never shadow $resumableState",
+                "run-resumable",
+                AgentLiveRunFallback.latestForSession(runs, bindings, "session-a", nowMillis = now)
+            )
+        }
+    }
+
+    @Test
+    fun `awaiting user outranks running and queued even if caller passed a lower priority bucket`() {
+        val bindings = mapOf(
+            "task-await" to "session-a",
+            "task-run" to "session-a",
+            "task-queued" to "session-a"
+        )
+        val runs = listOf(
+            NonTerminalRun("run-await", "task-await", now - 10_000L, awaitingUser = true, priorityBucket = 3),
+            stateRun("run-running", "task-run", "RUNNING", now - 2_000L),
+            stateRun("run-queued", "task-queued", "QUEUED", now - 500L)
+        )
+        assertEquals(
+            "run-await",
+            AgentLiveRunFallback.latestForSession(runs, bindings, "session-a", nowMillis = now)
+        )
+    }
+
+    @Test
+    fun `multi-session isolation keeps each sessions running and queued runs separate`() {
+        val bindings = mapOf(
+            "task-a-run" to "session-a",
+            "task-a-q" to "session-a",
+            "task-b-run" to "session-b",
+            "task-b-q" to "session-b"
+        )
+        val runs = listOf(
+            stateRun("run-a-q", "task-a-q", "QUEUED", now - 100L),
+            stateRun("run-a-run", "task-a-run", "RUNNING", now - 4_000L),
+            stateRun("run-b-q", "task-b-q", "QUEUED", now - 50L),
+            stateRun("run-b-run", "task-b-run", "RUNNING", now - 6_000L)
+        )
+        assertEquals("run-a-run", AgentLiveRunFallback.latestForSession(runs, bindings, "session-a", nowMillis = now))
+        assertEquals("run-b-run", AgentLiveRunFallback.latestForSession(runs, bindings, "session-b", nowMillis = now))
+        // Foreign preferredRunId must never leak across sessions.
+        assertEquals(
+            "run-a-run",
+            AgentLiveRunFallback.latestForSession(
+                runs, bindings, "session-a", nowMillis = now, preferredRunId = "run-b-q"
+            )
+        )
+    }
+
+    @Test
+    fun `stale running run is excluded while fresh queued run survives and vice versa`() {
+        val bindings = mapOf("task-1" to "session-a", "task-2" to "session-a")
+        val staleRunning = listOf(
+            stateRun("run-stale-run", "task-1", "RUNNING", now - 18L * 3_600_000L),
+            stateRun("run-fresh-q", "task-2", "QUEUED", now - 1_000L)
+        )
+        assertEquals(
+            "run-fresh-q",
+            AgentLiveRunFallback.latestForSession(
+                staleRunning, bindings, "session-a", nowMillis = now, preferredRunId = "run-stale-run"
+            )
+        )
+        val staleQueued = listOf(
+            stateRun("run-fresh-run", "task-1", "RUNNING", now - 2_000L),
+            stateRun("run-stale-q", "task-2", "QUEUED", now - 18L * 3_600_000L)
+        )
+        assertEquals(
+            "run-fresh-run",
+            AgentLiveRunFallback.latestForSession(
+                staleQueued, bindings, "session-a", nowMillis = now, preferredRunId = "run-stale-q"
+            )
+        )
+    }
+
+    @Test
+    fun `blank runId or taskId entries are ignored`() {
+        val bindings = mapOf("" to "session-a", "task-valid" to "session-a")
+        val runs = listOf(
+            stateRun("", "task-valid", "WAITING_APPROVAL", now - 100L),
+            stateRun("run-bad-task", "", "RUNNING", now - 100L),
+            stateRun("run-valid", "task-valid", "QUEUED", now - 1_000L)
+        )
+        assertEquals(
+            "run-valid",
+            AgentLiveRunFallback.latestForSession(runs, bindings, "session-a", nowMillis = now)
+        )
+    }
+}

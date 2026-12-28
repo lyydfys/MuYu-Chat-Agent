@@ -140,8 +140,15 @@ internal fun ImageGenerationHistoryMetadata.executionFacets(): ImageHistoryExecu
         .mapNotNull { json -> json.historyExactIntOrNull("transportHtpArch") }
         .firstOrNull { it in 1..999 }
     val backendMode = exactString("backendMode")?.lowercase()
-    val deviceLabel = when {
+    val effectiveBackend = exactString("effectiveBackend")?.uppercase()
+    val ditPrecision = exactString("ditPrecision")?.lowercase()
+    val teCacheHit = root.optBoolean("teCacheHit", false) ||
+        nativeEffective?.optBoolean("teCacheHit", false) == true
+    val baseDeviceLabel = when {
         transportHtpArch != null -> "HTP V$transportHtpArch"
+        effectiveBackend == "QI21_HTP_STREAMING" -> "Hexagon NPU"
+        effectiveBackend == "QI21_VULKAN_STREAMING" -> "Vulkan GPU"
+        effectiveBackend == "QI21_OPENCL_STREAMING" -> "OpenCL GPU"
         backendMode == "hexagon" -> "Hexagon NPU"
         backendMode == "opencl" -> "OpenCL GPU"
         backendMode == "vulkan" -> "Vulkan GPU"
@@ -149,6 +156,15 @@ internal fun ImageGenerationHistoryMetadata.executionFacets(): ImageHistoryExecu
         runtime == LocalImageRuntime.QNN_HTP && root.optBoolean("npuActive", false) -> "NPU"
         else -> ""
     }
+    val deviceLabel = buildList {
+        if (baseDeviceLabel.isNotBlank()) add(baseDeviceLabel)
+        when (ditPrecision) {
+            "fp16_hmx" -> add("FP16 HMX")
+            "q8_gpu" -> add("Q8")
+            "q4_gpu" -> add("Q4")
+        }
+        if (teCacheHit) add("TE缓存命中")
+    }.joinToString(" · ")
     return ImageHistoryExecutionFacets(
         runtimeLabel = runtimeLabel,
         deviceLabel = deviceLabel

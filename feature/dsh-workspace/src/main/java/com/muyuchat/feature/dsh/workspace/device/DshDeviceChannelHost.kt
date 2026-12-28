@@ -131,8 +131,10 @@ class DshDeviceChannelHost internal constructor(
                     // Experimental pairing records the endpoint only after the device proves the exchange.
                     pairingPort = DshAdbPairingPort(
                         saveEndpoint = endpointStore::saveEndpoint,
-                        // Experimental path: the four wire-format assumptions are opt-in by design.
-                        assumptions = AdbPairingWireAssumptions.EXPERIMENTAL
+                        assumptions = AdbPairingWireAssumptions.EXPERIMENTAL,
+                        publicKeyBase64Provider = {
+                            AdbIdentity.loadOrCreate(identityFile).publicKeyBase64()
+                        }
                     )
                 ),
                 endpointStore = endpointStore,

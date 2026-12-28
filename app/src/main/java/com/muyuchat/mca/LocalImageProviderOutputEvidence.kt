@@ -118,10 +118,14 @@ internal fun verifyQwenNativeBackendExecutionEvidence(
     expectedBackend: String
 ) {
     val normalizedExpected = expectedBackend.trim().uppercase()
+    val isStreaming = normalizedExpected == "QI21_OPENCL_STREAMING" ||
+        normalizedExpected == "QI21_VULKAN_STREAMING" ||
+        normalizedExpected == "QI21_HTP_STREAMING"
     require(
         normalizedExpected == "MNN_OPENCL" ||
             normalizedExpected == "MNN_CPU" ||
-            normalizedExpected == "MNN_QNN"
+            normalizedExpected == "MNN_QNN" ||
+            isStreaming
     ) {
         "Qwen native execution evidence requested an unsupported backend."
     }
@@ -135,7 +139,12 @@ internal fun verifyQwenNativeBackendExecutionEvidence(
     require(audit.optString("effectiveBackend").trim().uppercase() == normalizedExpected) {
         "Qwen native execution backend does not match the requested backend."
     }
-    require(audit.optString("backendExecutionProof") == "mnn_runtime_resolution_after_native_run") {
+    val expectedProof = if (isStreaming) {
+        "qi21_native_streaming_engine_run"
+    } else {
+        "mnn_runtime_resolution_after_native_run"
+    }
+    require(audit.optString("backendExecutionProof") == expectedProof) {
         "Qwen native execution proof has an unsupported source."
     }
     require(audit.optInt("nativeGenerationCount", 0) > 0) {

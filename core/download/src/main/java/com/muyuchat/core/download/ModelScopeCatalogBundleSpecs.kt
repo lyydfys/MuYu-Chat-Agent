@@ -423,3 +423,140 @@ internal fun qwenImage21MnnComponents(): List<ImageEngineBundleComponentSpec> {
         )
     )
 }
+
+/**
+ * Exact text-to-image closure for Qwen-Image-2.1 DMD2 2-step V1.5 (.qi21 Q4/Q8)
+ * with native OpenCL/Vulkan layer-by-layer streaming and TAEQI2.1 tiny VAE.
+ * Edit components (TAEQI2.1 encoder + vision tower) stay optional until requested.
+ * Note: Qwen3-VL-8B is kept as the default required text encoder because the
+ * upstream text_encoder_4b folder does not ship embeddings_int4.bin.
+ */
+internal fun qwenImage21Dmd2Components(useQ8: Boolean): List<ImageEngineBundleComponentSpec> {
+    fun component(
+        role: ImageEngineBundleComponentRole,
+        fileName: String,
+        size: Long,
+        sha256: String,
+        required: Boolean = true,
+        downloadByDefault: Boolean = true
+    ) = ImageEngineBundleComponentSpec(
+        role = role,
+        repoId = QWEN_IMAGE_21_MNN_REPO,
+        fileName = fileName,
+        revision = QWEN_IMAGE_21_DMD2_REVISION,
+        provider = ModelRepositoryProvider.HUGGING_FACE,
+        required = required,
+        expectedSizeBytes = size,
+        sha256 = sha256,
+        relativePath = fileName,
+        downloadByDefault = downloadByDefault
+    )
+
+    val ditComponent = if (useQ8) {
+        component(
+            ImageEngineBundleComponentRole.DIFFUSION,
+            "dit_dmd2_2step_q8.qi21",
+            8_190_578_688L,
+            "c7ede9f7b22735d7ef672d887d0d646c1c7dd05c47ab70cb8ffa80d0cb6c7f59"
+        )
+    } else {
+        component(
+            ImageEngineBundleComponentRole.DIFFUSION,
+            "dit_dmd2_2step.qi21",
+            4_700_917_760L,
+            "4c2141fdcdfb1ce9ec7d9c4e99e45479cddb417365a41d124a5026a5076fff0e"
+        )
+    }
+
+    return listOf(
+        ditComponent,
+        component(
+            ImageEngineBundleComponentRole.TEXT_ENCODER,
+            "text_encoder/llm.mnn",
+            591_728L,
+            "61f0fe3b5d0447518ae5b26ab19c0b8a7f07c51f598be5f52fa0aee7405972e3"
+        ),
+        component(
+            ImageEngineBundleComponentRole.TEXT_ENCODER,
+            "text_encoder/llm.mnn.weight",
+            4_732_532_162L,
+            "a52971cb29c0bef35ab336b370db00d676223e6d721b99e3bf0b9c70f2d9bcfe"
+        ),
+        component(
+            ImageEngineBundleComponentRole.TEXT_ENCODER,
+            "text_encoder/embeddings_int4.bin",
+            388_956_160L,
+            "311cd44e48dcec950bcc5cffb465ae0e2fec8154247f2ff545b7fd1240960bf4"
+        ),
+        component(
+            ImageEngineBundleComponentRole.TOKENIZER,
+            "text_encoder/tokenizer.txt",
+            3_193_555L,
+            "7119de4966cc6a8ae87d7f083e65b315282d06c3122fdd41ce783fdd2d3c1ca2"
+        ),
+        component(
+            ImageEngineBundleComponentRole.CONFIG,
+            "text_encoder/te_config.json",
+            253L,
+            "d18d300491cde6e9c9cbb706297eb2cc8909f61838e2ff8f1ce5d8db9ee632f3"
+        ),
+        component(
+            ImageEngineBundleComponentRole.CONFIG,
+            "text_encoder/te_llm_config.json",
+            6_426L,
+            "6b80aeee77008118f39a7772ca3b2f28e168cef9b0124d95854285ea6890f00b"
+        ),
+        component(
+            ImageEngineBundleComponentRole.CONFIG,
+            "text_encoder/llm_config.json",
+            6_436L,
+            "ce8f3a6532832d37eff85cf45ddb24b4d21567d293cfc8c64a67fa0fdca93df9"
+        ),
+        component(
+            ImageEngineBundleComponentRole.VAE,
+            "vae_decoder_tiny.mnn",
+            15_314_004L,
+            "11d67abd4d84fe0634f9a1bf574411b7575122b68e8d990238efb550b0a85871"
+        ),
+        component(
+            ImageEngineBundleComponentRole.VAE_ENCODER,
+            "vae_encoder_tiny.mnn",
+            15_314_132L,
+            "0ee3f315ba1f047e6828785d789835edb4a3884d28a51477d97ff535232859d4",
+            required = false,
+            downloadByDefault = false
+        ),
+        component(
+            ImageEngineBundleComponentRole.TEXT_ENCODER,
+            "text_encoder/visual.mnn",
+            562_048L,
+            "8f1653348a94c29e56d47529dd461215c80d5380263136adee7945809f407bf7",
+            required = false,
+            downloadByDefault = false
+        ),
+        component(
+            ImageEngineBundleComponentRole.TEXT_ENCODER,
+            "text_encoder/visual.mnn.weight",
+            326_728_744L,
+            "6d8b1a4886cca9ab8b8c86979f4e5291e126ac930124e9a2361833e7b11301e6",
+            required = false,
+            downloadByDefault = false
+        ),
+        component(
+            ImageEngineBundleComponentRole.CONFIG,
+            "text_encoder/te_vl_config.json",
+            400L,
+            "87e37fe0849b4f6b7865fcc986057dd848eae53ee4fb78963f69e03241475eac",
+            required = false,
+            downloadByDefault = false
+        ),
+        component(
+            ImageEngineBundleComponentRole.CONFIG,
+            "text_encoder/te_vl_llm_config.json",
+            6_386L,
+            "cedce3e0dfab7639df57935aa056953a8e033b697c5a108b14cfea4276ee7b55",
+            required = false,
+            downloadByDefault = false
+        )
+    )
+}

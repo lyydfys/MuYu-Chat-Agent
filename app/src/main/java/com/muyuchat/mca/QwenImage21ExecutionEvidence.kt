@@ -21,10 +21,18 @@ internal fun bindQwenImage21ExecutionEvidence(
     steps: Int,
     seed: Int,
     outputBytes: Long,
-    outputSha256: String
+    outputSha256: String,
+    taskMode: String = "text_to_image"
 ): JSONObject {
-    require(profileId == QWEN_IMAGE_21_PROFILE_ID) {
+    val isStreamingProfile = profileId in QWEN_IMAGE_21_DMD2_PROFILE_IDS
+    require(profileId == QWEN_IMAGE_21_PROFILE_ID || isStreamingProfile) {
         "Qwen execution evidence is bound to an unexpected profile."
+    }
+    require(taskMode == "text_to_image" || taskMode == "edit") {
+        "Qwen execution evidence has an unsupported taskMode: $taskMode."
+    }
+    require(taskMode == "text_to_image" || isStreamingProfile) {
+        "Legacy Qwen MNN execution evidence supports text_to_image only."
     }
     require(runtime == QWEN_IMAGE_21_RUNTIME) {
         "Qwen execution evidence is bound to an unexpected runtime."
@@ -46,8 +54,9 @@ internal fun bindQwenImage21ExecutionEvidence(
         native.optString("nativePromptBindingStage") == "conditioning_consumed"
     ) { "Qwen native prompt evidence is missing or inconsistent." }
 
+    val schema = if (isStreamingProfile) QWEN_IMAGE_21_DMD2_EXECUTION_SCHEMA else QWEN_IMAGE_21_EXECUTION_SCHEMA
     val paired = JSONObject()
-        .put("executionSchema", QWEN_IMAGE_21_EXECUTION_SCHEMA)
+        .put("executionSchema", schema)
         .put("profileId", profileId)
         .put("profileRevision", profileRevision)
         .put("modelFingerprint", modelFingerprint.lowercase())
@@ -55,7 +64,7 @@ internal fun bindQwenImage21ExecutionEvidence(
         .put("imageProfileBindingFingerprint", profileBindingFingerprint.lowercase())
         .put("promptLanguageBindingFingerprint", promptLanguageBindingFingerprint.lowercase())
         .put("runtime", runtime)
-        .put("taskMode", "text_to_image")
+        .put("taskMode", taskMode)
         .put("scheduler", "flow_match")
         .put("width", width)
         .put("height", height)
@@ -78,6 +87,13 @@ internal fun bindQwenImage21ExecutionEvidence(
 }
 
 private const val QWEN_IMAGE_21_EXECUTION_SCHEMA = "qwen_image_21_mnn_v1"
+private const val QWEN_IMAGE_21_DMD2_EXECUTION_SCHEMA = "qwen_image_21_dmd2_v1"
 private const val QWEN_IMAGE_21_PROFILE_ID = "mnn.qwen-image-2.1.opencl"
+private const val QWEN_IMAGE_21_DMD2_Q4_PROFILE_ID = "qi21.qwen-image-2.1.dmd2.q4"
+private const val QWEN_IMAGE_21_DMD2_Q8_PROFILE_ID = "qi21.qwen-image-2.1.dmd2.q8"
+internal val QWEN_IMAGE_21_DMD2_PROFILE_IDS = setOf(
+    QWEN_IMAGE_21_DMD2_Q4_PROFILE_ID,
+    QWEN_IMAGE_21_DMD2_Q8_PROFILE_ID
+)
 private const val QWEN_IMAGE_21_RUNTIME = "MNN_DIFFUSION"
 private val SHA256 = Regex("[a-f0-9]{64}")

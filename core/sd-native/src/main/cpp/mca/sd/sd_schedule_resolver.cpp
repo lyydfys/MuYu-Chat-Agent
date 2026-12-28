@@ -59,6 +59,14 @@ bool is_official_viggle_v021_adapter(const std::string& sha256) noexcept {
     return sha256 == kViggleR128Sha256 || sha256 == kViggleR256Sha256;
 }
 
+bool is_official_lightx2v_v1_adapter(const std::string& sha256) noexcept {
+    return sha256 == kLightX2vV1Sha256;
+}
+
+bool is_official_lightx2v_v2_rl_adapter(const std::string& sha256) noexcept {
+    return sha256 == kLightX2vV2RlSha256;
+}
+
 std::vector<float> get_viggle_raw_sigmas(const std::string& schedule_name) {
     if (schedule_name == "viggle_v021_4") {
         return {1.0f, 0.75f, 0.5f, 0.25f};
@@ -71,10 +79,14 @@ std::vector<float> get_viggle_raw_sigmas(const std::string& schedule_name) {
     } else if (schedule_name == "viggle_v021_8") {
         // The publisher offers this denser eight-step sequence for text-heavy prompts.
         return {1.0f, 0.9375f, 0.875f, 0.75f, 0.625f, 0.5f, 0.25f, 0.125f};
+    } else if (schedule_name == kLightX2vV1Schedule) {
+        return {1.0f, 0.75f, 0.5f, 0.25f};
+    } else if (schedule_name == kLightX2vV2RlSchedule) {
+        return {1.0f, 0.95418f, 0.89508f, 0.704534f};
     }
     throw_invalid_schedule(
             "qwenTurboSchedule",
-            "unknown Viggle v0.2.1 schedule; expected viggle_v021_4 through viggle_v021_8");
+            "unknown Qwen distilled schedule; expected viggle_v021_4..8, lightx2v_v1_4step, or lightx2v_v2_rl_4step");
 }
 
 double compute_qwen_sigma_mu(int image_seq_len) noexcept {
@@ -95,15 +107,30 @@ void resolve_qwen_turbo_schedule(QwenScheduleContract& contract) {
     if (contract.variant != kQwenTargetVariant) {
         throw_unsupported_schedule(
                 "qwenTurboSchedule",
-                "Viggle schedules are supported only for variant=QWEN_IMAGE_21");
+                "Distilled schedules are supported only for variant=QWEN_IMAGE_21");
     }
     if (contract.loras.size() != 1u) {
         throw_invalid_schedule(
                 "qwenTurboSchedule",
-                "Viggle v0.2.1 schedule requires exactly one selected LoRA adapter");
+                "Qwen distilled schedule requires exactly one selected LoRA adapter");
     }
     const ScheduleLoraSpec& adapter = contract.loras.front();
-    if (!is_official_viggle_v021_adapter(adapter.sha256)) {
+    const bool is_v1_schedule = contract.qwen_turbo_schedule == kLightX2vV1Schedule;
+    const bool is_v2_rl_schedule = contract.qwen_turbo_schedule == kLightX2vV2RlSchedule;
+    const bool is_lightx2v = is_v1_schedule || is_v2_rl_schedule;
+    if (is_v1_schedule) {
+        if (!is_official_lightx2v_v1_adapter(adapter.sha256)) {
+            throw_invalid_schedule(
+                    "qwenTurboSchedule",
+                    "lightx2v_v1_4step requires the publisher's exact LightX2V v1 adapter");
+        }
+    } else if (is_v2_rl_schedule) {
+        if (!is_official_lightx2v_v2_rl_adapter(adapter.sha256)) {
+            throw_invalid_schedule(
+                    "qwenTurboSchedule",
+                    "lightx2v_v2_rl_4step requires the publisher's exact LightX2V v2 RL adapter");
+        }
+    } else if (!is_official_viggle_v021_adapter(adapter.sha256)) {
         throw_invalid_schedule(
                 "qwenTurboSchedule",
                 "Viggle v0.2.1 schedule requires the publisher's exact r128 or r256 adapter");
@@ -111,13 +138,13 @@ void resolve_qwen_turbo_schedule(QwenScheduleContract& contract) {
     if (adapter.multiplier != 1.0) {
         throw_invalid_schedule(
                 "loras.multiplier",
-                "Viggle v0.2.1 schedule requires the published LoRA strength 1.0");
+                "Qwen distilled schedule requires the published LoRA strength 1.0");
     }
     if (std::fabs(contract.cfg_scale - 1.0) > 1e-12 || contract.use_cfg ||
         !contract.negative_prompt.empty()) {
         throw_invalid_schedule(
                 "qwenTurboSchedule",
-                "Viggle schedules require cfgScale=1, useCfg=false, and an empty negativePrompt");
+                "Qwen distilled schedules require cfgScale=1, useCfg=false, and an empty negativePrompt");
     }
     if (contract.scheduler_wire != "FLOW_MATCH" ||
         contract.prediction_wire != "FLOW" ||
@@ -126,7 +153,7 @@ void resolve_qwen_turbo_schedule(QwenScheduleContract& contract) {
         contract.flow_shift >= 0.0) {
         throw_invalid_schedule(
                 "qwenTurboSchedule",
-                "Viggle schedules require Qwen text-to-image Euler Flow with dynamic flow shift");
+                "Qwen distilled schedules require Qwen text-to-image Euler Flow with dynamic flow shift");
     }
 
     contract.qwen_raw_sigmas = get_viggle_raw_sigmas(contract.qwen_turbo_schedule);
@@ -135,29 +162,36 @@ void resolve_qwen_turbo_schedule(QwenScheduleContract& contract) {
     if (contract.steps != expected_steps || contract.timetable_count != expected_steps) {
         throw_invalid_schedule(
                 "steps",
-                "Viggle schedules require the exact step count declared by the schedule");
+                "Qwen distilled schedules require the exact step count declared by the schedule");
     }
 
-    // Qwen Image 2.1 uses a 16x spatial compression for the DiT sequence. The
-    // Viggle scheduler maps that sequence length to a logit shift, then applies
-    // the same exponential time shift to each published raw sigma.
-    const int image_seq_len = (contract.height / 16) * (contract.width / 16);
-    if (image_seq_len <= 0) {
-        throw_invalid_schedule("qwenTurboSchedule", "image dimensions produce no Qwen latent tokens");
-    }
+    const bool apply_exp_shift = !is_lightx2v || is_v1_schedule;
+    if (!apply_exp_shift) {
+        contract.qwen_sigma_mu = 0.0;
+        contract.qwen_sigma_image_seq_len = 0;
+        contract.qwen_shifted_sigmas = contract.qwen_raw_sigmas;
+    } else {
+        // Qwen Image 2.1 uses a 16x spatial compression for the DiT sequence. Viggle and
+        // LightX2V v1 map that sequence length to a logit shift, then apply the exponential
+        // time shift to each published raw sigma.
+        const int image_seq_len = (contract.height / 16) * (contract.width / 16);
+        if (image_seq_len <= 0) {
+            throw_invalid_schedule("qwenTurboSchedule", "image dimensions produce no Qwen latent tokens");
+        }
 
-    const double mu = compute_qwen_sigma_mu(image_seq_len);
-    const double exp_mu = std::exp(mu);
-    contract.qwen_sigma_mu = mu;
-    contract.qwen_sigma_image_seq_len = image_seq_len;
-    contract.qwen_shifted_sigmas.clear();
-    contract.qwen_shifted_sigmas.reserve(contract.qwen_raw_sigmas.size());
-    for (const float raw_sigma : contract.qwen_raw_sigmas) {
-        const double raw = static_cast<double>(raw_sigma);
-        const double shifted = raw <= 0.0
-                ? 0.0
-                : exp_mu / (exp_mu + (1.0 / raw - 1.0));
-        contract.qwen_shifted_sigmas.push_back(static_cast<float>(shifted));
+        const double mu = compute_qwen_sigma_mu(image_seq_len);
+        const double exp_mu = std::exp(mu);
+        contract.qwen_sigma_mu = mu;
+        contract.qwen_sigma_image_seq_len = image_seq_len;
+        contract.qwen_shifted_sigmas.clear();
+        contract.qwen_shifted_sigmas.reserve(contract.qwen_raw_sigmas.size());
+        for (const float raw_sigma : contract.qwen_raw_sigmas) {
+            const double raw = static_cast<double>(raw_sigma);
+            const double shifted = raw <= 0.0
+                    ? 0.0
+                    : exp_mu / (exp_mu + (1.0 / raw - 1.0));
+            contract.qwen_shifted_sigmas.push_back(static_cast<float>(shifted));
+        }
     }
     contract.qwen_custom_sigmas = contract.qwen_shifted_sigmas;
     contract.qwen_custom_sigmas.push_back(0.0f);

@@ -515,6 +515,9 @@ internal class GenieXChatRunner(
         else -> NativeGenerationActivity.IDLE
     }
 
+    override fun canReleasePreparedInputs(): Boolean =
+        nativeGenerationActivity() == NativeGenerationActivity.IDLE
+
     override fun prefillProgress(): TokenProgress? {
         // GenieX is a closed SDK whose prefill produces no intermediate events.
         // Report the estimated total once the run starts; completed jumps to

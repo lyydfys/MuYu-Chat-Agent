@@ -7,6 +7,7 @@ import com.muyuchat.core.agent.contract.AgentSpentBudget
 import com.muyuchat.core.agent.contract.AgentWorkspaceQueries
 import com.muyuchat.core.chat.agent.surface.ChatAgentLiveRunLoader
 import com.muyuchat.core.chat.agent.surface.ChatAgentLiveRunUi
+import com.muyuchat.core.chat.agent.surface.ChatAgentQueuedInterjectionUi
 import com.muyuchat.core.chat.agent.surface.ChatAgentStepUi
 import kotlinx.coroutines.flow.first
 
@@ -38,6 +39,11 @@ class RoomAgentLiveRunLoader(
     private val runIdFor: suspend (chatSessionId: String) -> String?,
     private val onSettled: (chatSessionId: String) -> Unit = {},
     /**
+     * Exact-binding settlement callback: receives both [chatSessionId] and [runId] so a late
+     * terminal snapshot for an older run never clears a newer run registered for the same session.
+     */
+    private val onSettledRun: ((chatSessionId: String, runId: String) -> Unit)? = null,
+    /**
      * Tool key per step, so the card can say *what* is running instead of only a step number.
      *
      * A separate lambda rather than a method on [AgentWorkspaceQueries]: that interface lives in
@@ -61,6 +67,9 @@ class RoomAgentLiveRunLoader(
      */
     private val otherAwaitingFor: suspend (runId: String, chatSessionId: String) -> Int =
         { _, _ -> 0 },
+    /** Read-only queued/claimed user interjections attached to [runId] for inline edit/retract. */
+    private val queuedInterjectionsFor: suspend (runId: String) -> List<ChatAgentQueuedInterjectionUi> =
+        { emptyList() },
     /**
      * 墙钟，用于识别"仍标着 RUNNING 但其实已经没有写入者"的孤儿 run（见 [AgentRunStaleness]）。
      *
@@ -87,7 +96,11 @@ class RoomAgentLiveRunLoader(
         // the journal, and showing both would duplicate the turn.
         if (snapshot.run.state.isTerminal) {
             android.util.Log.w("MCA-LIVE", "run " + runId + " is terminal: " + snapshot.run.state)
-            onSettled(chatSessionId)
+            if (onSettledRun != null) {
+                onSettledRun.invoke(chatSessionId, runId)
+            } else {
+                onSettled(chatSessionId)
+            }
             return null
         }
 
@@ -114,14 +127,17 @@ class RoomAgentLiveRunLoader(
         } else {
             0
         }
-        return liveRunOf(snapshot, toolKeys, queueAhead, otherAwaiting)
+        val queuedInterjections = runCatching { queuedInterjectionsFor(runId) }
+            .getOrDefault(emptyList())
+        return liveRunOf(snapshot, toolKeys, queueAhead, otherAwaiting, queuedInterjections)
     }
 
     private fun liveRunOf(
         snapshot: AgentRunSnapshot,
         toolKeys: Map<String, String>,
         queueAheadCount: Int?,
-        otherAwaitingCount: Int
+        otherAwaitingCount: Int,
+        queuedInterjections: List<ChatAgentQueuedInterjectionUi>
     ): ChatAgentLiveRunUi {
         val steps = snapshot.steps
             .sortedBy { it.index }
@@ -141,6 +157,8 @@ class RoomAgentLiveRunLoader(
             }
         val waitingOnUser = snapshot.activeQuestion != null || snapshot.pendingApproval != null
         val spent = snapshot.run.spentBudget
+        val now = nowMillis()
+        val isActiveRunning = snapshot.run.state == com.muyuchat.core.agent.contract.AgentRunState.RUNNING
         return ChatAgentLiveRunUi(
             runId = snapshot.run.runId,
             // 只搬 token：这是 suspend 数据层，没有 Context；译文在 AgentLiveRunCard 里完成。
@@ -164,9 +182,9 @@ class RoomAgentLiveRunLoader(
             // 现在叠加"最后活动距今"这一条：真的还在跑的 run 几乎每步都会推进 updatedAt，
             // 连续沉默超过阈值就说明写入者已经不在了。
             running = !waitingOnUser && !AgentRunStaleness.isStale(
-                active = snapshot.run.state == com.muyuchat.core.agent.contract.AgentRunState.RUNNING,
+                active = isActiveRunning,
                 lastActivityAtMillis = snapshot.run.updatedAtMillis,
-                nowMillis = nowMillis()
+                nowMillis = now
             ),
             // 成本可见：生成 token / 已耗时 / 模型往返。
             //
@@ -174,7 +192,11 @@ class RoomAgentLiveRunLoader(
             // 把 0 与负数统一转成 null，交给渲染层隐藏。若把 0 原样传下去，卡片会在运行刚开始时
             // 就写下 "0 个 token · 模型往返 0 次"，把"未知"伪装成两个精确的测量值。
             generatedTokens = spent.generatedTokens.takeIf { it > 0 },
-            elapsedMillis = elapsedMillisOf(snapshot.run, spent),
+            elapsedMillis = elapsedMillisOf(
+                snapshot.run,
+                spent,
+                liveNowMillis = now.takeIf { isActiveRunning && !waitingOnUser }
+            ),
             // One model attempt is exactly one model round-trip: the loop asks the model once per
             // attempt (callsPerModelResponse is fixed at 1 in V1), so no separate counter is needed.
             modelRoundTrips = spent.modelAttempts.takeIf { it > 0 },
@@ -183,7 +205,9 @@ class RoomAgentLiveRunLoader(
             estimated = spent.estimated,
             // 排队位置：只有 QUEUED 才可能有值。null 表示"不知道"，渲染层据此整段隐藏。
             queueAheadCount = queueAheadCount,
-            otherAwaitingCount = otherAwaitingCount
+            otherAwaitingCount = otherAwaitingCount,
+            expectedRunRevision = snapshot.run.revision,
+            queuedInterjections = queuedInterjections
         )
     }
 
@@ -201,11 +225,17 @@ class RoomAgentLiveRunLoader(
      * 两者都不成立（刚创建、还没提交任何事件，或历史记录缺时间戳）时返回 null：卡片隐藏这一段，
      * 而不是写"已耗时 0 秒"。单位换算与文案都在渲染层，本层只回答"有没有一个可信的毫秒数"。
      */
-    private fun elapsedMillisOf(run: AgentRun, spent: AgentSpentBudget): Long? =
+    private fun elapsedMillisOf(
+        run: AgentRun,
+        spent: AgentSpentBudget,
+        liveNowMillis: Long? = null
+    ): Long? =
         AgentRunElapsed.of(
             runCreatedAtMillis = run.createdAtMillis,
             runUpdatedAtMillis = run.updatedAtMillis,
-            spent = spent
+            spent = spent,
+            liveNowMillis = liveNowMillis,
+            interruptedByRestart = run.reason.name == "INTERRUPTED"
         )
 
 

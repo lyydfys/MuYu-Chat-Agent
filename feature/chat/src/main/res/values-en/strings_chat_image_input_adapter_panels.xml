@@ -29,9 +29,12 @@
     <string name="image_input_adapter_panels_importing_with_ellipsis">Importing…</string>
     <string name="image_input_adapter_panels_import">Import</string>
     <string name="image_input_adapter_panels_download_viggle_v021">Download Viggle v0.2.1</string>
+    <string name="image_input_adapter_panels_download_lightx2v_v1">Download LightX2V v1 (4-step)</string>
+    <string name="image_input_adapter_panels_download_lightx2v_v2_rl">Download LightX2V v2 RL (4-step)</string>
     <string name="image_input_adapter_panels_no_lora_imported">No LoRA imported yet. .safetensors and .ckpt files are supported.</string>
     <string name="image_input_adapter_panels_lora_in_use_note">This LoRA is in use by the current image task and can be deleted once the task finishes.</string>
     <string name="image_input_adapter_panels_viggle_recommended_steps">Viggle v0.2.1 · recommended 6 steps / CFG 1</string>
+    <string name="image_input_adapter_panels_lightx2v_recommended_steps">LightX2V Lightning · recommended 4 steps / CFG 1</string>
 
     <!-- Selection chips and delete button copy shared by both lists. %1$s is the adapter name. -->
     <string name="image_input_adapter_panels_tag_enabled">Enabled</string>

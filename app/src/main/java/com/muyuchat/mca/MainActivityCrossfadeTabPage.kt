@@ -3,6 +3,8 @@ package com.muyuchat.mca
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.ui.Modifier
 import com.muyuchat.core.designsystem.McaMotion
@@ -39,10 +41,18 @@ internal fun CrossfadeTabPage(
     ) { shown ->
         if (shown) {
             stateHolder.SaveableStateProvider(tabKey) {
+                // A completed slide is already offscreen. Dispose its motion owner even
+                // while Crossfade retains the slot. External tab switches keep their fade.
+                val dismissed = remember { mutableStateOf(false) }
                 SwipeBackPage(
-                    visible = true,
+                    visible = visible || !dismissed.value,
                     onDismissStart = onDismissStart,
-                    onDismiss = onDismiss,
+                    onDismiss = {
+                        if (visible) {
+                            dismissed.value = true
+                            onDismiss()
+                        }
+                    },
                     content = content,
                 )
             }

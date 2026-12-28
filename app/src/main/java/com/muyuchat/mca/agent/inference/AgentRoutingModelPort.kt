@@ -68,6 +68,32 @@ internal class AgentRoutingModelPort(
         }
     }
 
+    /** Exact attempt-scoped liveness check routed to the owning local or cloud adapter. */
+    fun hasActiveAttempt(runId: String, attemptId: String): Boolean {
+        val routed = routedAttempts[attemptId] ?: return false
+        if (routed.attempt.runId != runId) return false
+        return when (val port = portFor(routed.route)) {
+            is McaAgentLocalModelAdapter -> port.hasActiveAttempt(runId, attemptId)
+            is AgentCloudModelAdapter -> port.hasActiveAttempt(runId, attemptId)
+            else -> true
+        }
+    }
+
+    /**
+     * Exact attempt-scoped stop routed strictly by the registered `(runId, attemptId)`.
+     * Never falls back to `stopRun(runId)` and returns `false` once the attempt finishes.
+     */
+    suspend fun stopAttempt(runId: String, attemptId: String): Boolean {
+        val routed = routedAttempts[attemptId]
+            ?.takeIf { it.attempt.runId == runId }
+            ?: return false
+        return when (val port = portFor(routed.route)) {
+            is McaAgentLocalModelAdapter -> port.stopAttempt(runId, attemptId)
+            is AgentCloudModelAdapter -> port.stopAttempt(runId, attemptId)
+            else -> port.requestStop(routed.attempt).accepted
+        }
+    }
+
     override suspend fun requestStop(attempt: AgentModelAttemptRef): AgentStopDispatch {
         val routed = routedAttempts[attempt.attemptId]
             ?.takeIf { it.attempt == attempt }

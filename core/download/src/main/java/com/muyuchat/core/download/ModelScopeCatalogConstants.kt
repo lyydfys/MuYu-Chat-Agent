@@ -113,3 +113,4 @@ internal const val GEMMA4_26B_A4B_MNN_REVISION = "2dcaf1402d04cf22c738b937cbab2b
 
 internal const val QWEN_IMAGE_21_MNN_REPO = "evankuo/Qwen-Image-2.1-MNN"
 internal const val QWEN_IMAGE_21_MNN_REVISION = "ed6891ea7e1e855246f74e250c2c849defa009da"
+internal const val QWEN_IMAGE_21_DMD2_REVISION = "e2e6ef8cd6ab6cb12203b852042ba79f44920d75"

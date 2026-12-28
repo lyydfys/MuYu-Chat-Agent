@@ -9,6 +9,171 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.Collections
+import java.util.WeakHashMap
+
+/**
+ * Non-PII pause timing probe for `core:agent-runtime` (pure JVM, zero Android imports).
+ *
+ * Follows the same sink convention as [AgentToolTraceLog] and [AgentWallClockSanity]: production
+ * composition may install a logger (`MCA-PAUSE-TIMING`) and tests can capture ordered `T0..T9`
+ * events directly.
+ */
+object AgentPauseTimingLog {
+    @Volatile
+    private var sink: (String) -> Unit = {}
+
+    fun installSink(reporter: (String) -> Unit) {
+        sink = reporter
+    }
+
+    fun clearSink() {
+        sink = {}
+    }
+
+    fun record(
+        phase: String,
+        runId: String,
+        detail: String,
+        elapsedMs: Long? = null
+    ) {
+        val elapsedPart = elapsedMs?.let { " elapsedMs=$it" }.orEmpty()
+        sink("MCA-PAUSE-TIMING phase=$phase run=$runId$elapsedPart $detail")
+    }
+}
+
+/** Safe, non-PII label distinguishing what state a run was in when pause was requested. */
+internal fun pauseOriginLabel(state: AgentRunState): String = when (state) {
+    AgentRunState.RUNNING -> "running"
+    AgentRunState.WAITING_APPROVAL -> "awaiting_approval"
+    AgentRunState.WAITING_USER -> "awaiting_user"
+    AgentRunState.WAITING_RESOURCE -> "waiting_resource"
+    AgentRunState.QUEUED -> "queued"
+    else -> "idle"
+}
+
+/** Per-owner active PAUSING waiter registry without adding fields to `AgentRunOwner`. */
+private val pauseWaitersByOwner =
+    Collections.synchronizedMap(WeakHashMap<AgentRunOwner, MutableMap<String, Job>>())
+
+private fun AgentRunOwner.pauseWaitersForOwner(): MutableMap<String, Job> =
+    synchronized(pauseWaitersByOwner) {
+        pauseWaitersByOwner.getOrPut(this) { HashMap() }
+    }
+
+internal fun AgentRunOwner.hasActivePauseWaiter(runId: String): Boolean {
+    val waiters = pauseWaitersForOwner()
+    return synchronized(waiters) { waiters[runId]?.isActive == true }
+}
+
+/**
+ * Starts at most one PAUSING settlement waiter for [runId].
+ *
+ * A pause never settles `PAUSED` while its execution job is still running. When the initial
+ * bounded join expires on a non-cancellable native step, the waiter emits `T7` with
+ * `origin=non_cancellable_native_step` and keeps watching for a bounded late window so the run can
+ * still exit `PAUSING` cleanly once the native step returns instead of stalling forever.
+ */
+internal suspend fun AgentRunOwner.startPauseSettlement(
+    runId: String,
+    originLabel: String,
+    job: Job?,
+    startedAtMillis: Long
+) {
+    val owner = this
+    if (job == null) {
+        AgentPauseTimingLog.record(
+            phase = "T7",
+            runId = runId,
+            detail = "joined=true mode=no_job origin=$originLabel",
+            elapsedMs = (clock.nowMillis() - startedAtMillis).coerceAtLeast(0L)
+        )
+        settlePause(runId)
+        emitPausedJournalTimingIfSettled(runId, originLabel, startedAtMillis)
+        return
+    }
+    val joinTimeoutMillis = stopJoinTimeoutMillis
+    val lateJoinWindowMillis = joinTimeoutMillis.coerceAtMost(Long.MAX_VALUE / 3L) * 3L
+    val waiters = pauseWaitersForOwner()
+    val waiter = scope.launch(start = CoroutineStart.LAZY) {
+        try {
+            val joined = withTimeoutOrNull(joinTimeoutMillis) {
+                job.cancelAndJoin()
+                true
+            } ?: false
+            if (!joined) {
+                AgentPauseTimingLog.record(
+                    phase = "T7",
+                    runId = runId,
+                    detail = "joined=false origin=non_cancellable_native_step " +
+                        "timeoutMs=$joinTimeoutMillis " +
+                        "msg=waiting_for_non_cancellable_native_step",
+                    elapsedMs = (clock.nowMillis() - startedAtMillis).coerceAtLeast(0L)
+                )
+                val lateJoined = withTimeoutOrNull(lateJoinWindowMillis) {
+                    job.join()
+                    true
+                } ?: false
+                if (!lateJoined) {
+                    AgentPauseTimingLog.record(
+                        phase = "T7",
+                        runId = runId,
+                        detail = "joined=false late=true origin=non_cancellable_native_step " +
+                            "windowMs=$lateJoinWindowMillis",
+                        elapsedMs = (clock.nowMillis() - startedAtMillis).coerceAtLeast(0L)
+                    )
+                    return@launch
+                }
+                AgentPauseTimingLog.record(
+                    phase = "T7",
+                    runId = runId,
+                    detail = "joined=true late=true origin=non_cancellable_native_step",
+                    elapsedMs = (clock.nowMillis() - startedAtMillis).coerceAtLeast(0L)
+                )
+            } else {
+                AgentPauseTimingLog.record(
+                    phase = "T7",
+                    runId = runId,
+                    detail = "joined=true origin=$originLabel",
+                    elapsedMs = (clock.nowMillis() - startedAtMillis).coerceAtLeast(0L)
+                )
+            }
+            processor.submit(AgentCommandPriority.CONTROL) {
+                settlePause(runId)
+                emitPausedJournalTimingIfSettled(runId, originLabel, startedAtMillis)
+                AgentCommandResult.Accepted(0L, runId)
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } finally {
+            synchronized(waiters) { waiters.remove(runId) }
+        }
+    }
+    synchronized(waiters) {
+        if (waiters[runId]?.isActive == true) {
+            waiter.cancel()
+            return
+        }
+        waiters[runId] = waiter
+    }
+    waiter.start()
+}
+
+private suspend fun AgentRunOwner.emitPausedJournalTimingIfSettled(
+    runId: String,
+    originLabel: String,
+    startedAtMillis: Long
+) {
+    val settled = journal.readRun(runId)?.run
+    if (settled?.state == AgentRunState.PAUSED) {
+        AgentPauseTimingLog.record(
+            phase = "T8",
+            runId = runId,
+            detail = "state=PAUSED reason=${settled.reason.name} origin=$originLabel",
+            elapsedMs = (clock.nowMillis() - startedAtMillis).coerceAtLeast(0L)
+        )
+    }
+}
 
 /**
  * Upper bound for waiting for the execution job to quiesce before the typed settlement source is

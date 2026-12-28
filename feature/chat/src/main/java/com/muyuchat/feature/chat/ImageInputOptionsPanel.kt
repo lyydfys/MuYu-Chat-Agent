@@ -26,6 +26,12 @@ import androidx.compose.runtime.setValue
 import android.content.Context
 import androidx.compose.foundation.clickable
 import com.muyuchat.core.designsystem.LocalMcaDarkTheme
+import com.muyuchat.core.designsystem.LocalMcaSoftGlassTheme
+import com.muyuchat.core.designsystem.McaHairline
+import com.muyuchat.core.designsystem.McaShape
+import com.muyuchat.core.designsystem.McaSoftGlassTier
+import com.muyuchat.core.designsystem.mcaSoftGlass
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -111,6 +117,7 @@ internal fun ImageInputOptionsPanel(
         prompt: String,
     ) -> ImagePromptTokenMeasurement?)?,
     onPromptChange: (String) -> Unit,
+    currentPrompt: String = "",
     onTaskModeChange: (ImageGenerationUiTaskMode) -> Unit,
     onPickImageRole: (String) -> Unit,
     onCropImageRole: (String) -> Unit,
@@ -123,6 +130,12 @@ internal fun ImageInputOptionsPanel(
     onUseImageAsGenerationInput: (String, Int, Int) -> Unit = { _, _, _ -> },
     onUpscaleExternalPhoto: (String, Int) -> Unit = { _, _ -> },
     onUseConvRotWeightChange: (Boolean?) -> Unit = {},
+    qwenWeightVariant: String? = null,
+    onQwenWeightVariantChange: (String?) -> Unit = {},
+    onDownloadQwenWeightVariant: (String) -> Unit = {},
+    qwenBackendMode: String = "auto",
+    onQwenBackendModeChange: (String) -> Unit = {},
+    onDownloadQwenEditPack: () -> Unit = {},
     onNegativePromptChange: (String) -> Unit,
     onDisableModelNegativePromptChange: (Boolean) -> Unit,
     onClipSkipTextChange: (String) -> Unit,
@@ -133,6 +146,7 @@ internal fun ImageInputOptionsPanel(
     onLoraMultiplierChange: (String, String) -> Unit,
     onImportLora: () -> Unit,
     onDownloadOfficialViggleLora: () -> Unit = {},
+    onDownloadOfficialLightX2vLora: (String) -> Unit = {},
     onDeleteLora: (String) -> Unit,
     onToggleTextualInversion: (String) -> Unit,
     onImportTextualInversion: () -> Unit,
@@ -149,11 +163,15 @@ internal fun ImageInputOptionsPanel(
     onStepsTextChange: (String) -> Unit,
     onCfgScaleTextChange: (String) -> Unit,
     onSeedTextChange: (String) -> Unit,
-    onSamplerChange: (String) -> Unit
+    onSamplerChange: (String) -> Unit,
+    qwenVersionModels: List<ChatModelChoice> = emptyList(),
+    onSelectImageModel: (String) -> Unit = {},
+    onOpenModels: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val notify = rememberMcaNotify()
     val darkTheme = LocalMcaDarkTheme.current
+    val softGlass = LocalMcaSoftGlassTheme.current
     val selectedLoraById = selectedLoras.associateBy(ImageGenerationUiLoraDraft::id)
     val loraSelectionLimitReached = selectedLoras.size >= 8
     val selectedTextualInversionIdSet = selectedTextualInversionIds.toSet()
@@ -400,8 +418,10 @@ internal fun ImageInputOptionsPanel(
     )
     Box {
         Surface(
-            color = if (darkTheme) MaterialTheme.colorScheme.surfaceVariant else Color(0xFFF6F8FC),
-            shape = RoundedCornerShape(20.dp)
+            modifier = Modifier.mcaSoftGlass(McaShape.Card, McaSoftGlassTier.Regular, sampleBackdrop = false),
+            color = if (darkTheme || softGlass) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.78f) else Color(0xFFF5F7FB),
+            shape = McaShape.Card,
+            border = McaHairline.stroke(alpha = if (softGlass) 0.30f else if (darkTheme) 0.56f else 0.44f),
         ) {
         Column(
             modifier = Modifier
@@ -424,12 +444,41 @@ internal fun ImageInputOptionsPanel(
                 referenceImageUris = referenceImageUris,
                 increaseRefIndex = increaseRefIndex,
                 supportsMultiReferenceEdit = executionModel?.supportsImageMultiReferenceEdit == true,
+                isQwenImage21Model = executionModel?.isQwenImage21Model() == true,
+                isQwenImage21Dmd2 = executionModel?.isQwenImage21Dmd2 == true,
+                isQwenImage21Gguf = executionModel?.isQwenImage21Gguf == true,
+                hasQwenDmd2EditComponents = executionModel?.hasQwenDmd2EditComponents == true,
+                qwenWeightVariants = executionModel?.qwenWeightVariants.orEmpty(),
+                qwenWeightVariant = qwenWeightVariant,
+                onQwenWeightVariantChange = onQwenWeightVariantChange,
+                onDownloadQwenWeightVariant = onDownloadQwenWeightVariant,
+                qwenBackendMode = qwenBackendMode,
+                onQwenBackendModeChange = onQwenBackendModeChange,
+                onDownloadQwenEditPack = onDownloadQwenEditPack,
+                widthText = widthText,
+                heightText = heightText,
+                stepsText = stepsText,
+                onWidthTextChange = onWidthTextChange,
+                onHeightTextChange = onHeightTextChange,
+                onStepsTextChange = onStepsTextChange,
+                qwenVersionModels = qwenVersionModels,
+                selectedModelId = modelId,
+                onSelectModel = onSelectImageModel,
+                onOpenModels = onOpenModels,
+                loras = loras,
+                selectedLoras = selectedLoras,
+                loraImporting = loraImporting,
+                onToggleLora = onToggleLora,
+                onDownloadOfficialViggleLora = onDownloadOfficialViggleLora,
+                onDownloadOfficialLightX2vLora = onDownloadOfficialLightX2vLora,
                 inputRestoreWarning = inputRestoreWarning,
                 strengthText = strengthText,
                 controlStrengthText = controlStrengthText,
                 clipSkipText = clipSkipText,
                 vaeTilingEnabled = vaeTilingEnabled,
                 onTaskModeChange = onTaskModeChange,
+                onPromptChange = onPromptChange,
+                currentPrompt = currentPrompt,
                 onPickImageRole = onPickImageRole,
                 onCropImageRole = onCropImageRole,
                 onDrawImageMask = onDrawImageMask,
@@ -458,10 +507,11 @@ internal fun ImageInputOptionsPanel(
             } else {
                 stringResource(R.string.image_input_options_panel_parameter_summary_cloud)
             }
+            HorizontalDivider(color = McaHairline.subtle())
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 48.dp)
+                    .heightIn(min = 44.dp)
                     .semantics(mergeDescendants = true) {
                         stateDescription = if (advancedParametersExpanded) {
                             parametersExpandedStateDescription
@@ -543,6 +593,9 @@ internal fun ImageInputOptionsPanel(
                 onSamplerChange = onSamplerChange,
                 useConvRotWeight = useConvRotWeight,
                 onUseConvRotWeightChange = onUseConvRotWeightChange,
+                qwenWeightVariant = qwenWeightVariant,
+                onQwenWeightVariantChange = onQwenWeightVariantChange,
+                onDownloadQwenWeightVariant = onDownloadQwenWeightVariant,
             )
             ImageInputAdapterOptionsPanel(
                 deleteState = deleteState,
@@ -569,6 +622,7 @@ internal fun ImageInputOptionsPanel(
                 onLoraMultiplierChange = onLoraMultiplierChange,
                 onImportLora = onImportLora,
                 onDownloadOfficialViggleLora = onDownloadOfficialViggleLora,
+                onDownloadOfficialLightX2vLora = onDownloadOfficialLightX2vLora,
                 onToggleTextualInversion = onToggleTextualInversion,
                 onImportTextualInversion = onImportTextualInversion,
                 selectedLoraById = selectedLoraById,

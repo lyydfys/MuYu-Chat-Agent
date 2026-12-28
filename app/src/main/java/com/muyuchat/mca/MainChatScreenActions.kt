@@ -65,6 +65,7 @@ internal fun rememberMainChatScreenActions(
     onImportAssistantCardFile: () -> Unit,
     onImportKnowledgeDocument: (String) -> Unit,
     onImportLocalImageModel: () -> Unit,
+    onRefreshLocalImageCapabilities: () -> Unit = {},
     onImportWorldBookFile: (WorldBookImportScope) -> Unit,
     requestModelImport: () -> Unit,
     onTab: (AppTab) -> Unit,
@@ -82,6 +83,7 @@ internal fun rememberMainChatScreenActions(
         host.onImportAssistantCardFile = onImportAssistantCardFile
         host.onImportKnowledgeDocument = onImportKnowledgeDocument
         host.onImportLocalImageModel = onImportLocalImageModel
+        host.onRefreshLocalImageCapabilities = onRefreshLocalImageCapabilities
         host.onImportWorldBookFile = onImportWorldBookFile
         host.requestModelImport = requestModelImport
         host.onTab = onTab
@@ -105,6 +107,7 @@ internal class MainChatScreenActionHost {
     var onImportAssistantCardFile: () -> Unit = {}
     var onImportKnowledgeDocument: (String) -> Unit = {}
     var onImportLocalImageModel: () -> Unit = {}
+    var onRefreshLocalImageCapabilities: () -> Unit = {}
     var onImportWorldBookFile: (WorldBookImportScope) -> Unit = {}
     var requestModelImport: () -> Unit = {}
     var onTab: (AppTab) -> Unit = {}
@@ -190,9 +193,16 @@ internal fun mainChatScreenActions(
                 // 仍是 RUNNING —— 不回退的话运行卡永远查不到它（真机上每秒一条
                 // `MCA-LIVE: no live run id`，卡片与轨迹入口都不出现）。
                 runIdFor = { sessionId ->
-                    viewModel.liveAgentRunFor(sessionId) ?: viewModel.recoverLiveAgentRunFor(sessionId)
+                    val focusedForSession = com.muyuchat.mca.agent.live.AgentLiveController.state.value
+                        .registeredRuns.firstOrNull { it.isFocused && it.chatId == sessionId }?.runId
+                    focusedForSession
+                        ?: viewModel.liveAgentRunFor(sessionId)
+                        ?: viewModel.recoverLiveAgentRunFor(sessionId)
                 },
-                onSettled = viewModel::forgetAgentRun,
+                onSettled = { sessionId -> viewModel.forgetAgentRun(sessionId) },
+                onSettledRun = { sessionId, settledRunId ->
+                    viewModel.forgetAgentRun(sessionId, settledRunId)
+                },
                 // 同一会话还有几条在等：卡片只显示一条，其余的要靠这个数字才可见。
                 otherAwaitingFor = { runId, sessionId ->
                     viewModel.agentWorkspacePorts.runtime.parkedRunCountForSession(
@@ -213,6 +223,16 @@ internal fun mainChatScreenActions(
                 queueAheadOf = { runId ->
                     (viewModel.agentWorkspacePorts.runtime.queries as? com.muyuchat.mca.agent.data.RoomAgentWorkspaceQueries)
                         ?.activeRunsAheadOf(runId)
+                },
+                queuedInterjectionsFor = { runId ->
+                    viewModel.agentWorkspacePorts.runtime.queuedInterjectionsForRun(runId).map { entry ->
+                        com.muyuchat.core.chat.agent.surface.ChatAgentQueuedInterjectionUi(
+                            interjectionId = entry.id,
+                            text = entry.text,
+                            version = entry.version,
+                            statusToken = entry.status.name
+                        )
+                    }
                 }
             ),
             // 任务详情的实现由 app 注入：feature:chat 只持有槽位，避免复制 699 行的详情页。
@@ -325,6 +345,10 @@ internal fun mainChatScreenActions(
             onContinueAssistantImageTurn = viewModel::continueAssistantImageTurn,
             onSetAssistantImageToolAutoApproval = viewModel::setAssistantImageToolAutoApproval,
             onDownloadOfficialViggleLora = viewModel::downloadOfficialViggleLora,
+            onDownloadOfficialLightX2vLora = viewModel::downloadOfficialLightX2vLora,
+            onDownloadQwenEditPack = viewModel::downloadQwenImage21EditPack,
+            onDownloadQwenWeightVariant = viewModel::downloadQwenImage21WeightVariant,
+            onRefreshLocalImageCapabilities = { host.onRefreshLocalImageCapabilities() },
             onTranslateImagePrompt = viewModel::translateImagePromptPreview,
             onTranslateImageNegativePrompt = viewModel::translateImageNegativePromptPreview,
             onMeasureImagePromptTokens = viewModel::measureImagePromptTokens,
@@ -464,8 +488,10 @@ internal fun submitChatImageFromUi(
             seed = uiOptions.seed,
             cfgScale = uiOptions.cfgScale,
             sampleMethod = uiOptions.sampleMethod,
+            backendMode = uiOptions.backendMode,
             paramsBackend = null,
             isConvRot = uiOptions.useConvRotWeight,
+            qwenWeightVariant = uiOptions.qwenWeightVariant,
             clipSkip = uiOptions.clipSkip,
             batchCount = uiOptions.batchCount,
             loras = loras,

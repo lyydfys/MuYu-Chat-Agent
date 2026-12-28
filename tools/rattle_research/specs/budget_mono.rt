@@ -1,0 +1,144 @@
+// ============================================================================
+// STATUS: UNCOMPILED RESEARCH SKETCH — NOT COMPILER-PROVED
+// Compiler proof status: BLOCKED (no pinned Rattle/AnTT toolchain on host)
+// Target reference: anthropics/rattle @ 3237c1496bb7566637d2bacf51c67d8c984d4e56
+// Proposal: docs/proposals/agent-3.0/05-rattle.md (V01 Trial 2)
+//
+// WARNING:
+// - This file has NOT been parsed, type-checked, or proved by Rattle or AnTT.
+// - Never treat this file or any `--unproved` artifact as verification proof.
+// - Concrete surface syntax (enums, bitsets for seen_ids, integer widths, and
+//   AnTT contract/proof syntax) must be reconciled against upstream examples at
+//   commit 3237c149 once an isolated x86-64 Linux host is available.
+// ============================================================================
+
+// Bounded integer budget monotonicity + duplicate invocationId idempotency.
+// In the small finite model, `seen_ids` is represented as a bitset where bit k
+// indicates invocation_id k has already been charged (k in 0..7).
+
+pub enum EventKind {
+    PreStartReject,
+    StartSucceed,
+    StartFailAfterStart,
+}
+
+pub enum Outcome {
+    DuplicateIdempotent,
+    RejectedPreStart,
+    RejectedBudgetOverflow,
+    ChargedSucceeded,
+    ChargedFailedAfterStart,
+}
+
+pub struct BudgetState {
+    pub cap: u64,
+    pub used: u64,
+    pub seen_ids: u8,
+}
+
+pub struct StepResult {
+    pub next_state: BudgetState,
+    pub delta: u64,
+    pub outcome: Outcome,
+}
+
+// Strict admission transition: rejects overflow via subtraction guard
+// `cost > cap - used` so `used + cost` can never overflow u64.
+#[total]
+pub fn budget_step_strict(
+    state: BudgetState,
+    inv_id: u8,
+    cost: u64,
+    event: EventKind,
+) -> StepResult
+    requires {
+        state.used <= state.cap
+        && inv_id < 8
+    }
+    ensures {
+        // Boundedness and monotonicity:
+        result.next_state.cap == state.cap
+        && result.next_state.used >= state.used
+        && result.next_state.used <= result.next_state.cap
+        && result.delta == (result.next_state.used - state.used)
+        // Seen set never shrinks:
+        && (state.seen_ids & result.next_state.seen_ids) == state.seen_ids
+        // Duplicate invocationId produces zero extra delta and leaves state unchanged:
+        && (((state.seen_ids & (1 << inv_id)) != 0) =>
+            (result.delta == 0
+             && result.next_state.used == state.used
+             && result.next_state.seen_ids == state.seen_ids
+             && result.outcome == Outcome::DuplicateIdempotent))
+        // Pre-start rejection produces zero delta and does not consume invocationId:
+        && ((((state.seen_ids & (1 << inv_id)) == 0) && event == EventKind::PreStartReject) =>
+            (result.delta == 0
+             && result.next_state.used == state.used
+             && result.next_state.seen_ids == state.seen_ids
+             && result.outcome == Outcome::RejectedPreStart))
+        // Overflow (cost > cap - used) rejects without wraparound or charge:
+        && ((((state.seen_ids & (1 << inv_id)) == 0)
+             && event != EventKind::PreStartReject
+             && cost > (state.cap - state.used)) =>
+            (result.delta == 0
+             && result.next_state.used == state.used
+             && result.next_state.seen_ids == state.seen_ids
+             && result.outcome == Outcome::RejectedBudgetOverflow))
+        // Started (succeeded or failed-after-start) charges exact cost once:
+        && ((((state.seen_ids & (1 << inv_id)) == 0)
+             && event != EventKind::PreStartReject
+             && cost <= (state.cap - state.used)) =>
+            (result.delta == cost
+             && result.next_state.used == (state.used + cost)
+             && (result.next_state.seen_ids & (1 << inv_id)) != 0))
+    }
+{
+    let bit: u8 = 1 << inv_id;
+    if (state.seen_ids & bit) != 0 {
+        return StepResult {
+            next_state: state,
+            delta: 0,
+            outcome: Outcome::DuplicateIdempotent,
+        };
+    }
+    if event == EventKind::PreStartReject {
+        return StepResult {
+            next_state: state,
+            delta: 0,
+            outcome: Outcome::RejectedPreStart,
+        };
+    }
+    let remaining = state.cap - state.used;
+    if cost > remaining {
+        return StepResult {
+            next_state: state,
+            delta: 0,
+            outcome: Outcome::RejectedBudgetOverflow,
+        };
+    }
+    let outcome = match event {
+        EventKind::StartSucceed => Outcome::ChargedSucceeded,
+        EventKind::StartFailAfterStart => Outcome::ChargedFailedAfterStart,
+        EventKind::PreStartReject => Outcome::RejectedPreStart, // unreachable
+    };
+    StepResult {
+        next_state: BudgetState {
+            cap: state.cap,
+            used: state.used + cost,
+            seen_ids: state.seen_ids | bit,
+        },
+        delta: cost,
+        outcome,
+    }
+}
+
+// ----------------------------------------------------------------------------
+// Intended AnTT proof obligations (NONE are proved here; status = BLOCKED):
+// 1. budget_monotonic:        next_state.used >= state.used
+// 2. budget_bounded:          next_state.used <= state.cap (no wraparound)
+// 3. overflow_no_charge:      fresh id && non-pre-start && cost > cap - used => delta == 0
+// 4. reject_before_charge:    fresh id && PreStartReject => delta == 0 && id not added
+// 5. fail_after_start_charge: fresh id && StartFailAfterStart && fits => delta == cost && id added
+// 6. duplicate_idempotent:    id in seen_ids => delta == 0 && state unchanged
+// 7. trace_ledger_soundness:  inductively, used == sum of unique charged deltas
+// 8. saturating_variant:      if cost > cap - used, next_state.used == cap && delta == cap - used
+// ----------------------------------------------------------------------------

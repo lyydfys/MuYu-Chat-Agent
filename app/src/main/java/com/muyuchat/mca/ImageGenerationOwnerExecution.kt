@@ -48,6 +48,7 @@ internal suspend fun runImageGenerationExecution(
                     }
                     model.localImageStructuralReadinessMessage()?.let { readiness ->
                         val message = "图片生成尚未启动：$readiness"
+                        Log.w("MCA-LocalImage", "structural readiness rejected job=$jobId model=${model.id}: $readiness")
                         host.updateUiState { state ->
                             val updatedJobs = state.imageJobs.withLocalImagePromptPreparationFailureIfActive(
                                 activeJobId = host.activeImageGenerationJobId,
@@ -80,6 +81,7 @@ internal suspend fun runImageGenerationExecution(
                         throw error
                     } catch (error: Exception) {
                         val message = localImagePromptPreparationFailureMessage(error)
+                        Log.w("MCA-LocalImage", "prompt prep rejected job=$jobId model=${model.id}: $message", error)
                         host.updateUiState { state ->
                             val updatedJobs =
                                 state.imageJobs.withLocalImagePromptPreparationFailureIfActive(

@@ -139,23 +139,54 @@ internal suspend fun AgentRunOwner.startRunLocked(command: StartAgentRun): Agent
     }
 
 internal suspend fun AgentRunOwner.pauseLocked(command: PauseAgentRun): AgentCommandResult {
+        val t0 = clock.nowMillis()
         val fingerprint = fingerprintPause(command)
         replay(command.commandId, fingerprint)?.let { return it }
         val snapshot = journal.readRun(command.runId)
             ?: return rejected(AgentErrorCodes.COMMAND_NOT_FOUND, "Run '${command.runId}' not found.")
         val run = snapshot.run
+        val origin = pauseOriginLabel(run.state)
+        AgentPauseTimingLog.record(
+            phase = "T0",
+            runId = run.runId,
+            detail = "state=${run.state.name} origin=$origin",
+            elapsedMs = 0L
+        )
         if (run.state.isTerminal) {
             return invalidState(command.commandId, "A terminal run cannot be paused.")
         }
-        if (run.state == AgentRunState.PAUSING || run.state == AgentRunState.PAUSED) {
+        if (run.state == AgentRunState.PAUSED) {
+            AgentPauseTimingLog.record(
+                phase = "T2",
+                runId = run.runId,
+                detail = "accepted=true alreadyPaused=true origin=idle",
+                elapsedMs = (clock.nowMillis() - t0).coerceAtLeast(0L)
+            )
             return AgentCommandResult.Accepted(run.revision, run.runId)
+        }
+        if (run.state == AgentRunState.PAUSING) {
+            if (!hasActivePauseWaiter(run.runId)) {
+                startPauseSettlement(
+                    runId = run.runId,
+                    originLabel = "pausing_retry",
+                    job = activeExecution(run.runId)?.job,
+                    startedAtMillis = t0
+                )
+            }
+            val current = journal.readRun(run.runId)?.run ?: run
+            AgentPauseTimingLog.record(
+                phase = "T2",
+                runId = run.runId,
+                detail = "accepted=true alreadyPausing=true origin=pausing_retry",
+                elapsedMs = (clock.nowMillis() - t0).coerceAtLeast(0L)
+            )
+            return AgentCommandResult.Accepted(current.revision, run.runId)
         }
         if (run.revision != command.expectedRunRevision) return revisionConflict(command.commandId)
         val decision = AgentRunStateMachine.evaluate(run.state, AgentRunEvent(AgentRunEventType.PAUSE_REQUESTED))
         if (decision is AgentRunStateDecision.Rejected) {
             return invalidState(command.commandId, decision.safeMessage)
         }
-        val now = clock.nowMillis()
         val pausing = run.copy(
             state = AgentRunState.PAUSING,
             reason = command.reason,
@@ -177,24 +208,25 @@ internal suspend fun AgentRunOwner.pauseLocked(command: PauseAgentRun): AgentCom
         ledger.recordCommand(
             AgentCommandRecord(command.commandId, fingerprint, pausing.revision, runId = run.runId)
         )
+        AgentPauseTimingLog.record(
+            phase = "T1",
+            runId = run.runId,
+            detail = "state=PAUSING origin=$origin revision=${pausing.revision}",
+            elapsedMs = (clock.nowMillis() - t0).coerceAtLeast(0L)
+        )
         val job = activeExecution(run.runId)?.job
-        if (job == null) {
-            settlePause(run.runId)
-        } else {
-            scope.launch {
-                // A pause never settles PAUSED over an execution owner that is still running. A
-                // wedged model/network call leaves the run in PAUSING after the bounded wait.
-                val joined = kotlinx.coroutines.withTimeoutOrNull(stopJoinTimeoutMillis) {
-                    job.cancelAndJoin()
-                    true
-                } ?: false
-                if (!joined) return@launch
-                processor.submit(AgentCommandPriority.CONTROL) {
-                    settlePause(run.runId)
-                    AgentCommandResult.Accepted(run.revision, run.runId)
-                }
-            }
-        }
+        startPauseSettlement(
+            runId = run.runId,
+            originLabel = origin,
+            job = job,
+            startedAtMillis = t0
+        )
+        AgentPauseTimingLog.record(
+            phase = "T2",
+            runId = run.runId,
+            detail = "accepted=true hasJob=${job != null} origin=$origin revision=${pausing.revision}",
+            elapsedMs = (clock.nowMillis() - t0).coerceAtLeast(0L)
+        )
         return AgentCommandResult.Accepted(pausing.revision, run.runId)
     }
 
@@ -240,9 +272,12 @@ internal suspend fun AgentRunOwner.cancelLocked(command: CancelAgentRun): AgentC
                 return fromJournal(rejected)
             }
             waiting.remove(run.runId)
+            pendingResumes.remove(run.runId)
+            suspended.remove(run.runId)
             ledger.recordCommand(
                 AgentCommandRecord(command.commandId, fingerprint, cancelled.revision, runId = run.runId)
             )
+            appendTerminalEventIfNeeded(cancelled, AgentDisplayStatus.CANCELLED)
             return AgentCommandResult.Accepted(cancelled.revision, run.runId)
         }
         val stopping = run.copy(

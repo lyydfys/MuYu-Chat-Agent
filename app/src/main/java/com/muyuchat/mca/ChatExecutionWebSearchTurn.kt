@@ -17,7 +17,9 @@ internal suspend fun ChatGenerationExecutionPort.runWebSearchTurnFor(
     assistantSnapshot: AssistantConversationSnapshot?,
     generationRunId: Long
 ): WebSearchTurnOutcome {
-    val webSearchTurnMode = if (initialState.webSearchOneShotEnabled) {
+    val webSearchTurnMode = if (initialState.webSearchOneShotEnabled &&
+        initialState.webSearchTurnMode != WebSearchTurnMode.OFF
+    ) {
         WebSearchTurnMode.ON
     } else {
         initialState.webSearchTurnMode
@@ -37,8 +39,12 @@ internal suspend fun ChatGenerationExecutionPort.runWebSearchTurnFor(
         messages = effectiveRequestMessages,
         config = webSearchConfigForTurn,
         oneShotEnabled = webSearchTurnMode == WebSearchTurnMode.ON,
-        assistantWebSearchEnabled = assistantSnapshot?.webSearchEnabled
-            ?: (selectedAssistant(initialState)?.webSearchEnabled == true),
+        assistantWebSearchEnabled = if (assistantSnapshot == null) {
+            selectedAssistant(initialState)?.webSearchEnabled == true
+        } else {
+            initialState.assistants.firstOrNull { it.id == assistantSnapshot.assistantId }?.webSearchEnabled
+                ?: assistantSnapshot.webSearchEnabled
+        },
         turnMode = webSearchTurnMode,
         search = { plan, config ->
             supervisorScope {
@@ -48,7 +54,10 @@ internal suspend fun ChatGenerationExecutionPort.runWebSearchTurnFor(
                             com.muyuchat.feature.chat.BrowserTaskPhase.CANCELLED
                     } == true
                 ) throw CancellationException("Browser search task cancelled")
-                val deferred = async(Dispatchers.IO) { webSearchProvider.search(plan, config) }
+                val deferred = async(Dispatchers.IO, start = kotlinx.coroutines.CoroutineStart.LAZY) {
+                    if (!uiState.value.webSearchConfig.enabled) throw CancellationException("Search disabled")
+                    webSearchProvider.search(plan, config)
+                }
                 activeWebSearchDeferred = deferred
                 activeWebSearchTaskId = taskId
                 try {
@@ -90,7 +99,7 @@ internal suspend fun ChatGenerationExecutionPort.runWebSearchTurnFor(
                 task.phase == com.muyuchat.feature.chat.BrowserTaskPhase.CANCELLED
         }
     } == true
-    val webSearchTurn = if (searchTaskCancelled) rawWebSearchTurn.copy(
+    val webSearchTurn = if (searchTaskCancelled || (rawWebSearchTurn.requested && !uiState.value.webSearchConfig.enabled)) rawWebSearchTurn.copy(
         success = false,
         promptContext = "",
         sourceReferences = emptyList(),

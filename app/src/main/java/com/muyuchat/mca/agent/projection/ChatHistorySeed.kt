@@ -199,4 +199,15 @@ private fun utf8LengthOf(codePoint: Int): Int = when {
     else -> 4
 }
 
+private val CHAT_HISTORY_SEED_HINT_SUFFIX =
+    Regex("""\n\n先读 ${Regex.escape(AgentArtifactLayout.INPUTS)}/chat-history(?:-\d+)?\.txt 了解此前对话\s*$""")
+
+/**
+ * Strips the trailing [ChatHistorySeed.goalHint] pointer appended by `createTaskFromConversation`.
+ *
+ * Returns [goal] unchanged when the footer is absent so arbitrary user text is never modified.
+ */
+internal fun stripChatHistorySeedHint(goal: String): String =
+    CHAT_HISTORY_SEED_HINT_SUFFIX.replace(goal, "").trim()
+
 private fun String.utf8Size(): Int = toByteArray(Charsets.UTF_8).size

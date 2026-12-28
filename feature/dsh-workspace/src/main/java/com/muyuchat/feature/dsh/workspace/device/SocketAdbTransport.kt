@@ -56,6 +56,11 @@ class SocketAdbTransport internal constructor(
 
     private var socket: Socket? = null
 
+    private var tlsProtocol: org.bouncycastle.tls.TlsClientProtocol? = null
+
+    @Volatile
+    private var skipChecksum: Boolean = false
+
     private var input: InputStream? = null
 
     private var output: OutputStream? = null
@@ -247,7 +252,7 @@ class SocketAdbTransport internal constructor(
 
     private fun handshake(): Boolean {
         val banner = HOST_BANNER.toByteArray(Charsets.UTF_8) + byteArrayOf(0)
-        if (!send(AdbCommand.CNXN, AdbProtocol.VERSION, AdbProtocol.MAX_PAYLOAD, banner)) {
+        if (!send(AdbCommand.CNXN, AdbProtocol.VERSION_SKIP_CHECKSUM, AdbProtocol.MAX_PAYLOAD, banner)) {
             fail(DshDeviceCommandFailure.HANDSHAKE_FAILED)
             return false
         }
@@ -266,9 +271,28 @@ class SocketAdbTransport internal constructor(
                     val header = wire.header
                     when (header.command) {
                         AdbCommand.CNXN -> {
+                            if (header.arg0 >= AdbProtocol.VERSION_SKIP_CHECKSUM) {
+                                skipChecksum = true
+                            }
                             transportState = DshAdbTransportState.CONNECTED
                             transportFailure = null
                             return true
+                        }
+
+                        AdbCommand.STLS -> {
+                            if (tlsProtocol != null) {
+                                fail(DshDeviceCommandFailure.PROTOCOL_ERROR)
+                                return false
+                            }
+                            if (!send(AdbCommand.STLS, AdbProtocol.STLS_VERSION, 0)) {
+                                fail(DshDeviceCommandFailure.HANDSHAKE_FAILED)
+                                return false
+                            }
+                            if (!upgradeToTls()) {
+                                return false
+                            }
+                            skipChecksum = true
+                            // Re-send CNXN over TLS is NOT done per AOSP transport.cpp; adbd sends CNXN next.
                         }
 
                         AdbCommand.AUTH -> {
@@ -328,6 +352,63 @@ class SocketAdbTransport internal constructor(
         return false
     }
 
+    /** Upgrades the connected socket to TLS 1.3 using [AdbIdentity]'s RSA-2048 certificate. */
+    private fun upgradeToTls(): Boolean {
+        val key = identityOrNull() ?: return false
+        val rawIn = input ?: return false
+        val rawOut = output ?: return false
+        return try {
+            val certDer = key.toTlsCertificateDer()
+            val privParam = key.privateKeyParameter()
+            val crypto = org.bouncycastle.tls.crypto.impl.bc.BcTlsCrypto(java.security.SecureRandom())
+            val protocol = org.bouncycastle.tls.TlsClientProtocol(rawIn, rawOut)
+            val client = object : org.bouncycastle.tls.DefaultTlsClient(crypto) {
+                override fun getProtocolVersions(): Array<org.bouncycastle.tls.ProtocolVersion> =
+                    arrayOf(org.bouncycastle.tls.ProtocolVersion.TLSv13)
+
+                override fun getAuthentication(): org.bouncycastle.tls.TlsAuthentication =
+                    object : org.bouncycastle.tls.TlsAuthentication {
+                        override fun notifyServerCertificate(
+                            serverCertificate: org.bouncycastle.tls.TlsServerCertificate?
+                        ) = Unit
+
+                        override fun getClientCredentials(
+                            certificateRequest: org.bouncycastle.tls.CertificateRequest?
+                        ): org.bouncycastle.tls.TlsCredentials? {
+                            if (certificateRequest == null) return null
+                            val reqCtx = certificateRequest.certificateRequestContext ?: ByteArray(0)
+                            val cert = org.bouncycastle.tls.Certificate(
+                                reqCtx,
+                                arrayOf(
+                                    org.bouncycastle.tls.CertificateEntry(
+                                        org.bouncycastle.tls.crypto.impl.bc.BcTlsCertificate(crypto, certDer),
+                                        null
+                                    )
+                                )
+                            )
+                            return org.bouncycastle.tls.crypto.impl.bc.BcDefaultTlsCredentialedSigner(
+                                org.bouncycastle.tls.crypto.TlsCryptoParameters(context),
+                                crypto,
+                                privParam,
+                                cert,
+                                org.bouncycastle.tls.SignatureAndHashAlgorithm.rsa_pss_rsae_sha256
+                            )
+                        }
+                    }
+            }
+            protocol.connect(client)
+            synchronized(lock) {
+                tlsProtocol = protocol
+                input = protocol.inputStream
+                output = protocol.outputStream
+            }
+            true
+        } catch (error: Throwable) {
+            fail(DshDeviceCommandFailure.HANDSHAKE_FAILED)
+            false
+        }
+    }
+
     private fun signToken(token: ByteArray): ByteArray? {
         val key = identityOrNull() ?: return null
         val signature = key.signToken(token)
@@ -355,7 +436,9 @@ class SocketAdbTransport internal constructor(
         arg1: Int,
         payload: ByteArray = EMPTY_PAYLOAD
     ): Boolean {
-        val bytes = when (val write = AdbPacketCodec.encode(command, arg0, arg1, payload)) {
+        val bytes = when (
+            val write = AdbPacketCodec.encode(command, arg0, arg1, payload, skipChecksum = skipChecksum)
+        ) {
             is AdbPacketWrite.Ok -> write.bytes
             is AdbPacketWrite.Failure -> return false
         }
@@ -372,7 +455,7 @@ class SocketAdbTransport internal constructor(
     private fun readWire(): WireRead {
         val stream = input ?: return WireRead.Eof
         return try {
-            when (val read = AdbPacketCodec.readPacket(stream)) {
+            when (val read = AdbPacketCodec.readPacket(stream, skipChecksum = skipChecksum)) {
                 is AdbPacketRead.Ok -> WireRead.Ok(read.header, read.payload)
                 AdbPacketRead.EndOfStream -> WireRead.Eof
                 is AdbPacketRead.Failure -> WireRead.Failure(read.error)
@@ -386,9 +469,12 @@ class SocketAdbTransport internal constructor(
 
     private fun closeSession() {
         synchronized(lock) {
+            runCatching { tlsProtocol?.close() }
             runCatching { input?.close() }
             runCatching { output?.close() }
             runCatching { socket?.close() }
+            tlsProtocol = null
+            skipChecksum = false
             input = null
             output = null
             socket = null

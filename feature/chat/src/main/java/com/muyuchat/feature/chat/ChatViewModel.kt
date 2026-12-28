@@ -295,6 +295,12 @@ class ChatViewModel(
         capabilities.image.onSetAssistantImageToolAutoApproval(enabled)
 
     fun downloadOfficialViggleLora() = capabilities.image.onDownloadOfficialViggleLora()
+    fun downloadOfficialLightX2vLora(variantId: String) =
+        capabilities.image.onDownloadOfficialLightX2vLora(variantId)
+    fun downloadQwenEditPack(modelId: String) = capabilities.image.onDownloadQwenEditPack(modelId)
+    fun downloadQwenWeightVariant(modelId: String, variantId: String) =
+        capabilities.image.onDownloadQwenWeightVariant(modelId, variantId)
+    fun refreshLocalImageCapabilities() = capabilities.image.onRefreshLocalImageCapabilities()
 
     /**
      * Null when the app injected no translator at all.
@@ -468,6 +474,10 @@ class ChatViewModel(
             onContinueAssistantImageTurn = ::continueAssistantImageTurn,
             onSetAssistantImageToolAutoApproval = ::setAssistantImageToolAutoApproval,
             onDownloadOfficialViggleLora = ::downloadOfficialViggleLora,
+            onDownloadOfficialLightX2vLora = ::downloadOfficialLightX2vLora,
+            onDownloadQwenEditPack = ::downloadQwenEditPack,
+            onDownloadQwenWeightVariant = ::downloadQwenWeightVariant,
+            onRefreshLocalImageCapabilities = ::refreshLocalImageCapabilities,
             // Passed through by value, not wrapped: a wrapper would make an absent capability look
             // present, and ChatScreen offers these actions only when the lambda is non-null.
             onTranslateImagePrompt = capabilities.image.onTranslateImagePrompt,

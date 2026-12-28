@@ -2,43 +2,49 @@ package com.muyuchat.feature.chat
 import com.muyuchat.core.designsystem.McaButton
 import com.muyuchat.core.designsystem.McaButtonStyle
 import com.muyuchat.core.designsystem.McaChip
+import com.muyuchat.core.designsystem.McaHairline
 import com.muyuchat.core.designsystem.McaIcons
 import com.muyuchat.core.designsystem.McaTextField
 import com.muyuchat.core.designsystem.McaIconButton
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import com.muyuchat.core.designsystem.McaChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.unit.dp
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import com.muyuchat.core.designsystem.McaIconSize
-import androidx.compose.ui.res.stringResource
-import com.muyuchat.feature.chat.R
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.muyuchat.core.designsystem.McaIconSize
+import com.muyuchat.feature.chat.R
 
 // P9/S26：从 ImageWorkspaceScreens.kt 等值移出的图库工具栏簇（工具栏 + 日期过滤对话框 + 日期范围格式化）。
-// 原样逐字迁移，未做行为改动；跨区入口按协议提升 internal。
+// 重新设计：高频筛选前置，技术筛选收敛进可展开的「高级筛选」面板，保留 100% 既有筛选能力。
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 // P9/S26: private→internal（跨文件被 ImageWorkspaceScreens 复合区引用）
 internal fun ImageLibraryToolbar(
@@ -94,6 +100,7 @@ internal fun ImageLibraryToolbar(
     var showSchedulerMenu by remember { mutableStateOf(false) }
     var showRuntimeMenu by remember { mutableStateOf(false) }
     var showDeviceMenu by remember { mutableStateOf(false) }
+    var advancedFiltersExpanded by rememberSaveable { mutableStateOf(false) }
     val selectedModelLabel = models.firstOrNull { it.first == selectedModelId }?.second
     val selectedTaskLabel = when (selectedTaskMode) {
         "ultrafix" -> "UltraFix"
@@ -103,6 +110,14 @@ internal fun ImageLibraryToolbar(
             ?: selectedTaskMode
     }
     val selectedOperationLabel = ImageLibraryOperationFacet.labelFor(selectedOperation)
+    val secondaryActiveCount = listOfNotNull(
+        selectedOperation,
+        selectedDateRange,
+        selectedDimensionsKey,
+        selectedScheduler,
+        selectedRuntime,
+        (!newestFirst).takeIf { it }
+    ).size
     val activeFilterCount = listOfNotNull(
         favoritesOnly.takeIf { it },
         selectedModelId,
@@ -115,9 +130,6 @@ internal fun ImageLibraryToolbar(
         selectedDevice,
         query.takeIf(String::isNotBlank)
     ).size
-    // i18n: stringResource 只能在 composable 作用域里取。下面这批文案会被 chip 的
-    // @Composable lambda、if 表达式和带参格式化复用，所以在组合顶层解析一次再引用，
-    // 不在 lambda 或非 composable 位置重复取资源。
     val searchHint = stringResource(R.string.image_library_toolbar_search_hint)
     val clearSearchLabel = stringResource(R.string.image_library_toolbar_clear_search)
     val favoritesLabel = stringResource(R.string.image_library_toolbar_favorites)
@@ -125,12 +137,10 @@ internal fun ImageLibraryToolbar(
     val allModelsLabel = stringResource(R.string.image_library_toolbar_all_models)
     val modeFallbackLabel = stringResource(R.string.image_library_toolbar_mode_fallback)
     val allModesLabel = stringResource(R.string.image_library_toolbar_all_modes)
-    val operationFallbackLabel =
-        stringResource(R.string.image_library_toolbar_operation_fallback)
+    val operationFallbackLabel = stringResource(R.string.image_library_toolbar_operation_fallback)
     val allOperationsLabel = stringResource(R.string.image_library_toolbar_all_operations)
     val dateFallbackLabel = stringResource(R.string.image_library_toolbar_date_fallback)
-    val dimensionsFallbackLabel =
-        stringResource(R.string.image_library_toolbar_dimensions_fallback)
+    val dimensionsFallbackLabel = stringResource(R.string.image_library_toolbar_dimensions_fallback)
     val allDimensionsLabel = stringResource(R.string.image_library_toolbar_all_dimensions)
     val allSchedulersLabel = stringResource(R.string.image_library_toolbar_all_schedulers)
     val allRuntimesLabel = stringResource(R.string.image_library_toolbar_all_runtimes)
@@ -138,8 +148,12 @@ internal fun ImageLibraryToolbar(
     val allDevicesLabel = stringResource(R.string.image_library_toolbar_all_devices)
     val newestFirstLabel = stringResource(R.string.image_library_toolbar_newest_first)
     val oldestFirstLabel = stringResource(R.string.image_library_toolbar_oldest_first)
-    val clearFiltersLabel =
-        stringResource(R.string.image_library_toolbar_clear_filters, activeFilterCount)
+    val clearFiltersLabel = stringResource(R.string.image_library_toolbar_clear_filters, activeFilterCount)
+    val advancedFiltersLabel = if (secondaryActiveCount > 0) {
+        stringResource(R.string.image_library_toolbar_advanced_filters_count, secondaryActiveCount)
+    } else {
+        stringResource(R.string.image_library_toolbar_advanced_filters)
+    }
     val finishSelectionLabel = stringResource(R.string.image_library_toolbar_finish_selection)
     val enterSelectionLabel = stringResource(R.string.image_library_toolbar_enter_selection)
     val selectedCountLabel =
@@ -165,7 +179,11 @@ internal fun ImageLibraryToolbar(
             leadingIcon = { Icon(McaIcons.Search, contentDescription = null) },
             trailingIcon = if (query.isNotEmpty()) {
                 {
-                    McaIconButton(contentDescription = clearSearchLabel, onClick = { onQueryChange("") }, glyphSize = McaIconSize.L) {
+                    McaIconButton(
+                        contentDescription = clearSearchLabel,
+                        onClick = { onQueryChange("") },
+                        glyphSize = McaIconSize.L
+                    ) {
                         Icon(McaIcons.Close, contentDescription = null)
                     }
                 }
@@ -175,11 +193,10 @@ internal fun ImageLibraryToolbar(
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             McaChip(
                 selected = favoritesOnly,
@@ -263,139 +280,6 @@ internal fun ImageLibraryToolbar(
                     }
                 }
             }
-            if (operations.isNotEmpty() || selectedOperation != null) {
-                Box {
-                    McaChip(
-                        selected = selectedOperation != null,
-                        onClick = { showOperationMenu = true },
-                        label = { Text(selectedOperationLabel ?: operationFallbackLabel) }
-                    )
-                    DropdownMenu(
-                        expanded = showOperationMenu,
-                        onDismissRequest = { showOperationMenu = false }
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text(allOperationsLabel) },
-                            onClick = {
-                                onOperationChange(null)
-                                showOperationMenu = false
-                            }
-                        )
-                        operations.forEach { operation ->
-                            DropdownMenuItem(
-                                text = { Text(ImageLibraryOperationFacet.labelFor(operation) ?: operation) },
-                                onClick = {
-                                    onOperationChange(operation)
-                                    showOperationMenu = false
-                                }
-                            )
-                        }
-                    }
-                }
-            }
-            McaChip(
-                selected = selectedDateRange != null,
-                onClick = { showDatePicker = true },
-                label = {
-                    Text(selectedDateRange?.let(::formatImageLibraryDateRange) ?: dateFallbackLabel)
-                }
-            )
-            if (dimensions.isNotEmpty() || selectedDimensionsKey != null) {
-                Box {
-                    McaChip(
-                        selected = selectedDimensionsKey != null,
-                        onClick = { showDimensionsMenu = true },
-                        label = {
-                            Text(
-                                dimensions.firstOrNull { it.key == selectedDimensionsKey }?.label
-                                    ?: selectedDimensionsKey
-                                    ?: dimensionsFallbackLabel
-                            )
-                        }
-                    )
-                    DropdownMenu(
-                        expanded = showDimensionsMenu,
-                        onDismissRequest = { showDimensionsMenu = false }
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text(allDimensionsLabel) },
-                            onClick = {
-                                onDimensionsChange(null)
-                                showDimensionsMenu = false
-                            }
-                        )
-                        dimensions.forEach { size ->
-                            DropdownMenuItem(
-                                text = { Text(size.label) },
-                                onClick = {
-                                    onDimensionsChange(size.key)
-                                    showDimensionsMenu = false
-                                }
-                            )
-                        }
-                    }
-                }
-            }
-            if (schedulers.isNotEmpty() || selectedScheduler != null) {
-                Box {
-                    McaChip(
-                        selected = selectedScheduler != null,
-                        onClick = { showSchedulerMenu = true },
-                        label = { Text(selectedScheduler ?: "Scheduler") }
-                    )
-                    DropdownMenu(
-                        expanded = showSchedulerMenu,
-                        onDismissRequest = { showSchedulerMenu = false }
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text(allSchedulersLabel) },
-                            onClick = {
-                                onSchedulerChange(null)
-                                showSchedulerMenu = false
-                            }
-                        )
-                        schedulers.forEach { scheduler ->
-                            DropdownMenuItem(
-                                text = { Text(scheduler) },
-                                onClick = {
-                                    onSchedulerChange(scheduler)
-                                    showSchedulerMenu = false
-                                }
-                            )
-                        }
-                    }
-                }
-            }
-            if (runtimes.isNotEmpty() || selectedRuntime != null) {
-                Box {
-                    McaChip(
-                        selected = selectedRuntime != null,
-                        onClick = { showRuntimeMenu = true },
-                        label = { Text(selectedRuntime ?: "Runtime") }
-                    )
-                    DropdownMenu(
-                        expanded = showRuntimeMenu,
-                        onDismissRequest = { showRuntimeMenu = false }
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text(allRuntimesLabel) },
-                            onClick = {
-                                onRuntimeChange(null)
-                                showRuntimeMenu = false
-                            }
-                        )
-                        runtimes.forEach { runtime ->
-                            DropdownMenuItem(
-                                text = { Text(runtime) },
-                                onClick = {
-                                    onRuntimeChange(runtime)
-                                    showRuntimeMenu = false
-                                }
-                            )
-                        }
-                    }
-                }
-            }
             if (devices.isNotEmpty() || selectedDevice != null) {
                 Box {
                     McaChip(
@@ -427,9 +311,19 @@ internal fun ImageLibraryToolbar(
                 }
             }
             McaChip(
-                selected = !newestFirst,
-                onClick = { onNewestFirstChange(!newestFirst) },
-                label = { Text(if (newestFirst) newestFirstLabel else oldestFirstLabel) }
+                selected = advancedFiltersExpanded || secondaryActiveCount > 0,
+                onClick = { advancedFiltersExpanded = !advancedFiltersExpanded },
+                label = { Text(advancedFiltersLabel) },
+                leadingIcon = {
+                    Icon(McaIcons.Tune, contentDescription = null, modifier = Modifier.size(McaIconSize.Xs))
+                },
+                trailingIcon = {
+                    Icon(
+                        if (advancedFiltersExpanded) McaIcons.KeyboardArrowUp else McaIcons.KeyboardArrowDown,
+                        contentDescription = null,
+                        modifier = Modifier.size(McaIconSize.Xs)
+                    )
+                }
             )
             if (activeFilterCount > 0) {
                 McaChip(
@@ -447,6 +341,159 @@ internal fun ImageLibraryToolbar(
                 label = { Text(if (selectionMode) finishSelectionLabel else enterSelectionLabel) }
             )
         }
+        AnimatedVisibility(visible = advancedFiltersExpanded) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
+                border = McaHairline.stroke()
+            ) {
+                FlowRow(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (operations.isNotEmpty() || selectedOperation != null) {
+                        Box {
+                            McaChip(
+                                selected = selectedOperation != null,
+                                onClick = { showOperationMenu = true },
+                                label = { Text(selectedOperationLabel ?: operationFallbackLabel) }
+                            )
+                            DropdownMenu(
+                                expanded = showOperationMenu,
+                                onDismissRequest = { showOperationMenu = false }
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text(allOperationsLabel) },
+                                    onClick = {
+                                        onOperationChange(null)
+                                        showOperationMenu = false
+                                    }
+                                )
+                                operations.forEach { operation ->
+                                    DropdownMenuItem(
+                                        text = { Text(ImageLibraryOperationFacet.labelFor(operation) ?: operation) },
+                                        onClick = {
+                                            onOperationChange(operation)
+                                            showOperationMenu = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    McaChip(
+                        selected = selectedDateRange != null,
+                        onClick = { showDatePicker = true },
+                        label = {
+                            Text(selectedDateRange?.let(::formatImageLibraryDateRange) ?: dateFallbackLabel)
+                        }
+                    )
+                    if (dimensions.isNotEmpty() || selectedDimensionsKey != null) {
+                        Box {
+                            McaChip(
+                                selected = selectedDimensionsKey != null,
+                                onClick = { showDimensionsMenu = true },
+                                label = {
+                                    Text(
+                                        dimensions.firstOrNull { it.key == selectedDimensionsKey }?.label
+                                            ?: selectedDimensionsKey
+                                            ?: dimensionsFallbackLabel
+                                    )
+                                }
+                            )
+                            DropdownMenu(
+                                expanded = showDimensionsMenu,
+                                onDismissRequest = { showDimensionsMenu = false }
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text(allDimensionsLabel) },
+                                    onClick = {
+                                        onDimensionsChange(null)
+                                        showDimensionsMenu = false
+                                    }
+                                )
+                                dimensions.forEach { size ->
+                                    DropdownMenuItem(
+                                        text = { Text(size.label) },
+                                        onClick = {
+                                            onDimensionsChange(size.key)
+                                            showDimensionsMenu = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (schedulers.isNotEmpty() || selectedScheduler != null) {
+                        Box {
+                            McaChip(
+                                selected = selectedScheduler != null,
+                                onClick = { showSchedulerMenu = true },
+                                label = { Text(selectedScheduler ?: "Scheduler") }
+                            )
+                            DropdownMenu(
+                                expanded = showSchedulerMenu,
+                                onDismissRequest = { showSchedulerMenu = false }
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text(allSchedulersLabel) },
+                                    onClick = {
+                                        onSchedulerChange(null)
+                                        showSchedulerMenu = false
+                                    }
+                                )
+                                schedulers.forEach { scheduler ->
+                                    DropdownMenuItem(
+                                        text = { Text(scheduler) },
+                                        onClick = {
+                                            onSchedulerChange(scheduler)
+                                            showSchedulerMenu = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (runtimes.isNotEmpty() || selectedRuntime != null) {
+                        Box {
+                            McaChip(
+                                selected = selectedRuntime != null,
+                                onClick = { showRuntimeMenu = true },
+                                label = { Text(selectedRuntime ?: "Runtime") }
+                            )
+                            DropdownMenu(
+                                expanded = showRuntimeMenu,
+                                onDismissRequest = { showRuntimeMenu = false }
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text(allRuntimesLabel) },
+                                    onClick = {
+                                        onRuntimeChange(null)
+                                        showRuntimeMenu = false
+                                    }
+                                )
+                                runtimes.forEach { runtime ->
+                                    DropdownMenuItem(
+                                        text = { Text(runtime) },
+                                        onClick = {
+                                            onRuntimeChange(runtime)
+                                            showRuntimeMenu = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    McaChip(
+                        selected = !newestFirst,
+                        onClick = { onNewestFirstChange(!newestFirst) },
+                        label = { Text(if (newestFirst) newestFirstLabel else oldestFirstLabel) }
+                    )
+                }
+            }
+        }
         if (selectionMode) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
@@ -458,7 +505,11 @@ internal fun ImageLibraryToolbar(
                         modifier = Modifier.weight(1f),
                         style = MaterialTheme.typography.bodyMedium
                     )
-                    McaButton(style = McaButtonStyle.Text,onClick = onSelectAllVisible, enabled = resultCount > 0 && !batchSaving) {
+                    McaButton(
+                        style = McaButtonStyle.Text,
+                        onClick = onSelectAllVisible,
+                        enabled = resultCount > 0 && !batchSaving
+                    ) {
                         Text(if (allVisibleSelected) deselectAllLabel else selectAllResultsLabel)
                     }
                 }
@@ -466,7 +517,11 @@ internal fun ImageLibraryToolbar(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End
                 ) {
-                    McaButton(style = McaButtonStyle.Text,onClick = onBatchSave, enabled = selectedCount > 0 && !batchSaving) {
+                    McaButton(
+                        style = McaButtonStyle.Text,
+                        onClick = onBatchSave,
+                        enabled = selectedCount > 0 && !batchSaving
+                    ) {
                         Text(if (batchSaving) savingLabel else saveLabel)
                     }
                     McaButton(
@@ -487,10 +542,10 @@ internal fun ImageLibraryToolbar(
             Text(
                 if (resultCount == totalCount) totalImageCountLabel else filteredImageCountLabel,
                 modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            McaButton(style = McaButtonStyle.Text,onClick = onOpenBackup) {
+            McaButton(style = McaButtonStyle.Text, onClick = onOpenBackup) {
                 Icon(McaIcons.Download, contentDescription = null, modifier = Modifier.size(McaIconSize.S))
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(backupAndRestoreLabel)

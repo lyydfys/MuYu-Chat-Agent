@@ -76,9 +76,9 @@ object DshFailureProjectionMapper {
 
     private fun messageFor(code: DshFailureCode): String = when (code) {
         DshFailureCode.PAYLOAD_MISSING ->
-            "应用内没有找到 DSH 运行组件。请更新或重新安装 MCA 后再试。"
+            "请在 DSH 悬浮菜单的「运行组件」中下载或导入签名组件包。"
         DshFailureCode.PAYLOAD_INTEGRITY ->
-            "DSH 运行组件未通过完整性校验，文件可能损坏。请更新或重新安装 MCA。"
+            "请在「运行组件」中校验并修复，或重新下载 DSH 组件。"
         DshFailureCode.ABI_UNSUPPORTED ->
             "当前设备的 ABI 没有对应的 DSH Node 可执行文件，此构建无法在本机运行 DSH。"
         DshFailureCode.NODE_NOT_EXECUTABLE ->

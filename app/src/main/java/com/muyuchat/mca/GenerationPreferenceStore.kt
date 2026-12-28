@@ -134,9 +134,7 @@ internal const val RICH_BLOCKS_ENABLED_KEY = "chat_rich_blocks_enabled"
     }
 
     /**
-     * Applies a model's stored semantic profile on top of [defaults], without replacing the selected
-     * assistant/system prompt or the native load-bound settings. A model with no stored profile gets
-     * [defaults] unchanged.
+     * Retain the current assistant prompt. Per-model values come from the target profile.
      */
     fun loadModelGenerationParams(
         profileStore: ModelGenerationProfileStore,
@@ -145,7 +143,21 @@ internal const val RICH_BLOCKS_ENABLED_KEY = "chat_rich_blocks_enabled"
         defaults: GenerationParams
     ): GenerationParams {
         val key = modelGenerationProfileKey(backend, modelId) ?: return defaults
-        return profileStore.loadOrCreate(key, cloudAwareDefaults(backend, defaults))
+        return profileStore.loadOrCreate(key, defaults)
+    }
+
+    fun restoreStartupModelParams(
+        profileStore: ModelGenerationProfileStore,
+        backend: ChatBackend,
+        modelId: String?,
+        overrides: Set<String>,
+        defaults: GenerationParams
+    ): GenerationParams {
+        val key = modelGenerationProfileKey(backend, modelId) ?: return defaults
+        return profileStore.restoreAtStartup(
+            key, cloudAwareDefaults(backend, defaults),
+            if (backend == ChatBackend.LOCAL) overrides else emptySet()
+        )
     }
 
     /**

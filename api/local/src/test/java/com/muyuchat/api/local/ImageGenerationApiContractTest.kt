@@ -652,6 +652,65 @@ class ImageGenerationApiContractTest {
     }
 
     @Test
+    fun `Qwen Image 2 point 1 DMD2 accepts dual-image edit while legacy stays text-to-image only`() {
+        val dmd2EditExec = qwenImage21Execution()
+        fun pair(name: String, value: Any) {
+            dmd2EditExec.put(name, value)
+            dmd2EditExec.getJSONObject("nativeEffective").put(name, value)
+        }
+        pair("executionSchema", "qwen_image_21_dmd2_v1")
+        pair("profileId", "qi21.qwen-image-2.1.dmd2.q4")
+        pair("taskMode", "edit")
+        pair("backendExecutionProof", "qi21_native_streaming_engine_run")
+        pair("requestedBackend", "QI21_HTP_STREAMING")
+        pair("effectiveBackend", "QI21_HTP_STREAMING")
+        pair("steps", 2)
+        dmd2EditExec.put("backendConfigured", "QI21_HTP_STREAMING")
+
+        val validRequest = ImageGenerationApiRequest(
+            rawBody = "{}",
+            model = "qwen_image_21_dmd2_2step_q4",
+            prompt = "Dress the person in image 1 in the outfit shown in image 2.",
+            negativePrompt = null,
+            width = 512,
+            height = 512,
+            imageCount = 1,
+            responseFormat = "b64_json",
+            seed = 7,
+            steps = 2,
+            cfgScale = 1.0,
+            sampler = "flow_match",
+            taskMode = ImageGenerationApiTaskMode.EDIT,
+            inputImage = "data:image/png;base64,iVBORw0KGgo=",
+            maskImage = null,
+            controlImage = null,
+            referenceImages = listOf("data:image/png;base64,iVBORw0KGgo="),
+            strength = null,
+            controlStrength = null,
+            clipSkip = null,
+            loras = emptyList(),
+            vaeTiling = null,
+            preview = null
+        )
+        ImageGenerationApiResponseEvidenceValidation.validateQwenImage21ExecutionEvidence(dmd2EditExec, null)
+        ImageGenerationApiResponseEvidenceValidation.validateQwenImage21RequestedControls(validRequest, dmd2EditExec)
+
+        val tooManyInputs = validRequest.copy(
+            referenceImages = listOf("data:image/png;base64,AA==", "data:image/png;base64,BB==")
+        )
+        assertRejected("invalid_image_input_execution_evidence") {
+            ImageGenerationApiResponseEvidenceValidation.validateQwenImage21RequestedControls(tooManyInputs, dmd2EditExec)
+        }
+
+        val legacyEditExec = qwenImage21Execution()
+        legacyEditExec.put("taskMode", "edit")
+        legacyEditExec.getJSONObject("nativeEffective").put("taskMode", "edit")
+        assertRejected("invalid_image_execution_evidence") {
+            ImageGenerationApiResponseEvidenceValidation.validateQwenImage21ExecutionEvidence(legacyEditExec, null)
+        }
+    }
+
+    @Test
     fun `Qwen Image 2 point 1 rejects missing conflicting or false native evidence`() {
         val mutations: List<(JSONObject) -> Unit> = listOf(
             { it.getJSONObject("nativeEffective").remove("profileId") },

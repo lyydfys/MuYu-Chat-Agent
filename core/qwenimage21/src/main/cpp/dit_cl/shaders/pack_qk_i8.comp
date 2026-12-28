@@ -1,0 +1,57 @@
+#version 450
+#extension GL_EXT_shader_16bit_storage : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+
+// Pack + transpose + per-(head, token) symmetric INT8 quantize for Q and [Kp; Kc].
+// Output Qi/Ki layout: [H, T_out, 32] packed int8x4 (head_dim=128 contiguous!)
+// mode 0: src1 = Q[N, H, 128] -> dst[H, N, 32]
+// mode 1: src0 = Kp[P, H, 128], src1 = Kc[N, H, 128] -> dst[H, K_pad, 32] (zeros >= P+N)
+layout(local_size_x = 32, local_size_y = 1, local_size_z = 1) in;
+
+layout(set = 0, binding = 0) readonly buffer Src0 { f16vec4 S0[]; };
+layout(set = 0, binding = 1) readonly buffer Src1 { f16vec4 S1[]; };
+layout(set = 0, binding = 2) writeonly buffer DstI { int Dst[]; };
+layout(set = 0, binding = 3) writeonly buffer DstS { float Sc[]; };
+
+layout(push_constant) uniform PC { int P; int N; int K_pad; int H; int mode; } pc;
+
+shared float sMax[32];
+
+void main() {
+    const uint t_out = gl_WorkGroupID.x;
+    const uint h     = gl_WorkGroupID.y;
+    const uint d     = gl_LocalInvocationID.x;  // 0..31 (4 elems each -> 128 dims!)
+    const uint T_out = (pc.mode == 0) ? uint(pc.N) : uint(pc.K_pad);
+    if (t_out >= T_out || h >= uint(pc.H)) return;
+
+    const uint dst_idx = (h * T_out + t_out) * 32u + d;
+    vec4 v = vec4(0.0);
+    bool valid = false;
+    if (pc.mode == 0) {
+        valid = true;
+        v = vec4(S1[(t_out * uint(pc.H) + h) * 32u + d]);
+    } else if (int(t_out) < pc.P) {
+        valid = true;
+        v = vec4(S0[(t_out * uint(pc.H) + h) * 32u + d]);
+    } else if (int(t_out) < pc.P + pc.N) {
+        valid = true;
+        uint kc = t_out - uint(pc.P);
+        v = vec4(S1[(kc * uint(pc.H) + h) * 32u + d]);
+    }
+
+    float amax = valid ? max(max(abs(v.x), abs(v.y)), max(abs(v.z), abs(v.w))) : 0.0;
+    sMax[d] = amax;
+    barrier();
+    for (uint s = 16u; s > 0u; s >>= 1u) {
+        if (d < s) sMax[d] = max(sMax[d], sMax[d + s]);
+        barrier();
+    }
+    const float row_max = sMax[0];
+    const float sc = (row_max > 0.0) ? (row_max / 127.0) : 1.0;
+    const float inv = (row_max > 0.0) ? (127.0 / row_max) : 0.0;
+    ivec4 iv = clamp(ivec4(round(v * inv)), ivec4(-127), ivec4(127));
+    uint packed = (uint(iv.x) & 0xFFu) | ((uint(iv.y) & 0xFFu) << 8) |
+                  ((uint(iv.z) & 0xFFu) << 16) | ((uint(iv.w) & 0xFFu) << 24);
+    Dst[dst_idx] = int(packed);
+    if (d == 0u) Sc[h * T_out + t_out] = sc;
+}

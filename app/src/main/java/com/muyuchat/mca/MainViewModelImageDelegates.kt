@@ -48,6 +48,15 @@ fun MainViewModel.deleteLocalImageTextualInversion(id: String) =
 fun MainViewModel.downloadOfficialViggleLora() =
     localImageLibraryAndModelCoordinator.downloadOfficialViggleLora()
 
+fun MainViewModel.downloadOfficialLightX2vLora(variantId: String) =
+    localImageLibraryAndModelCoordinator.downloadOfficialLightX2vLora(variantId)
+
+fun MainViewModel.downloadQwenImage21EditPack(modelId: String) =
+    localImageLibraryAndModelCoordinator.downloadQwenImage21EditPack(modelId)
+
+fun MainViewModel.downloadQwenImage21WeightVariant(modelId: String, variantId: String) =
+    localImageLibraryAndModelCoordinator.downloadQwenImage21WeightVariant(modelId, variantId)
+
 
 fun MainViewModel.reportMissingLocalImageTextualInversionSelection() =
     localImageLibraryAndModelCoordinator.reportMissingLocalImageTextualInversionSelection()

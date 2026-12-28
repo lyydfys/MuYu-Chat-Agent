@@ -233,7 +233,9 @@ internal class AgentTransitionApplier(
         val updated = current.copy(
             lastSequence = sequences.last(),
             revision = current.revision + 1,
-            updatedAt = now
+            updatedAt = now,
+            spentBudgetJson = command.spentBudget?.let(AgentRecordJson::encodeSpent)
+                ?: current.spentBudgetJson
         )
         writeRun(updated, expectedRevision = current.revision)
         return AgentCommitResult(

@@ -130,14 +130,6 @@ internal fun CloudApiConfig.normalized(): CloudApiConfig =
             imageEndpointPath = imageEndpointPath.trim().trim('/')
         ).normalizedForImageRequest(preserveProviderName = true)
 
-    internal fun cloudChatModelGenerationParams(
-    port: CloudModelConfigPort,modelId: String): GenerationParams =
-        port.loadModelGenerationParams(
-            backend = ChatBackend.LOCAL,
-            modelId = modelId,
-            defaults = port.uiState().params
-        )
-
     internal fun applyCloudSupportsTools(
     port: CloudModelConfigPort,value: Boolean) {
         port.updateUiState { state ->

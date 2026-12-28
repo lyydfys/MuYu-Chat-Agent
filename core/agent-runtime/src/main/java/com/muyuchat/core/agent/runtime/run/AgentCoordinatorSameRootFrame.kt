@@ -41,7 +41,11 @@ suspend fun AgentPromptedLoopCoordinator.executeSameRootFrame(
     if (unsafe != null) {
         return AgentLoopResult.Failed(
             run = run,
-            transcript = AgentLoopTranscript(emptyList(), 0, 0),
+            transcript = AgentLoopTranscript(
+                entries = emptyList(),
+                nextStepIndex = 0,
+                repairsUsed = 0
+            ),
             error = AgentError(
                 code = "WF_FRAME_WRITE_TOOL_UNSUPPORTED",
                 category = AgentErrorCategory.POLICY,

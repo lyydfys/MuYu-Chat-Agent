@@ -2,7 +2,7 @@
 
 Android 上的本地 AI 工作台。下载模型后，可以离线聊天、编写代码、预览 HTML 和 SVG，也可以通过本地 API 让其他客户端使用手机上的模型。
 
-[下载 Android ARM64 正式版](https://github.com/lyydfys/MuYu-Chat-Agent/releases/latest) · [中文文档](docs/README.md) · [What's new](docs/releases/v0.7.0.md) · [Apache-2.0](LICENSE)
+[下载 Android ARM64 正式版](https://github.com/lyydfys/MuYu-Chat-Agent/releases/latest) · [中文文档](docs/README.md) · [What's new](docs/releases/v0.8.0.md) · [Apache-2.0](LICENSE)
 
 MCA runs local models on Android and connects to optional cloud providers. Bring your own model or choose a package in the model hub. Model weights and provider credentials are separate from the installer.
 
@@ -26,6 +26,8 @@ MCA runs local models on Android and connects to optional cloud providers. Bring
 | Work on the app | [Architecture](docs/ARCHITECTURE.md) · [Build](docs/BUILD.md) · [Contribute](CONTRIBUTING.md) |
 
 ## Release notes
+
+[v0.8.0](docs/releases/v0.8.0.md) brings a new browser chat interface, separate model settings, improved Agent controls and image editing, and DeepSeek Harness 0.4.0-rc.1.
 
 [v0.7.0](docs/releases/v0.7.0.md) adds MiniCPM5 acceleration defaults, live Agent controls and cloud video workflows, and fixes model loading and local image generation. [v0.6.1](docs/releases/v0.6.1.md) improves startup during model verification, adds Nanbeige Q4_K_M with DFlash2, and fixes memory and temperature reporting. [v0.6.0](docs/releases/v0.6.0.md) covers the larger inference, Agent and media update. See the [release archive](docs/releases/) for older versions.
 
@@ -61,7 +63,7 @@ quality MP4 is available at [docs/assets/demo/mca-demo.mp4](docs/assets/demo/mca
 
 - **Chat** supports streaming, role cards, per-model generation settings and optional image input. Local packages use GGUF/llama.cpp, MNN, LiteRT-LM or GenieX. Vision requires matching assets and a runtime that accepts images.
 - **Model management** supports local files, ModelScope packages, resumable downloads and integrity checks. A recommendation describes the intended runtime. Check execution diagnostics to see which accelerator ran.
-- **Agent and DSH** offer tool calls and workspace operations. DSH has its own gateway and setup. Review permissions before granting network, file or device access.
+- **Agent and DSH** offer tool calls and workspace operations. Release builds install DSH on demand. Open DSH to download a signed component or import a local .mcadsh file. The floating menu provides component updates and repair. Review permissions before granting network, file or device access.
 - **Images and video** include cloud image generation and experimental local bundles, including Wan workflows. Text model compatibility does not establish image or video support.
 - **Local API** serves authenticated JSON and SSE. **Cloud chat and search** send selected content to configured services. Review [permissions](docs/PERMISSIONS.md) and [privacy](PRIVACY.md) first.
 
@@ -147,7 +149,7 @@ git clone --branch enterprise-refactor --recurse-submodules https://github.com/l
 cd MuYu-Chat-Agent
 ```
 
-For the exact published source, replace `enterprise-refactor` with `v0.7.0` in the clone command. A tag checkout is detached. Native dependencies include pinned patches and external SDK inputs.
+To reproduce a published version, replace `enterprise-refactor` with its release tag in the clone command. A tag checkout is detached. Native dependencies include pinned patches and external SDK inputs.
 
 ## Build
 

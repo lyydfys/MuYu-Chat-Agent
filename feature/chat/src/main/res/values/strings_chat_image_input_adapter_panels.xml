@@ -26,9 +26,12 @@
     <string name="image_input_adapter_panels_importing_with_ellipsis">导入中…</string>
     <string name="image_input_adapter_panels_import">导入</string>
     <string name="image_input_adapter_panels_download_viggle_v021">下载 Viggle v0.2.1</string>
+    <string name="image_input_adapter_panels_download_lightx2v_v1">下载 LightX2V v1 (4步)</string>
+    <string name="image_input_adapter_panels_download_lightx2v_v2_rl">下载 LightX2V v2 RL (4步)</string>
     <string name="image_input_adapter_panels_no_lora_imported">尚未导入 LoRA。支持 .safetensors 与 .ckpt 文件。</string>
     <string name="image_input_adapter_panels_lora_in_use_note">当前图片任务正在使用此 LoRA，任务结束后可删除。</string>
     <string name="image_input_adapter_panels_viggle_recommended_steps">Viggle v0.2.1 · 推荐六步 / CFG 1</string>
+    <string name="image_input_adapter_panels_lightx2v_recommended_steps">LightX2V Lightning · 推荐四步 / CFG 1</string>
 
     <!-- 选择芯片与删除按钮的可见文案，两个列表共用。%1$s 是适配器名。 -->
     <string name="image_input_adapter_panels_tag_enabled">已启用</string>

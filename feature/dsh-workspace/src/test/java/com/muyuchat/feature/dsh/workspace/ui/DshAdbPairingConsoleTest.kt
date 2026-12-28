@@ -112,7 +112,7 @@ class DshAdbPairingConsoleTest {
     }
 
     @Test
-    fun `success writes the proven endpoint back and records it`() = runTest(dispatcher) {
+    fun `success does not overwrite adbEndpoint with the closed pairing port`() = runTest(dispatcher) {
         val device = FakeDevice(CODE)
         val channel = channel(device)
         val viewModel = viewModelFor(channel)
@@ -123,11 +123,44 @@ class DshAdbPairingConsoleTest {
         viewModel.startPairing()
         val state = awaitPairing(viewModel)
         assertFalse(state.pairingBusy)
-        assertEquals("配对成功，已可用 ADB 通道（无需 root）", state.pairingResult)
+        assertTrue(state.pairingResult?.contains("配对成功，已可用 ADB 通道（无需 root）") == true)
+        assertTrue(state.pairingResult?.contains("连接端口") == true)
         assertNull(state.pairingFailure)
-        assertEquals("10.0.0.2:43521", state.adbEndpoint)
+        assertEquals("10.0.0.2:", state.adbEndpoint)
         assertTrue(channel.isPairedEndpoint(DshAdbEndpoint("10.0.0.2", 43_521)))
         assertEquals(1, device.attempts)
+    }
+
+    @Test
+    fun `success preserves an existing connect port on the same host`() = runTest(dispatcher) {
+        val device = FakeDevice(CODE)
+        val channel = channel(device)
+        val viewModel = viewModelFor(channel)
+        viewModel.setPairingEnabled(true)
+        viewModel.updateAdbEndpoint("10.0.0.2:37891")
+        viewModel.updatePairingEndpoint("10.0.0.2:43521")
+        viewModel.updatePairingCode(CODE)
+
+        viewModel.startPairing()
+        val state = awaitPairing(viewModel)
+        assertEquals("10.0.0.2:37891", state.adbEndpoint)
+        assertTrue(state.pairingResult?.contains("连接端口") == true)
+    }
+
+    @Test
+    fun `success clears the port when adbEndpoint matched the closed pairing port`() = runTest(dispatcher) {
+        val device = FakeDevice(CODE)
+        val channel = channel(device)
+        val viewModel = viewModelFor(channel)
+        viewModel.setPairingEnabled(true)
+        viewModel.updateAdbEndpoint("10.0.0.2:43521")
+        viewModel.updatePairingEndpoint("10.0.0.2:43521")
+        viewModel.updatePairingCode(CODE)
+
+        viewModel.startPairing()
+        val state = awaitPairing(viewModel)
+        assertEquals("10.0.0.2:", state.adbEndpoint)
+        assertFalse(state.adbEndpoint.endsWith(":43521"))
     }
 
     @Test
@@ -225,7 +258,8 @@ class DshAdbPairingConsoleTest {
         transport = FakeAdbTransport(),
         pairingPort = DshAdbPairingPort(
             assumptions = AdbPairingWireAssumptions.EXPERIMENTAL,
-            transportFactory = { device }
+            transportFactory = { device },
+            publicKeyBase64Provider = { java.util.Base64.getEncoder().encodeToString(ByteArray(64) { 7 }) }
         )
     )
 
@@ -303,7 +337,7 @@ class DshAdbPairingConsoleTest {
                 type = AdbPeerInfo.TYPE_ADB,
                 publicKey = byteArrayOf(1, 2, 3),
                 systemIdentity = "fake-adbd"
-            ).toProtobufBytes()
+            ).toPackedBytes()
             val payload = if (mode == Mode.BAD_REPLY) {
                 ByteArray(peerInfo.size + AdbPairingCipher.TAG_BYTES) { 0x5A }
             } else {

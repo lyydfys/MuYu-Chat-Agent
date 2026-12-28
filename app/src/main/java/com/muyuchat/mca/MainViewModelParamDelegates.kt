@@ -9,7 +9,8 @@ fun MainViewModel.updateParams(params: GenerationParams) {
     val previous = state.params
     val scopedParams = params.copy(systemPrompt = state.selectedAssistant()?.systemPrompt ?: previous.systemPrompt)
     val changedRuntimeFields = runtimeParameterChanges(previous, scopedParams)
-    if (changedRuntimeFields.isNotEmpty()) {
+    val local = state.selectedChatBackend == ChatBackend.LOCAL
+    if (local && changedRuntimeFields.isNotEmpty()) {
         container.runtimeAdmission.runtimeUserOverrideFields += changedRuntimeFields
         GenerationPreferences.persistRuntimeUserOverrideFields(getApplication(), container.runtimeAdmission.runtimeUserOverrideFields)
     }
@@ -23,7 +24,7 @@ fun MainViewModel.updateParams(params: GenerationParams) {
     val selectedAssistant = state.selectedAssistant()
     val effectiveParams = selectedAssistant?.toGenerationParams(updatedModelPreset) ?: updatedModelPreset
     GenerationPreferences.persistGenerationParams(getApplication(), effectiveParams)
-    val hasLoadedModel = uiStateStore.current.loadedModelId != null
+    val hasLoadedModel = local && state.loadedModelId != null
     val reloadRequired = hasLoadedModel && profileDiffersFrom(effectiveParams, runtimeAssembly.activeExecutionProfile())
     val roleCardOverrides = selectedAssistant
         ?.let { assistant ->
@@ -48,7 +49,7 @@ fun MainViewModel.updateParams(params: GenerationParams) {
     }
     if (reloadRequired && changedRuntimeFields.isNotEmpty()) {
         stageDirectParameterProfile(effectiveParams)
-    } else if (!reloadRequired && changedRuntimeFields.isNotEmpty()) {
+    } else if (local && !reloadRequired && changedRuntimeFields.isNotEmpty()) {
         container.runtimeAdmission.directParameterStageGeneration.incrementAndGet()
         container.runtimeAdmission.directParameterStageJob?.cancel()
         if (container.runtimeAdmission.pendingProfileTransactionId != null) discardPendingAgentProfile()

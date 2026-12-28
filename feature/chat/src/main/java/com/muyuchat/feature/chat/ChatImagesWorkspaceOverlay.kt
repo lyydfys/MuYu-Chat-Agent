@@ -8,6 +8,7 @@ import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -135,6 +136,11 @@ internal fun ChatImagesWorkspaceOverlay(
     }
     val generationImageGrantMutex = remember { Mutex() }
     val showImages = visible
+    LaunchedEffect(visible) {
+        if (visible) {
+            actions.image.onRefreshLocalImageCapabilities()
+        }
+    }
     var imagePrompt by rememberSaveable { mutableStateOf("") }
     var imageValidationError by rememberSaveable { mutableStateOf<String?>(null) }
     var imageTaskModeName by rememberSaveable {
@@ -146,6 +152,8 @@ internal fun ChatImagesWorkspaceOverlay(
     var imageReferenceUrisJson by rememberSaveable { mutableStateOf("[]") }
     var imageIncreaseRefIndex by rememberSaveable { mutableStateOf(false) }
     var imageUseConvRotWeight by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    var imageQwenWeightVariant by rememberSaveable { mutableStateOf<String?>(null) }
+    var imageQwenBackendMode by rememberSaveable { mutableStateOf("auto") }
     var imageInputDimensionsUri by rememberSaveable { mutableStateOf<String?>(null) }
     var imageInputSourceWidth by rememberSaveable { mutableStateOf(0) }
     var imageInputSourceHeight by rememberSaveable { mutableStateOf(0) }
@@ -182,13 +190,7 @@ internal fun ChatImagesWorkspaceOverlay(
     var imageLoraDraftJson by rememberSaveable { mutableStateOf("[]") }
     var imageTextualInversionIdsJson by rememberSaveable { mutableStateOf("[]") }
     val imageTextualInversionTriggerById = remember { mutableStateMapOf<String, String>() }
-    var imageUltraFixEnabled by rememberSaveable { mutableStateOf(false) }
-    var imageUltraFixStrengthText by rememberSaveable { mutableStateOf("0.35") }
-    var imageUltraFixInversionStepsText by rememberSaveable { mutableStateOf("4") }
-    var imageUltraFixRefinementStepsText by rememberSaveable { mutableStateOf("10") }
-    var imageUltraFixTileSizeText by rememberSaveable { mutableStateOf("512") }
-    var imageUltraFixTileSizeExplicit by rememberSaveable { mutableStateOf(false) }
-    var imageUltraFixOverlapText by rememberSaveable { mutableStateOf("0.25") }
+    val ultraFixVars = rememberImagesWorkspaceUltraFixVars()
     var restoredImageParameterModelId by rememberSaveable { mutableStateOf<String?>(null) }
     var imageInputRestoreWarning by rememberSaveable { mutableStateOf<String?>(null) }
     var imageLoraRestoreWarning by rememberSaveable { mutableStateOf<String?>(null) }
@@ -259,7 +261,10 @@ internal fun ChatImagesWorkspaceOverlay(
         onTranslateImageNegativePrompt = actions.image.onTranslateImageNegativePrompt,
         onImportImageModel = actions.image.onImportImageModel,
         releaseGenerationImageGrantsIfCoordinatorIdle = actions.generation.releaseGenerationImageGrantsIfCoordinatorIdle,
-        onSelectImageModel = actions.image.onSelectImageModel,
+        onSelectImageModel = { modelId ->
+            actions.image.onSelectImageModel(modelId)
+            actions.image.onRefreshLocalImageCapabilities()
+        },
         onGenerateImagePrompt = actions.image.onGenerateImagePrompt,
         onCancelImageGeneration = actions.image.onCancelImageGeneration,
         onRetryImageGeneration = actions.image.onRetryImageGeneration,
@@ -270,6 +275,10 @@ internal fun ChatImagesWorkspaceOverlay(
         onDownloadRecommendedUpscaler = { presetId ->
             actions.image.onImportImageUpscaler("mca-upscaler-preset://$presetId")
         },
+        onDownloadOfficialViggleLora = actions.image.onDownloadOfficialViggleLora,
+        onDownloadOfficialLightX2vLora = actions.image.onDownloadOfficialLightX2vLora,
+        onDownloadQwenEditPack = actions.image.onDownloadQwenEditPack,
+        onDownloadQwenWeightVariant = actions.image.onDownloadQwenWeightVariant,
         onDeleteImageUpscaler = actions.image.onDeleteImageUpscaler,
         onUpscaleImageAsset = actions.image.onUpscaleImageAsset,
         onUpscaleExternalPhoto = actions.image.onUpscaleExternalPhoto,
@@ -346,6 +355,8 @@ internal fun ChatImagesWorkspaceOverlay(
         imageReferenceUrisJsonVar = ImagesWorkspaceBoundVar({ imageReferenceUrisJson }, { imageReferenceUrisJson = it }),
         imageIncreaseRefIndexVar = ImagesWorkspaceBoundVar({ imageIncreaseRefIndex }, { imageIncreaseRefIndex = it }),
         imageUseConvRotWeightVar = ImagesWorkspaceBoundVar({ imageUseConvRotWeight }, { imageUseConvRotWeight = it }),
+        imageQwenWeightVariantVar = ImagesWorkspaceBoundVar({ imageQwenWeightVariant }, { imageQwenWeightVariant = it }),
+        imageQwenBackendModeVar = ImagesWorkspaceBoundVar({ imageQwenBackendMode }, { imageQwenBackendMode = it }),
         imageInputDimensionsUriVar = ImagesWorkspaceBoundVar({ imageInputDimensionsUri }, { imageInputDimensionsUri = it }),
         imageInputSourceWidthVar = ImagesWorkspaceBoundVar({ imageInputSourceWidth }, { imageInputSourceWidth = it }),
         imageInputSourceHeightVar = ImagesWorkspaceBoundVar({ imageInputSourceHeight }, { imageInputSourceHeight = it }),
@@ -378,13 +389,13 @@ internal fun ChatImagesWorkspaceOverlay(
         imageSamplerVar = ImagesWorkspaceBoundVar({ imageSampler }, { imageSampler = it }),
         imageLoraDraftJsonVar = ImagesWorkspaceBoundVar({ imageLoraDraftJson }, { imageLoraDraftJson = it }),
         imageTextualInversionIdsJsonVar = ImagesWorkspaceBoundVar({ imageTextualInversionIdsJson }, { imageTextualInversionIdsJson = it }),
-        imageUltraFixEnabledVar = ImagesWorkspaceBoundVar({ imageUltraFixEnabled }, { imageUltraFixEnabled = it }),
-        imageUltraFixStrengthTextVar = ImagesWorkspaceBoundVar({ imageUltraFixStrengthText }, { imageUltraFixStrengthText = it }),
-        imageUltraFixInversionStepsTextVar = ImagesWorkspaceBoundVar({ imageUltraFixInversionStepsText }, { imageUltraFixInversionStepsText = it }),
-        imageUltraFixRefinementStepsTextVar = ImagesWorkspaceBoundVar({ imageUltraFixRefinementStepsText }, { imageUltraFixRefinementStepsText = it }),
-        imageUltraFixTileSizeTextVar = ImagesWorkspaceBoundVar({ imageUltraFixTileSizeText }, { imageUltraFixTileSizeText = it }),
-        imageUltraFixTileSizeExplicitVar = ImagesWorkspaceBoundVar({ imageUltraFixTileSizeExplicit }, { imageUltraFixTileSizeExplicit = it }),
-        imageUltraFixOverlapTextVar = ImagesWorkspaceBoundVar({ imageUltraFixOverlapText }, { imageUltraFixOverlapText = it }),
+        imageUltraFixEnabledVar = ultraFixVars.enabledVar,
+        imageUltraFixStrengthTextVar = ultraFixVars.strengthTextVar,
+        imageUltraFixInversionStepsTextVar = ultraFixVars.inversionStepsTextVar,
+        imageUltraFixRefinementStepsTextVar = ultraFixVars.refinementStepsTextVar,
+        imageUltraFixTileSizeTextVar = ultraFixVars.tileSizeTextVar,
+        imageUltraFixTileSizeExplicitVar = ultraFixVars.tileSizeExplicitVar,
+        imageUltraFixOverlapTextVar = ultraFixVars.overlapTextVar,
         restoredImageParameterModelIdVar = ImagesWorkspaceBoundVar({ restoredImageParameterModelId }, { restoredImageParameterModelId = it }),
         imageInputRestoreWarningVar = ImagesWorkspaceBoundVar({ imageInputRestoreWarning }, { imageInputRestoreWarning = it }),
         imageLoraRestoreWarningVar = ImagesWorkspaceBoundVar({ imageLoraRestoreWarning }, { imageLoraRestoreWarning = it }),
@@ -399,6 +410,38 @@ internal fun ChatImagesWorkspaceOverlay(
     ImagesWorkspaceMainPageSection(bindings)
     ChatImagesWorkspaceOverlayDialogs(bindings)
 }
+
+@Composable
+private fun rememberImagesWorkspaceUltraFixVars(): ImagesWorkspaceUltraFixVars {
+    var enabled by rememberSaveable { mutableStateOf(false) }
+    var strengthText by rememberSaveable { mutableStateOf("0.35") }
+    var inversionStepsText by rememberSaveable { mutableStateOf("4") }
+    var refinementStepsText by rememberSaveable { mutableStateOf("10") }
+    var tileSizeText by rememberSaveable { mutableStateOf("512") }
+    var tileSizeExplicit by rememberSaveable { mutableStateOf(false) }
+    var overlapText by rememberSaveable { mutableStateOf("0.25") }
+    return remember {
+        ImagesWorkspaceUltraFixVars(
+            enabledVar = ImagesWorkspaceBoundVar({ enabled }, { enabled = it }),
+            strengthTextVar = ImagesWorkspaceBoundVar({ strengthText }, { strengthText = it }),
+            inversionStepsTextVar = ImagesWorkspaceBoundVar({ inversionStepsText }, { inversionStepsText = it }),
+            refinementStepsTextVar = ImagesWorkspaceBoundVar({ refinementStepsText }, { refinementStepsText = it }),
+            tileSizeTextVar = ImagesWorkspaceBoundVar({ tileSizeText }, { tileSizeText = it }),
+            tileSizeExplicitVar = ImagesWorkspaceBoundVar({ tileSizeExplicit }, { tileSizeExplicit = it }),
+            overlapTextVar = ImagesWorkspaceBoundVar({ overlapText }, { overlapText = it }),
+        )
+    }
+}
+
+private class ImagesWorkspaceUltraFixVars(
+    val enabledVar: ImagesWorkspaceBoundVar<Boolean>,
+    val strengthTextVar: ImagesWorkspaceBoundVar<String>,
+    val inversionStepsTextVar: ImagesWorkspaceBoundVar<String>,
+    val refinementStepsTextVar: ImagesWorkspaceBoundVar<String>,
+    val tileSizeTextVar: ImagesWorkspaceBoundVar<String>,
+    val tileSizeExplicitVar: ImagesWorkspaceBoundVar<Boolean>,
+    val overlapTextVar: ImagesWorkspaceBoundVar<String>,
+)
 
 @Composable
 private fun ChatImagesWorkspaceOverlayDialogs(

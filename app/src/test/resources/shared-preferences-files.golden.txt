@@ -11,6 +11,8 @@ image_upscalers_v1
 mca.dsh.account.attempt
 mca_about_ui
 mca_agent_device_access
+mca_agent_kernel_diagnostics
+mca_agent_live_prefs
 mca_agent_mode
 mca_agent_network
 mca_agent_tool_approval
@@ -39,6 +41,7 @@ mca_model_generation_profiles_v1
 mca_model_storage_prefs
 mca_onboarding
 mca_speech
+mca_video_cloud_secrets
 mca_video_settings
 mca_web_search
 mca_web_search_diagnostics

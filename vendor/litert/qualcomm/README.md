@@ -2,27 +2,31 @@
 
 `jniLibs/arm64-v8a/libLiteRtDispatch_Qualcomm.so` and
 `jniLibs/arm64-v8a/libLiteRtCompilerPlugin_Qualcomm.so` are the official
-Qualcomm dispatch/compiler plugins from LiteRT `v2.2.0`'s
-`litert_npu_runtime_libraries_jit.zip` release asset. The dispatch/compiler
-plugin binaries are common across the Qualcomm variants; the staged QNN
-transport set below is the V81 build used for the SM8850 family. They were
-downloaded from:
+Qualcomm dispatch/compiler plugins from Google Maven
+`com.google.ai.edge.litert:litert-npu-runtime-qualcomm:2.5.0` (matching the
+`litert-ynnpack:2.5.0` / `litert-gpu:2.5.0` runtime pulled by
+`litertlm-android:0.21.0`, exporting `LiteRtDispatchQueryInterface`).
 
-`https://github.com/google-ai-edge/LiteRT/releases/download/v2.2.0/litert_npu_runtime_libraries_jit.zip`
+`https://dl.google.com/dl/android/maven2/com/google/ai/edge/litert/litert-npu-runtime-qualcomm/2.5.0/litert-npu-runtime-qualcomm-2.5.0.aar`
 
 The vendored plugin SHA-256 is:
 
-`c4abfff6c99ec218f545415a81a2a03a3ee3e21df2ea911902d6b7bbfeda80bf`
+`fd9bf0a5f08ead80557e8a51f29381abdec750e3db49f18985354a0b5cde126e`
 
 The compiler plugin SHA-256 is:
 
-`425e5caf007f834748c6bf67aff265d7e21512a01910f219fab6b7749ef57732`
+`bf201f63d202f0a162ea4e8526691b18b67f7e1b657cdb33215925bd2d5b5b98`
+
+The APK stores dispatch, QNN HTP and QNN System once in
+`assets/litert-qualcomm/arm64-v8a`. The build compares these files byte for
+byte across the vendored sets. Each transport keeps its own Stub/Skel pair.
+The runtime stages and verifies the complete set in its private directory.
 
 The app-private `runtime-assets` tree follows the five-file Qualcomm layout
 used by the Edge Gallery APKs (dispatch, QNN system/HTP, and the matching HTP
 Stub/Skel pair). Its QNN/HTP binaries are the matching QAIRT 2.47 set; the
-dispatch binary is the LiteRT v2.2.0 build paired with this app's LiteRT-LM
-0.16.x runtime. Precompiled Qualcomm models require only dispatch plus the
+dispatch binary is the LiteRT 2.5.0 build paired with this app's LiteRT-LM
+0.21.0 runtime. Precompiled Qualcomm models require only dispatch plus the
 coherent QNN/HTP set. The compiler plugin is optional: when a caller provides
 it in the selected variant directory, or once in the generic V81 asset root,
 the stager carries it into the private directory; the production APK sync

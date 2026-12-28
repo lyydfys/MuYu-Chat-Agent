@@ -42,6 +42,8 @@ class AgentExtendedToolArgumentNormalizer(
             when (descriptor.toolKey) {
                 WORKSPACE_WRITE_TEXT -> normalizeWriteText(fields)
                 WORKSPACE_EDIT_TEXT -> normalizeEditText(fields)
+                WORKSPACE_INDEX_SEARCH -> normalizeIndexSearch(fields)
+                WORKSPACE_EDIT_BATCH -> normalizeEditBatch(fields)
                 HTTP_GET -> normalizeHttpGet(fields)
                 WEB_FETCH -> normalizeWebFetch(fields)
                 TERMINAL_EXEC -> normalizeTerminalExec(fields)
@@ -96,6 +98,169 @@ class AgentExtendedToolArgumentNormalizer(
             logicalPaths = listOf(path),
             expectedOldHash = expectedOldHash
         )
+    }
+
+    private fun normalizeIndexSearch(fields: Map<String, AgentArgValue>): AgentArgumentNormalization {
+        requireOnly(fields, setOf("query", "maxCandidates", "maxExcerptChars", "roots", "recentPaths"))
+        val query = requiredText(fields, "query")
+        if (query.isEmpty() || query.length > WorkspaceIndexSearchTool.MAX_QUERY_CHARS || query.any { it < ' ' }) {
+            fail("Search query must be 1..${WorkspaceIndexSearchTool.MAX_QUERY_CHARS} chars without control characters.")
+        }
+        val maxCandidates = optionalInteger(fields, "maxCandidates", 20L, 1L, 100L)
+        val maxExcerptChars = optionalInteger(fields, "maxExcerptChars", 200L, 16L, 500L)
+        val roots = parseReadPaths(
+            fields,
+            "roots",
+            listOf(AgentLogicalPaths.INPUTS_ROOT, AgentLogicalPaths.ARTIFACTS_ROOT),
+            1,
+            8
+        ).distinct().sorted()
+        val recentPaths = parseReadPaths(fields, "recentPaths", emptyList(), 0, 32).distinct()
+        val out = linkedMapOf<String, AgentArgValue>(
+            "query" to AgentArgValue.Text(query),
+            "maxCandidates" to AgentArgValue.Integer(maxCandidates),
+            "maxExcerptChars" to AgentArgValue.Integer(maxExcerptChars),
+            "roots" to AgentArgValue.ListValue(roots.map(AgentArgValue::Text))
+        )
+        if (fields.containsKey("recentPaths")) {
+            out["recentPaths"] = AgentArgValue.ListValue(recentPaths.map(AgentArgValue::Text))
+        }
+        return normalized(out, logicalPaths = roots, expectedOldHash = null)
+    }
+
+    private fun normalizeEditBatch(fields: Map<String, AgentArgValue>): AgentArgumentNormalization {
+        requireOnly(
+            fields,
+            setOf("mode", "edits", "expectedChangeSetHash", "expectedWorkspaceId", "changeSetHash", "rollbackEntries")
+        )
+        val mode = requiredText(fields, "mode")
+        val out = LinkedHashMap<String, AgentArgValue>()
+        out["mode"] = AgentArgValue.Text(mode)
+        if (fields.containsKey("expectedWorkspaceId")) {
+            val ws = requiredText(fields, "expectedWorkspaceId")
+            if (ws.isEmpty() || ws.length > WorkspaceEditBatchTool.MAX_WORKSPACE_ID_CHARS) {
+                fail("expectedWorkspaceId must be 1..${WorkspaceEditBatchTool.MAX_WORKSPACE_ID_CHARS} chars.")
+            }
+            out["expectedWorkspaceId"] = AgentArgValue.Text(ws)
+        }
+        val logicalPaths = when (mode) {
+            "preview", "apply" -> {
+                if (fields.containsKey("changeSetHash") || fields.containsKey("rollbackEntries")) {
+                    fail("Unexpected rollback field for edit_batch mode '$mode'.")
+                }
+                if (mode == "apply") {
+                    if (!fields.containsKey("expectedWorkspaceId")) {
+                        fail("mode='apply' requires expectedWorkspaceId.")
+                    }
+                    out["expectedChangeSetHash"] = AgentArgValue.Text(requiredHash(fields, "expectedChangeSetHash"))
+                } else if (fields.containsKey("expectedChangeSetHash")) {
+                    fail("expectedChangeSetHash is not allowed in preview mode.")
+                }
+                val arr = (fields["edits"] as? AgentArgValue.ListValue) ?: fail("edits must be an array.")
+                if (arr.items.isEmpty() || arr.items.size > WorkspaceEditBatchTool.MAX_FILES_PER_BATCH) {
+                    fail("edits must contain 1..${WorkspaceEditBatchTool.MAX_FILES_PER_BATCH} entries.")
+                }
+                val normalizedEdits = ArrayList<AgentArgValue>(arr.items.size)
+                val paths = ArrayList<String>(arr.items.size)
+                for (item in arr.items) {
+                    val obj = (item as? AgentArgValue.ObjValue)?.fields ?: fail("Each edit entry must be an object.")
+                    requireOnly(
+                        obj,
+                        setOf("path", "expectedOldHash", "oldText", "newText", "expectedNewHash", "lineStart", "lineEnd")
+                    )
+                    val p = writePath(requiredText(obj, "path"))
+                    paths += p
+                    val e = linkedMapOf<String, AgentArgValue>(
+                        "path" to AgentArgValue.Text(p),
+                        "expectedOldHash" to AgentArgValue.Text(requiredHash(obj, "expectedOldHash")),
+                        "oldText" to AgentArgValue.Text(requiredText(obj, "oldText")),
+                        "newText" to AgentArgValue.Text(requiredText(obj, "newText"))
+                    )
+                    if (obj.containsKey("expectedNewHash")) {
+                        e["expectedNewHash"] = AgentArgValue.Text(requiredHash(obj, "expectedNewHash"))
+                    }
+                    if (obj.containsKey("lineStart") != obj.containsKey("lineEnd")) {
+                        fail("lineStart and lineEnd must be paired.")
+                    }
+                    if (obj.containsKey("lineStart")) {
+                        e["lineStart"] = obj.getValue("lineStart")
+                        e["lineEnd"] = obj.getValue("lineEnd")
+                    }
+                    normalizedEdits += AgentArgValue.ObjValue(e)
+                }
+                out["edits"] = AgentArgValue.ListValue(normalizedEdits)
+                paths.distinct().sorted()
+            }
+            "rollback" -> {
+                if (fields.containsKey("edits") || fields.containsKey("expectedChangeSetHash")) {
+                    fail("Unexpected edit field for edit_batch mode 'rollback'.")
+                }
+                out["changeSetHash"] = AgentArgValue.Text(requiredHash(fields, "changeSetHash"))
+                val arr = (fields["rollbackEntries"] as? AgentArgValue.ListValue)
+                    ?: fail("rollbackEntries must be an array.")
+                if (arr.items.isEmpty() || arr.items.size > WorkspaceEditBatchTool.MAX_FILES_PER_BATCH) {
+                    fail("rollbackEntries must contain 1..${WorkspaceEditBatchTool.MAX_FILES_PER_BATCH} entries.")
+                }
+                val normalizedEntries = ArrayList<AgentArgValue>(arr.items.size)
+                val paths = ArrayList<String>(arr.items.size)
+                for (item in arr.items) {
+                    val obj = (item as? AgentArgValue.ObjValue)?.fields
+                        ?: fail("Each rollback entry must be an object.")
+                    requireOnly(
+                        obj,
+                        setOf("path", "expectedAppliedHash", "originalSha256", "originalContent", "backupPath")
+                    )
+                    val p = writePath(requiredText(obj, "path"))
+                    paths += p
+                    val hasInline = obj.containsKey("originalContent")
+                    val hasBackup = obj.containsKey("backupPath")
+                    if (hasInline == hasBackup) {
+                        fail("Rollback entry must supply exactly one of originalContent or backupPath.")
+                    }
+                    val e = linkedMapOf<String, AgentArgValue>(
+                        "path" to AgentArgValue.Text(p),
+                        "expectedAppliedHash" to AgentArgValue.Text(requiredHash(obj, "expectedAppliedHash")),
+                        "originalSha256" to AgentArgValue.Text(requiredHash(obj, "originalSha256"))
+                    )
+                    if (hasInline) {
+                        e["originalContent"] = AgentArgValue.Text(requiredText(obj, "originalContent"))
+                    } else {
+                        val bp = when (val r = AgentLogicalPaths.normalizeReadPath(requiredText(obj, "backupPath"))) {
+                            is AgentPathResult.Valid -> r.path
+                            is AgentPathResult.Invalid -> throw FieldFailure(r.error)
+                        }
+                        paths += bp
+                        e["backupPath"] = AgentArgValue.Text(bp)
+                    }
+                    normalizedEntries += AgentArgValue.ObjValue(e)
+                }
+                out["rollbackEntries"] = AgentArgValue.ListValue(normalizedEntries)
+                paths.distinct().sorted()
+            }
+            else -> fail("mode must be one of: preview, apply, rollback.")
+        }
+        return normalized(out, logicalPaths = logicalPaths, expectedOldHash = null)
+    }
+
+    private fun parseReadPaths(
+        fields: Map<String, AgentArgValue>,
+        key: String,
+        default: List<String>,
+        minSize: Int,
+        maxSize: Int
+    ): List<String> {
+        val raw = fields[key] ?: return default
+        val arr = (raw as? AgentArgValue.ListValue) ?: fail("$key must be an array.")
+        if (arr.items.size < minSize || arr.items.size > maxSize) {
+            fail("$key must contain $minSize..$maxSize entries.")
+        }
+        return arr.items.map { item ->
+            val text = (item as? AgentArgValue.Text)?.value ?: fail("$key entries must be strings.")
+            when (val r = AgentLogicalPaths.normalizeReadPath(text)) {
+                is AgentPathResult.Valid -> r.path
+                is AgentPathResult.Invalid -> throw FieldFailure(r.error)
+            }
+        }
     }
 
     private fun normalizeHttpGet(fields: Map<String, AgentArgValue>): AgentArgumentNormalization {
@@ -242,7 +407,7 @@ class AgentExtendedToolArgumentNormalizer(
 
     private fun requiredHash(fields: Map<String, AgentArgValue>, key: String): String {
         val text = requiredText(fields, key)
-        if (!SHA256_HEX.matches(text)) fail("expectedOldHash must be a lowercase SHA-256 string.")
+        if (!SHA256_HEX.matches(text)) fail("$key must be a lowercase SHA-256 string.")
         return text
     }
 
@@ -258,11 +423,21 @@ class AgentExtendedToolArgumentNormalizer(
     companion object {
         const val WORKSPACE_WRITE_TEXT: String = "workspace.write_text"
         const val WORKSPACE_EDIT_TEXT: String = "workspace.edit_text"
+        const val WORKSPACE_INDEX_SEARCH: String = WorkspaceIndexSearchTool.TOOL_KEY
+        const val WORKSPACE_EDIT_BATCH: String = WorkspaceEditBatchTool.TOOL_KEY
         const val HTTP_GET: String = "http.get"
         const val TERMINAL_EXEC: String = "terminal.exec"
         const val WEB_FETCH: String = "web.fetch"
 
-        private val KEYS = setOf(WORKSPACE_WRITE_TEXT, WORKSPACE_EDIT_TEXT, HTTP_GET, TERMINAL_EXEC, WEB_FETCH)
+        private val KEYS = setOf(
+            WORKSPACE_WRITE_TEXT,
+            WORKSPACE_EDIT_TEXT,
+            WORKSPACE_INDEX_SEARCH,
+            WORKSPACE_EDIT_BATCH,
+            HTTP_GET,
+            TERMINAL_EXEC,
+            WEB_FETCH
+        )
 
         private const val FIELD_PATH = "path"
         private const val FIELD_CONTENT = "content"

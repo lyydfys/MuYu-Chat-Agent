@@ -22,6 +22,8 @@ internal sealed interface AgentArgValue {
     data object Null : AgentArgValue
 
     data class ListValue(val items: kotlin.collections.List<AgentArgValue>) : AgentArgValue
+
+    data class ObjValue(val fields: Map<String, AgentArgValue>) : AgentArgValue
 }
 
 internal sealed interface AgentArgumentsParse {
@@ -118,6 +120,7 @@ internal object AgentCanonicalJson {
                 }
                 builder.append(']')
             }
+            is AgentArgValue.ObjValue -> writeObject(builder, value.fields)
         }
     }
 

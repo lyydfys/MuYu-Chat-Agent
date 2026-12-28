@@ -7,6 +7,20 @@ import com.muyuchat.core.agent.runtime.AgentDecodeResult
 import com.muyuchat.core.agent.runtime.AgentJsonParseResult
 import com.muyuchat.core.agent.runtime.AgentJsonValue
 import com.muyuchat.core.agent.runtime.StrictJsonCodec
+import kotlinx.coroutines.CancellationException
+
+/** Decision returned by an optional pre-scanner run before [PromptedV1Decoder]'s strict parser. */
+enum class ProtocolPreScanAction {
+    PROCEED,
+    REJECT_INVALID,
+    WAIT_INCOMPLETE
+}
+
+/** Pre-scanner verdict. It can reject hard syntax/limit failures early, never accept a message. */
+data class ProtocolPreScanDecision(
+    val action: ProtocolPreScanAction,
+    val errorCode: String? = null
+)
 
 /**
  * PROMPTED_V1 control decoder.
@@ -23,13 +37,39 @@ import com.muyuchat.core.agent.runtime.StrictJsonCodec
  */
 class PromptedV1Decoder(
     availableToolKeys: () -> Set<String>,
-    private val codec: StrictJsonCodec = StrictAgentJsonCodec()
+    private val codec: StrictJsonCodec = StrictAgentJsonCodec(),
+    /**
+     * Optional pure observer hook invoked with `(rawText, acceptedByStrictDecoder)` after strict
+     * decoding completes. Null keeps decoding behavior completely unchanged, and the hook can
+     * never bypass or alter the strict decoder result.
+     */
+    private val scanObserver: ((String, Boolean) -> Unit)? = null,
+    /**
+     * Optional pure pre-scanner invoked before strict parsing. Returning [ProtocolPreScanAction.REJECT_INVALID]
+     * with a recognized hard syntax/limit error code short-circuits directly to [AgentDecodeResult.Rejected].
+     * It can never accept input; strict decoding remains the sole acceptance gate.
+     */
+    private val protocolPreScanner: ((rawText: String, ended: Boolean) -> ProtocolPreScanDecision)? = null
 ) : AgentControlDecoder {
 
     private val toolKeySource: () -> Set<String> = availableToolKeys
 
     override fun decode(visibleText: String): AgentDecodeResult {
-        val result = decodeOnce(visibleText)
+        val preScan = runPreScanner(visibleText)
+        val preScanError = preScan?.takeIf {
+            it.action == ProtocolPreScanAction.REJECT_INVALID &&
+                it.errorCode in HARD_PRE_SCAN_ERROR_CODES
+        }?.errorCode
+        val result = if (preScanError != null) {
+            reject(
+                toolKeys = toolKeySource().toSet(),
+                code = preScanError,
+                message = "Rejected before parse by protocol pre-scanner: $preScanError."
+            )
+        } else {
+            decodeOnce(visibleText)
+        }
+        notifyScanObserver(visibleText, result is AgentDecodeResult.Accepted)
         // 弱模型需要看见自己写了什么才可能改对：拒绝时把原文（有界）塞进修复提示。
         return if (result is AgentDecodeResult.Rejected) {
             result.copy(
@@ -43,6 +83,28 @@ class PromptedV1Decoder(
             )
         } else {
             result
+        }
+    }
+
+    private fun runPreScanner(rawText: String): ProtocolPreScanDecision? {
+        val scanner = protocolPreScanner ?: return null
+        return try {
+            scanner(rawText, true)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun notifyScanObserver(rawText: String, accepted: Boolean) {
+        val observer = scanObserver ?: return
+        try {
+            observer(rawText, accepted)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
+            // Best-effort observer must never bypass or abort strict decoding.
         }
     }
 
@@ -350,4 +412,16 @@ class PromptedV1Decoder(
         .take(64)
         .map { if (it.isISOControl()) ' ' else it }
         .joinToString("")
+
+    private companion object {
+        val HARD_PRE_SCAN_ERROR_CODES = setOf(
+            "CONCATENATED_JSON",
+            "DUPLICATE_KEY",
+            "TRAILING_GARBAGE",
+            "INVALID_UTF8",
+            "PAYLOAD_LIMIT_EXCEEDED",
+            "DEPTH_LIMIT_EXCEEDED",
+            "EMPTY_INPUT"
+        )
+    }
 }

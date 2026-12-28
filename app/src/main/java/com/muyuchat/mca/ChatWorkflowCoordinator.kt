@@ -326,6 +326,35 @@ internal class ChatWorkflowCoordinator(
                         }
                         persistConversationMutation(committed.chatSessions, rollback, true)?.join()
                         userTurnPersisted = true
+                    },
+                    onLocalL0Answer = { answer ->
+                        val occurredAt = System.currentTimeMillis()
+                        val assistantMessage = ChatMessage(
+                            role = Role.ASSISTANT,
+                            content = answer
+                        )
+                        val rollback = store.current.conversationMutationRollbackState()
+                        val committed = store.updateAndGet {
+                            val active = it.activeChatSessionId == sessionIdForTurn
+                            val previous = it.chatSessions.firstOrNull { record -> record.id == sessionIdForTurn }
+                            if (!active && previous == null && state.activeChatSessionId != null) {
+                                return@updateAndGet it
+                            }
+                            val history = if (active) it.messages else previous?.messages ?: state.messages
+                            val messages = history + assistantMessage
+                            val sessions = it.chatSessions.upsertSessionFor(
+                                state = state,
+                                sessionId = sessionIdForTurn,
+                                messages = messages,
+                                assistantId = state.selectedAssistantId,
+                                modelMode = state.selectedChatBackend.bindingValue(),
+                                modelId = state.currentChatModelId(),
+                                occurredAt = occurredAt
+                            )
+                            if (!active) it.copy(chatSessions = sessions)
+                            else it.copy(messages = messages, chatSessions = sessions)
+                        }
+                        persistConversationMutation(committed.chatSessions, rollback, true)?.join()
                     }
                 )
                 android.util.Log.w(
@@ -333,8 +362,14 @@ internal class ChatWorkflowCoordinator(
                     "startRun returned after " + (System.currentTimeMillis() - sendTappedAt) +
                         "ms, runId=" + (submission.runId ?: "<null>")
                 )
-                if (store.current.activeChatSessionId == sessionIdForTurn) {
-                    viewModel.noteAgentRunStarted(submission.runId)
+                val submittedRunId = submission.runId
+                if (!submittedRunId.isNullOrBlank()) {
+                    viewModel.noteAgentRunStarted(
+                        runId = submittedRunId,
+                        chatSessionId = sessionIdForTurn,
+                        priorityBucket = 3,
+                        isQueued = true
+                    )
                 }
                 val failure = submission.failure
                 if (failure != null) {

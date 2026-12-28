@@ -9,6 +9,7 @@ import com.muyuchat.core.agent.contract.AgentToolSideEffect
 import com.muyuchat.core.agent.contract.FrozenToolCommand
 import com.muyuchat.mca.agent.live.AgentFastGuiPolicy
 import com.muyuchat.mca.agent.live.AgentLiveController
+import com.muyuchat.mca.agent.live.AgentTaskExecutionPolicy
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -34,7 +35,25 @@ import org.json.JSONObject
  */
 class AgentScreenTool(
     private val port: AgentScreenPort,
-    private val preferVirtual: () -> Boolean? = { null }
+    private val preferVirtual: () -> Boolean? = { null },
+    private val taskPolicy: () -> AgentTaskExecutionPolicy? = { null },
+    /**
+     * Per-run policy resolver so concurrent runs on one shared catalog never clobber each other's
+     * frozen execution surface. Takes strict precedence over [taskPolicy] and [preferVirtual].
+     */
+    private val taskPolicyForRun: ((String) -> AgentTaskExecutionPolicy?)? = null,
+    /** Classifies mutating actions whose UNKNOWN post-action verification must halt immediately. */
+    private val sideEffectClassifier: (AgentScreenAction) -> Boolean = ::defaultIsSideEffectingAction,
+    /**
+     * Optional callback invoked whenever a call fails with `EXECUTION_SURFACE_MISMATCH`, allowing
+     * the host to publish the explicit 3-button confirmation prompt.
+     */
+    private val onSurfaceMismatch: ((
+        runId: String,
+        requestedSurface: String,
+        reason: String,
+        canOfferMainScreenSwitch: Boolean
+    ) -> Unit)? = null
 ) : AgentToolExecutor,
     com.muyuchat.core.agent.runtime.run.AgentTypedScopeSource {
 
@@ -85,17 +104,37 @@ class AgentScreenTool(
                     "SCREEN_ARGUMENTS_INVALID",
                     "The screen tool needs a supported action and its matching fields."
                 )
-            if (preferVirtual() == true) {
-                return@runBuiltInTool AgentToolResults.failure(
-                    command, descriptor, "EXECUTION_SURFACE_MISMATCH",
-                    "Background screen selected. Use device.virtual_screen or ask the user to switch to the main screen."
+            val frozenPolicy = taskPolicyForRun?.invoke(context.runId) ?: taskPolicy()
+            val isVirtualPreferred = frozenPolicy?.preferVirtualScreen ?: preferVirtual()
+            if (isVirtualPreferred == true) {
+                val reason = "Background virtual screen selected for this task; " +
+                    "use device.virtual_screen or ask the user to switch to the main screen."
+                onSurfaceMismatch?.invoke(context.runId, "virtual_screen", reason, true)
+                return@runBuiltInTool surfaceMismatchFailure(
+                    command = command,
+                    descriptor = descriptor,
+                    requestedSurface = "virtual_screen",
+                    canOfferMainScreenSwitch = true,
+                    reason = reason,
+                    guiOutcome = GuiActionOutcome.TAKEOVER_REQUIRED.name
                 )
             }
             emitLiveScreenFeedback(context.runId, action)
-            when (val outcome = port.act(action)) {
+            val outcome = port.actInSession(
+                sessionKey = context.runId,
+                action = action,
+                expectedCondition = derivePostcondition(action),
+                isSideEffecting = sideEffectClassifier(action),
+                goal = deriveGoal(action)
+            )
+            when (outcome) {
                 is AgentScreenOutcome.Observed -> {
                     val skipImageForFastGui = action is AgentScreenAction.ReadScreen &&
-                        AgentFastGuiPolicy.shouldSkipFallbackScreenshot(outcome.text)
+                        if (frozenPolicy != null) {
+                            AgentFastGuiPolicy.shouldSkipFallbackScreenshot(outcome.text, frozenPolicy)
+                        } else {
+                            AgentFastGuiPolicy.shouldSkipFallbackScreenshot(outcome.text)
+                        }
                     val image = if (skipImageForFastGui) {
                         null
                     } else {
@@ -121,6 +160,18 @@ class AgentScreenTool(
                                 data.put("fastGuiTextOnly", true)
                             } else if (outcome.imageDataUrl != null) {
                                 data.put("imageDropped", true)
+                            }
+                            outcome.guiMeta?.let { meta ->
+                                data.put("guiOutcome", meta.outcome.name)
+                                    .put("guiDirective", meta.directive.name)
+                                    .put("noProgressCount", meta.noProgressCount)
+                                    .put("cycleDetected", meta.cycleDetected)
+                                    .put("pageChanged", meta.pageChanged)
+                                    .put("pageSignature", meta.pageSignature)
+                                    .put(
+                                        "evidenceIndices",
+                                        JSONArray().apply { meta.evidenceIndices.forEach(::put) }
+                                    )
                             }
                         },
                         // Second safety net: if the persisted envelope is still over its own cap,
@@ -148,7 +199,7 @@ class AgentScreenTool(
                 is AgentScreenOutcome.Failed -> AgentToolResults.failure(
                     command,
                     descriptor,
-                    AgentScreenErrors.SCREEN_UNAVAILABLE,
+                    AgentScreenErrors.codeForFailure(outcome.reason),
                     outcome.reason
                 )
             }
@@ -171,7 +222,8 @@ class AgentScreenTool(
                 AgentLiveController.notifyAgentAction(runId, "正在输入文本…")
             is AgentScreenAction.Scroll -> {
                 val dir = if (action.forward) "向下滚动页面" else "向上滚动页面"
-                AgentLiveController.notifyAgentAction(runId, dir)
+                val suffix = action.regionHint?.takeIf { it.isNotBlank() }?.let { "（$it）" }.orEmpty()
+                AgentLiveController.notifyAgentAction(runId, dir + suffix)
                 AgentLiveController.highlightScroll(action.forward)
             }
             is AgentScreenAction.GlobalBack ->
@@ -196,10 +248,7 @@ class AgentScreenTool(
             )
 
             "input" -> AgentScreenAction.InputText(root.optString("text"))
-            "scroll" -> AgentScreenAction.Scroll(
-                forward = root.optBoolean("forward", true),
-                distance = root.optInt("distance", 0)
-            )
+            "scroll" -> parseScroll(root)
 
             "back" -> AgentScreenAction.GlobalBack
             "home" -> AgentScreenAction.GlobalHome
@@ -210,6 +259,46 @@ class AgentScreenTool(
                 if (action.isEmpty()) null else AgentScreenAction.Rejected("unknown action '$action'")
             }
         }.takeIf { it !is AgentScreenAction.Rejected }
+    }
+
+    private fun parseScroll(root: JSONObject): AgentScreenAction.Scroll {
+        val targetBounds = root.optJSONObject("targetBounds")?.let { obj ->
+            val x = obj.optInt("x", -1)
+            val y = obj.optInt("y", -1)
+            val w = obj.optInt("w", 0)
+            val h = obj.optInt("h", 0)
+            if (x >= 0 && y >= 0 && w > 0 && h > 0) {
+                com.muyuchat.core.dsh.a11y.policy.A11yRect(x, y, w, h)
+            } else {
+                null
+            }
+        }
+        val regionHint = root.optString("regionHint")
+            .ifBlank { root.optString("region") }
+            .trim()
+            .lowercase()
+            .takeIf { it.isNotEmpty() && it.length <= MAX_REGION_HINT_CHARS }
+        val containerIndex = if (root.has("containerIndex") && !root.isNull("containerIndex")) {
+            root.optInt("containerIndex", -1).takeIf { it >= 0 }
+        } else {
+            null
+        }
+        val hintsArray = root.optJSONArray("hints")
+        val targetHints = if (hintsArray != null) {
+            (0 until minOf(hintsArray.length(), MAX_SCROLL_HINTS)).mapNotNull { idx ->
+                hintsArray.optString(idx).trim().takeIf { it.isNotEmpty() && it.length <= MAX_SCROLL_HINT_CHARS }
+            }
+        } else {
+            emptyList()
+        }
+        return AgentScreenAction.Scroll(
+            forward = root.optBoolean("forward", true),
+            distance = root.optInt("distance", 0),
+            targetBounds = targetBounds,
+            regionHint = regionHint,
+            containerIndex = containerIndex,
+            targetHints = targetHints
+        )
     }
 
     companion object {
@@ -265,8 +354,39 @@ class AgentScreenTool(
                     .put("text", JSONObject().put("type", "string").put("maxLength", MAX_TEXT_CHARS))
                     .put("forward", JSONObject().put("type", "boolean"))
                     .put("distance", JSONObject().put("type", "integer").put("minimum", 0))
+                    .put(
+                        "targetBounds",
+                        JSONObject()
+                            .put("type", "object")
+                            .put("additionalProperties", false)
+                            .put("required", JSONArray().put("x").put("y").put("w").put("h"))
+                            .put(
+                                "properties",
+                                JSONObject()
+                                    .put("x", JSONObject().put("type", "integer").put("minimum", 0))
+                                    .put("y", JSONObject().put("type", "integer").put("minimum", 0))
+                                    .put("w", JSONObject().put("type", "integer").put("minimum", 1))
+                                    .put("h", JSONObject().put("type", "integer").put("minimum", 1))
+                            )
+                    )
+                    .put("regionHint", JSONObject().put("type", "string").put("maxLength", MAX_REGION_HINT_CHARS))
+                    .put("containerIndex", JSONObject().put("type", "integer").put("minimum", 0))
+                    .put(
+                        "hints",
+                        JSONObject()
+                            .put("type", "array")
+                            .put("maxItems", MAX_SCROLL_HINTS)
+                            .put(
+                                "items",
+                                JSONObject().put("type", "string").put("maxLength", MAX_SCROLL_HINT_CHARS)
+                            )
+                    )
             )
         )
+
+        private const val MAX_REGION_HINT_CHARS: Int = 32
+        private const val MAX_SCROLL_HINTS: Int = 12
+        private const val MAX_SCROLL_HINT_CHARS: Int = 64
 
         val DESCRIPTOR: AgentToolDescriptor = AgentToolDescriptor(
             toolKey = TOOL_KEY,
@@ -289,6 +409,18 @@ class AgentScreenTool(
     }
 }
 
+/** Structured Fast GUI 3.0 metadata attached to [AgentScreenOutcome.Observed]. */
+data class GuiOutcomeMeta(
+    val outcome: GuiActionOutcome,
+    val directive: RecoveryDirective,
+    val noProgressCount: Int,
+    val cycleDetected: Boolean,
+    val pageChanged: Boolean,
+    val pageSignature: String,
+    val evidenceIndices: List<Int>,
+    val reason: String
+)
+
 /** Outcomes the screen port may report; [Observed] carries the model-facing text. */
 sealed interface AgentScreenOutcome {
     /**
@@ -299,7 +431,12 @@ sealed interface AgentScreenOutcome {
      *   Null is normal: the visual half is a best-effort extra, and its absence never turns a
      *   readable screen into a failure.
      */
-    data class Observed(val text: String, val imageDataUrl: String? = null) : AgentScreenOutcome
+    data class Observed(
+        val text: String,
+        val imageDataUrl: String? = null,
+        val skipTransitionTracking: Boolean = false,
+        val guiMeta: GuiOutcomeMeta? = null
+    ) : AgentScreenOutcome
     data object ServiceDisabled : AgentScreenOutcome
     data class Failed(val reason: String) : AgentScreenOutcome
 }
@@ -324,7 +461,14 @@ sealed interface AgentScreenAction {
     data object ReadScreenshot : AgentScreenAction
     data class Tap(val x: Int, val y: Int, val text: String) : AgentScreenAction
     data class InputText(val text: String) : AgentScreenAction
-    data class Scroll(val forward: Boolean, val distance: Int) : AgentScreenAction
+    data class Scroll(
+        val forward: Boolean,
+        val distance: Int = 0,
+        val targetBounds: com.muyuchat.core.dsh.a11y.policy.A11yRect? = null,
+        val regionHint: String? = null,
+        val containerIndex: Int? = null,
+        val targetHints: List<String> = emptyList()
+    ) : AgentScreenAction
     data object GlobalBack : AgentScreenAction
     data object GlobalHome : AgentScreenAction
 
@@ -343,6 +487,26 @@ sealed interface AgentScreenAction {
 object AgentScreenErrors {
     const val SERVICE_DISABLED: String = "SCREEN_SERVICE_DISABLED"
     const val SCREEN_UNAVAILABLE: String = "SCREEN_UNAVAILABLE"
+
+    /** Preserves explicit structured failure reasons without collapsing every error into unavailable. */
+    fun codeForFailure(reason: String): String {
+        val clean = reason.trim()
+        val lower = clean.lowercase()
+        return when {
+            lower.contains("launch_did_not_change_foreground") -> "LAUNCH_DID_NOT_CHANGE_FOREGROUND"
+            lower.contains("invalid_launch_target") -> "INVALID_LAUNCH_TARGET"
+            lower.contains("app_not_found") || lower.contains("no launchable") || lower.contains("not installed") ||
+                lower.contains("找不到应用") || lower.contains("没有可启动") || lower.contains("未安装") ->
+                "APP_NOT_FOUND"
+            lower.contains("nothing on this screen can scroll") || lower.contains("no scrollable") ||
+                lower.contains("cannot scroll") ->
+                "SCROLL_NOT_AVAILABLE"
+            lower.contains("permission") || lower.contains("denied") -> "SCREEN_PERMISSION_DENIED"
+            lower.contains("timeout") || lower.contains("timed out") -> "SCREEN_TIMEOUT"
+            lower.contains("stale") -> "SCREEN_STALE"
+            else -> SCREEN_UNAVAILABLE
+        }
+    }
 }
 
 /**
@@ -353,4 +517,116 @@ object AgentScreenErrors {
  */
 fun interface AgentScreenPort {
     suspend fun act(action: AgentScreenAction): AgentScreenOutcome
+
+    suspend fun actInSession(
+        sessionKey: String,
+        action: AgentScreenAction,
+        expectedCondition: ScreenActionCondition?,
+        isSideEffecting: Boolean,
+        goal: String
+    ): AgentScreenOutcome = act(action)
+
+    fun closeSession(sessionKey: String) {}
 }
+
+internal fun surfaceMismatchFailure(
+    command: FrozenToolCommand,
+    descriptor: AgentToolDescriptor,
+    requestedSurface: String,
+    canOfferMainScreenSwitch: Boolean,
+    reason: String,
+    guiOutcome: String? = null
+): AgentToolResult {
+    val data = JSONObject()
+        .put("requestedSurface", requestedSurface)
+        .put("canOfferMainScreenSwitch", canOfferMainScreenSwitch)
+        .put("reason", reason)
+        .also { if (guiOutcome != null) it.put("guiOutcome", guiOutcome) }
+    val envelope = JSONObject()
+        .put("schemaVersion", AgentToolResults.TOOL_RESULT_SCHEMA_VERSION)
+        .put("invocationId", command.invocationId)
+        .put("toolKey", descriptor.toolKey)
+        .put("toolVersion", descriptor.version)
+        .put("ok", false)
+        .put("status", com.muyuchat.core.agent.contract.AgentToolResultStatus.FAILED.name)
+        .put("summary", reason)
+        .put("data", data)
+        .put("artifactRefs", JSONArray())
+        .put("truncated", false)
+        .put("errorCode", "EXECUTION_SURFACE_MISMATCH")
+        .put("possibleSideEffects", false)
+        .put("fullResultRef", JSONObject.NULL)
+    return AgentToolResult(
+        status = com.muyuchat.core.agent.contract.AgentToolResultStatus.FAILED,
+        summary = reason,
+        dataJson = AgentToolJson.canonical(envelope),
+        artifactIds = emptyList(),
+        truncated = false,
+        errorCode = "EXECUTION_SURFACE_MISMATCH",
+        possibleSideEffects = false,
+        fullResultRef = null
+    )
+}
+
+internal fun derivePostcondition(action: AgentScreenAction): ScreenActionCondition? = when (action) {
+    is AgentScreenAction.LaunchApp -> {
+        val target = action.target.trim()
+        if (target.contains('.') && PACKAGE_NAME_REGEX.matches(target)) {
+            ScreenActionCondition.AppForeground(target)
+        } else {
+            ScreenActionCondition.PageChanged(targetText = null)
+        }
+    }
+    is AgentScreenAction.InputText -> {
+        // Privacy: never copy arbitrary user-entered text (secrets, OTPs, passwords) into
+        // postcondition objects or logs. Callers needing non-sensitive content checks pass an
+        // explicit semantic condition.
+        ScreenActionCondition.PageChanged(targetText = null)
+    }
+    is AgentScreenAction.Tap -> ScreenActionCondition.PageChanged(targetText = null)
+    is AgentScreenAction.Scroll -> ScreenActionCondition.PageChanged(targetText = null)
+    AgentScreenAction.GlobalBack -> ScreenActionCondition.PageChanged(targetText = null)
+    AgentScreenAction.GlobalHome -> ScreenActionCondition.PageChanged(targetText = null)
+    AgentScreenAction.ReadScreen,
+    AgentScreenAction.ReadScreenshot,
+    is AgentScreenAction.Rejected -> null
+}
+
+internal fun deriveGoal(action: AgentScreenAction): String = when (action) {
+    is AgentScreenAction.LaunchApp -> {
+        val target = action.target.trim()
+        if (target.isNotEmpty()) "launch app $target" else "launch app"
+    }
+    is AgentScreenAction.InputText -> {
+        if (action.text.isNotEmpty()) "input text (len=${action.text.length})" else "input text"
+    }
+    is AgentScreenAction.Tap -> {
+        val label = action.text.trim().take(MAX_POSTCONDITION_TEXT_CHARS)
+        if (label.isNotEmpty()) "tap control: $label" else "tap coordinates (${action.x}, ${action.y})"
+    }
+    is AgentScreenAction.Scroll -> buildString {
+        append(if (action.forward) "scroll down" else "scroll up")
+        action.regionHint?.takeIf { it.isNotBlank() }?.let { append(" (").append(it.take(24)).append(')') }
+    }
+    AgentScreenAction.GlobalBack -> "navigate back"
+    AgentScreenAction.GlobalHome -> "navigate home"
+    AgentScreenAction.ReadScreen -> "observe screen"
+    AgentScreenAction.ReadScreenshot -> "capture screenshot"
+    is AgentScreenAction.Rejected -> ""
+}
+
+private const val MAX_POSTCONDITION_TEXT_CHARS: Int = 40
+private val PACKAGE_NAME_REGEX = Regex("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$")
+
+internal fun defaultIsSideEffectingAction(action: AgentScreenAction): Boolean = when (action) {
+    is AgentScreenAction.Tap -> {
+        val lower = action.text.lowercase()
+        lower.isNotEmpty() && SIDE_EFFECT_TAP_MARKERS.any { lower.contains(it) }
+    }
+    else -> false
+}
+
+private val SIDE_EFFECT_TAP_MARKERS = listOf(
+    "send", "pay", "transfer", "delete", "submit", "confirm", "purchase", "buy",
+    "发送", "付款", "支付", "转账", "删除", "提交", "确认", "购买"
+)

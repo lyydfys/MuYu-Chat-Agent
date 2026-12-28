@@ -18,7 +18,9 @@ class AgentExtendedToolCatalogTest {
             listOf(
                 "artifact.write_text",
                 "device.info",
+                "workspace.edit_batch",
                 "workspace.edit_text",
+                "workspace.index_search",
                 "workspace.list",
                 "workspace.read_text",
                 "workspace.search_text",

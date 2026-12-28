@@ -4,6 +4,81 @@ package com.muyuchat.mca
 
 private const val QWEN_IMAGE_21_EXECUTION_PROFILE_REVISION = 2
 
+internal fun qwenImage21Dmd2Profile(
+    profileId: String,
+    fingerprint: String,
+    unetFile: String
+): ImageExecutionProfile = imageExecutionProfileContract(
+    profileId = profileId,
+    fingerprint = fingerprint,
+    runtime = LocalImageRuntime.MNN_DIFFUSION,
+    family = LocalImageModelFamily.QWEN_IMAGE,
+    variant = ImageModelVariant.QWEN_IMAGE_21,
+    scheduler = imageExecutionProfileSchedulerContract(
+        ImageSchedulerAlgorithm.FLOW_MATCH,
+        ImagePredictionType.FLOW,
+        2,
+        2,
+        2
+    ),
+    tokenizer = ImageTokenizerContract(
+        backend = ImageTokenizerBackend.MNN_QWEN_IMAGE,
+        maxLength = 512,
+        clip1PadRule = ImageClipPadRule.MODEL_DECLARED,
+        supportsPromptWeighting = false,
+        supportsTextualInversion = false,
+        separateNegativePrompt = false
+    ),
+    conditioning = imageExecutionProfileConditioningContract(
+        ImageEmbeddingDiskDataType.GRAPH_INTERNAL,
+        ImageEmbeddingConversionStrategy.GRAPH_EXECUTION,
+        width = 4_096,
+        maxLength = 512,
+        separateNegativePrompt = false
+    ),
+    vae = ImageVaeContract(
+        scalingLocation = ImageVaeScalingLocation.RUNTIME_NATIVE,
+        scalingFactor = 1.0,
+        inputShape = listOf(1, 64, 32, 32),
+        outputShape = listOf(1, 4, 512, 512),
+        inputLayout = ImageTensorLayout.RUNTIME_NATIVE,
+        outputLayout = ImageTensorLayout.RUNTIME_NATIVE,
+        outputRange = ImagePixelRange.RUNTIME_NATIVE,
+        channelOrder = ImageChannelOrder.RUNTIME_NATIVE
+    ),
+    graph = ImageGraphContract(
+        textEncoder = ImageGraphArtifactContract("text_encoder/llm.mnn"),
+        unet = ImageGraphArtifactContract(unetFile),
+        vae = ImageGraphArtifactContract("vae_decoder_tiny.mnn"),
+        tokenizerSidecar = null,
+        configSidecars = listOf(
+            "text_encoder/te_config.json",
+            "text_encoder/te_llm_config.json",
+            "text_encoder/llm_config.json",
+            "text_encoder/embeddings_int4.bin"
+        ),
+        workerStrategy = ImageWorkerStrategy.DEDICATED_WORKER
+    ),
+    defaults = imageExecutionProfileDefaults(512, 2, 1.0, useCfg = false),
+    capabilities = ImageGenerationCapabilities(
+        minWidth = 256,
+        maxWidth = 1920,
+        minHeight = 256,
+        maxHeight = 1088,
+        widthMultiple = 32,
+        heightMultiple = 32,
+        supportedSchedulers = setOf(ImageSchedulerAlgorithm.FLOW_MATCH),
+        supportsNegativePrompt = false,
+        supportsPromptWeighting = false,
+        supportsTextualInversion = false,
+        supportsVaeTiling = false,
+        supportsLivePreview = false,
+        supportsLora = false,
+        maxBatchCount = 1
+    ),
+    profileRevision = 1
+)
+
 internal fun qwenImage21MnnProfile(profileId: String, fingerprint: String): ImageExecutionProfile = imageExecutionProfileContract(
     profileId = profileId,
     fingerprint = fingerprint,

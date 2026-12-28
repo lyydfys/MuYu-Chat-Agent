@@ -67,6 +67,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
@@ -277,8 +278,10 @@ private fun ImagePromptTokenStatus(
         color = if (overflowCount != null) {
             MaterialTheme.colorScheme.error
         } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
+            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (unavailable) 0.72f else 0.90f)
         },
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
         modifier = modifier.semantics {
             stateDescription = accessibilityLabel
             if (overflowCount != null || unavailable) liveRegion = LiveRegionMode.Polite

@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>MCA Web Chat</title>
+<!--styles-->
+</head>
+<body>
+<svg style="display:none" xmlns="http://www.w3.org/2000/svg">
+<symbol id="mark" viewBox="0 0 40 40"><path fill="currentColor" stroke="none" d="M20 2C21 13 26 18 38 20 26 22 21 27 20 38 18 27 13 22 2 20 13 18 18 13 20 2"/><circle cx="32" cy="8" r="3" fill="currentColor" stroke="none"/></symbol>
+</svg>
+<button id="shade" aria-label="关闭侧栏" hidden></button>
+<aside id="sidebar">
+<div class="row brand"><svg class="logo"><use href="#mark"/></svg>MCA<button data-icon="panel" id="collapse" aria-label="收起侧栏"></button></div>
+<button class="new" data-icon="plus" id="newChat">新对话</button>
+<label class="search" data-icon="search"><input id="search" placeholder="搜索对话" aria-label="搜索对话"></label>
+<small>最近对话</small>
+<nav id="history" aria-label="最近对话"></nav>
+<button id="settings" data-icon="settings">连接与设置</button>
+</aside>
+<main>
+<header class="row">
+<button id="menu" data-icon="panel" aria-label="打开侧栏"></button>
+<button id="model" title="查看本地模型"><span id="modelText">本地模型</span><i data-icon="down"></i></button>
+<button id="connect"><b></b><span id="connection">连接设置</span></button>
+<button data-icon="more" id="more" aria-label="对话选项"></button>
+</header>
+<section id="scroll"><div id="messages" aria-label="聊天记录"></div></section>
+<div id="dock">
+<section id="welcome">
+<svg class="star"><use href="#mark"/></svg>
+<h1>你好，今天想聊什么？</h1>
+<p>在你的设备上，用本地模型对话</p>
+</section>
+<div id="composer">
+<button id="cancelEdit" data-icon="x" hidden>取消编辑</button>
+<div id="attachments"></div>
+<textarea id="input" rows="1" placeholder="向 MCA 提问" aria-label="消息输入框"></textarea>
+<div class="row controls">
+<button id="pickImage" data-icon="image" aria-label="添加图片"></button>
+<input id="imageInput" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden>
+<button id="params" data-icon="sliders">参数</button>
+<span id="meter" role="status"></span>
+<button id="stop" data-icon="stop" aria-label="停止生成" hidden></button>
+<button id="send" data-icon="up" aria-label="发送" disabled></button>
+</div>
+</div>
+<div id="ideas">
+<button data-icon="pen" data-prompt="请帮我润色下面这段文字，保留原意：">润色文字</button>
+<button data-icon="code" data-prompt="请帮我解释下面的代码，并指出可以改进的地方：">解释代码</button>
+<button data-icon="list" data-prompt="请从以下内容中提炼核心观点和行动清单：">提炼要点</button>
+</div>
+<div id="error" role="alert" hidden></div>
+</div>
+<footer>内容由 AI 生成，请核实重要信息</footer>
+</main>
+<dialog id="dialog" aria-labelledby="title">
+<div class="row"><h2 id="title"></h2><button id="close" data-icon="x" aria-label="关闭"></button></div>
+<section id="config">
+<label>本地 API Key<input id="apiKey" type="password" placeholder="粘贴手机端的 API Key" autocomplete="off" spellcheck="false"></label>
+<label class="row"><input type="checkbox" id="remember">在这台设备上记住 Key</label>
+<p>从 MCA 的「本地 API」页复制。仅在可信网络使用 HTTP，连接不会加密。</p>
+<p>对话和图片只保存在当前浏览器。共享设备使用后请删除对话并清除 Key。</p>
+<select id="theme" aria-label="外观"><option value="auto">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select>
+<div class="row"><button id="forget">清除 Key</button><button class="primary" id="saveKey">保存并连接</button></div>
+<details><summary>开源许可</summary><pre><!--licenses--></pre></details>
+</section>
+<section id="models"><p>网页跟随手机当前加载的聊天模型。切换后点击刷新。</p><div id="catalog"></div><button id="refresh" data-icon="refresh">刷新模型</button></section>
+<section id="parameters">
+<p>仅用于本对话。留空时沿用手机设置。</p>
+<label>温度<input type="number" min="0" max="2" step="0.01" id="temperature" placeholder="0 – 2"></label>
+<label>最大输出 Token<input type="number" min="1" step="1" id="tokens" placeholder="默认"></label>
+<button class="primary" id="apply">应用</button>
+</section>
+<section id="options">
+<label>对话名称<input id="name" maxlength="80"></label>
+<button class="primary" id="rename">保存名称</button>
+<button id="export" data-icon="download">导出 Markdown</button>
+<button id="clearChat" data-icon="trash">删除当前对话</button>
+</section>
+<section id="preview"><img alt="图片预览" id="large"></section>
+</dialog>
+<!--scripts-->
+</body></html>

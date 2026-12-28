@@ -95,13 +95,27 @@ class AdbPairingPacketsTest {
     }
 
     @Test
-    fun `peer info encodes type public key and identity with documented field numbers`() {
+    fun `peer info packs to AOSP 8192-byte struct and round trips`() {
+        val publicKey = ByteArray(8) { (it + 1).toByte() }
+        val b64 = java.util.Base64.getEncoder().encodeToString(publicKey)
+        val packed = AdbPeerInfo(AdbPeerInfo.TYPE_ADB, publicKey, "mca-adb-pairing").toPackedBytes()
+
+        assertEquals(AdbPeerInfo.PACKED_SIZE, packed.size)
+        assertEquals(0, packed[0].toInt())
+        val decoded = AdbPeerInfo.decodePacked(packed)
+        assertEquals(0 to "$b64 mca-adb-pairing", decoded)
+        assertEquals(0, packed.last().toInt())
+        assertNull(AdbPeerInfo.decodePacked(ByteArray(128)))
+    }
+
+    @Test
+    fun `peer info protobuf helper keeps legacy field numbers`() {
         val publicKey = ByteArray(8) { (it + 1).toByte() }
         val peerInfo = AdbPeerInfo(AdbPeerInfo.TYPE_ADB, publicKey, "mca-adb-pairing")
         val bytes = peerInfo.toProtobufBytes()
 
-        // field 1 varint 1 -> 0x08 0x01
-        assertArrayEquals(byteArrayOf(0x08, 0x01), bytes.copyOfRange(0, 2))
+        // field 1 varint 0 -> 0x08 0x00
+        assertArrayEquals(byteArrayOf(0x08, 0x00), bytes.copyOfRange(0, 2))
         // field 2, length 8 -> 0x12 0x08 then the key
         assertEquals(0x12.toByte(), bytes[2])
         assertEquals(8.toByte(), bytes[3])
@@ -154,22 +168,23 @@ class AdbPairingPacketsTest {
     }
 
     @Test
-    fun `nonce counter issues big endian sequence starting at zero`() {
+    fun `nonce counter issues little endian sequence starting at zero`() {
         val counter = AdbPairingNonceCounter()
         val first = counter.next()
         val second = counter.next()
         assertEquals(12, first.size)
         assertArrayEquals(ByteArray(12), first)
-        assertEquals(1, second[11].toInt())
-        assertEquals(0, second[3].toInt())
+        assertEquals(1, second[0].toInt())
+        assertEquals(0, second[11].toInt())
         val third = counter.next()
-        assertEquals(2, third[11].toInt())
+        assertEquals(2, third[0].toInt())
         assertEquals(3L, counter.issued)
-        // 255 -> 256 carries into the previous byte.
+        // 255 -> 256 carries into byte 1 (little-endian).
         val wrapping = AdbPairingNonceCounter(start = 255)
         wrapping.next()
         val afterCarry = wrapping.next()
-        assertEquals(1, afterCarry[10].toInt())
+        assertEquals(0, afterCarry[0].toInt())
+        assertEquals(1, afterCarry[1].toInt())
         assertEquals(0, afterCarry[11].toInt())
     }
 
@@ -190,18 +205,19 @@ class AdbPairingPacketsTest {
     }
 
     @Test
-    fun `key schedule default is deterministic and spans key plus nonce`() {
-        val schedule = AdbPairingKeySchedule.UnverifiedDefault
+    fun `key schedule uses AOSP HKDF-SHA256 deterministically`() {
+        val schedule = AdbPairingKeySchedule.AospHkdfSha256
         val first = schedule.derive(ByteArray(64) { 0x33 })
         assertEquals(16, first.first.size)
         assertEquals(12, first.second.size)
+        assertArrayEquals(ByteArray(12), first.second)
         val second = schedule.derive(ByteArray(64) { 0x33 })
         assertArrayEquals(first.first, second.first)
-        assertArrayEquals(first.second, second.second)
         val different = schedule.derive(ByteArray(64) { 0x34 })
         assertNotEquals(
             first.first.joinToString("") { "%02x".format(it) },
             different.first.joinToString("") { "%02x".format(it) }
         )
+        assertEquals(10, AdbPairingTls.ADB_EXPORTED_KEY_LABEL.toByteArray(Charsets.US_ASCII).size)
     }
 }

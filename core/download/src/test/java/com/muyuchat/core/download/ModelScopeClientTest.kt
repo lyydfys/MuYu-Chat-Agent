@@ -90,6 +90,8 @@ class ModelScopeClientTest {
         "krea2_turbo",
         "qwen_image_21_turbo",
         "qwen_image_21_mnn_opencl",
+        "qwen_image_21_dmd2_2step_q4",
+        "qwen_image_21_dmd2_2step_q8",
         "ernie_image_turbo_q3",
         "flux1_schnell_q4",
         "flux1_dev_q4",
@@ -182,7 +184,7 @@ class ModelScopeClientTest {
     fun includesDefaultRecommendedModels() {
         val recommendations = client.recommendedModels()
 
-        assertEquals(136, recommendations.size)
+        assertEquals(138, recommendations.size)
         assertEquals(ModelScopeRecommendedGroup.LIGHT_CHAT, recommendations[0].group)
         val qwen35ExperimentalMnn = recommendations.first { it.id == "qwen35_08b_uncensored_mnn" }
         assertEquals(RecommendedChatRuntime.MNN, qwen35ExperimentalMnn.chatRuntime)
@@ -1296,7 +1298,7 @@ class ModelScopeClientTest {
         val allRecommendations = client.recommendedModels()
         val recommendations = client.userFacingRecommendedModels()
 
-        assertEquals(134, recommendations.size)
+        assertEquals(136, recommendations.size)
         assertTrue(recommendations.all { it.visibleInRecommendations })
 
         val cpuChat = recommendations.filter {
@@ -1318,7 +1320,7 @@ class ModelScopeClientTest {
         assertEquals(59, cpuChat.size)
         assertEquals(20, npuChat.size)
         assertEquals(34, cpuImage.size)
-        assertEquals(1, gpuImage.size)
+        assertEquals(3, gpuImage.size)
         assertEquals(20, npuImage.size)
 
         fun cpuChatIds(group: ModelScopeRecommendedGroup): List<String> = cpuChat
@@ -1466,7 +1468,11 @@ class ModelScopeClientTest {
             cpuImage.map { it.id }.toSet()
         )
         assertEquals(
-            setOf("qwen_image_21_mnn_opencl"),
+            setOf(
+                "qwen_image_21_mnn_opencl",
+                "qwen_image_21_dmd2_2step_q4",
+                "qwen_image_21_dmd2_2step_q8"
+            ),
             gpuImage.map { it.id }.toSet()
         )
         assertEquals(
@@ -1741,8 +1747,8 @@ class ModelScopeClientTest {
         assertEquals(ImageEngineMinDeviceTier.ANY, bundle.minDeviceTier)
         assertEquals(ImageEngineTask.TEXT_TO_IMAGE, bundle.task)
         assertTrue(bundle.requiresSmokeTest)
-        assertEquals(bundle.components, bundle.requiredComponents)
-        assertTrue(bundle.components.all { it.downloadByDefault })
+        assertEquals(3, bundle.requiredComponents.size)
+        assertEquals(bundle.components.filter { it.downloadByDefault }, bundle.requiredComponents)
         assertTrue(bundle.components.all { it.provider == ModelRepositoryProvider.MODELSCOPE && it.revision == "master" })
         assertEquals(
             listOf(
@@ -1750,11 +1756,19 @@ class ModelScopeClientTest {
                 "TEXT_ENCODER|unsloth/Qwen3-VL-8B-Instruct-GGUF|Qwen3-VL-8B-Instruct-UD-Q4_K_XL.gguf|5148699488|e3d1a6e87c5cb31e054f2c3bc0dd82ffde052f613de5eef3665b7bd33c9b703e",
                 "VAE|unsloth/Qwen-Image-2.1-FP8|vae/qwen_image_2.1_vae_bf16.safetensors|675508656|71879ffd5321e6d10c3c87513e2b474b1252efa7f3dec2969214a9bf06a6dd5c"
             ),
-            bundle.components.map { "${it.role.name}|${it.repoId}|${it.fileName}|${it.expectedSizeBytes}|${it.sha256}" }
+            bundle.requiredComponents.map { "${it.role.name}|${it.repoId}|${it.fileName}|${it.expectedSizeBytes}|${it.sha256}" }
         )
-        assertEquals(10_023_773_168L, bundle.components.sumOf { requireNotNull(it.expectedSizeBytes) })
+        assertEquals(10_023_773_168L, bundle.requiredComponents.sumOf { requireNotNull(it.expectedSizeBytes) })
+        val optionalMmproj = bundle.components.single { !it.downloadByDefault }
+        assertEquals(ImageEngineBundleComponentRole.CONDITIONING, optionalMmproj.role)
+        assertEquals("unsloth/Qwen3-VL-8B-Instruct-GGUF", optionalMmproj.repoId)
+        assertEquals("mmproj-F16.gguf", optionalMmproj.fileName)
+        assertEquals("llm_vision.gguf", optionalMmproj.relativePath)
+        assertEquals(1_159_030_336L, optionalMmproj.expectedSizeBytes)
+        assertEquals("d406d03ebabefdef86a2c86bf0c1b65f9e046f7a81c218f25de4931b46a07fc4", optionalMmproj.sha256)
+        assertFalse(optionalMmproj.required)
         assertEquals(
-            listOf("qwen-image-2.1-Q4_K_M.gguf", "Qwen3-VL-8B-Instruct-UD-Q4_K_XL.gguf", "qwen_image_2.1_vae_bf16.safetensors"),
+            listOf("qwen-image-2.1-Q4_K_M.gguf", "Qwen3-VL-8B-Instruct-UD-Q4_K_XL.gguf", "qwen_image_2.1_vae_bf16.safetensors", "llm_vision.gguf"),
             bundle.components.map { it.relativePath }
         )
         assertTrue(recommendation.description.contains("Qwen Research License"))
@@ -1820,9 +1834,10 @@ class ModelScopeClientTest {
     }
 
     @Test
-    fun qwenImage21GgufDownloadPlanResolvesAllThreeRepositoriesWithoutMmprojOrEditingAssets() {
+    fun qwenImage21GgufDownloadPlanResolvesAllThreeRepositoriesWithOptionalMmproj() {
         val recommendation = client.recommendedModels().single { it.id == "qwen_image_21_q4_k_m" }
         val bundle = requireNotNull(recommendation.imageEngineBundle)
+        val required = bundle.requiredComponents
         val requestedRepositories = mutableListOf<String>()
         val fakeClient = OkHttpClient.Builder()
             .addInterceptor { chain ->
@@ -1830,11 +1845,12 @@ class ModelScopeClientTest {
                 assertEquals("master", request.url.queryParameter("Revision"))
                 val repoId = request.url.encodedPath.substringAfter("/api/v1/models/").substringBefore("/repo/files")
                 requestedRepositories += repoId
-                val component = bundle.components.single { it.repoId == repoId }
+                val repoComponents = bundle.components.filter { it.repoId == repoId }
                 val body = JSONObject().put("Data", JSONObject().put("Files", JSONArray().apply {
-                    put(JSONObject().put("Path", component.fileName)
-                        .put("Size", component.expectedSizeBytes).put("Sha256", component.sha256))
-                    put(JSONObject().put("Path", "mmproj-Qwen3-VL-8B-Instruct.gguf").put("Size", 100))
+                    repoComponents.forEach { component ->
+                        put(JSONObject().put("Path", component.fileName)
+                            .put("Size", component.expectedSizeBytes).put("Sha256", component.sha256))
+                    }
                     put(JSONObject().put("Path", "vae_encoder.safetensors").put("Size", 100))
                 })).toString()
                 Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("OK")
@@ -1845,14 +1861,14 @@ class ModelScopeClientTest {
         val files = ModelScopeClient(client = fakeClient, endpoints = listOf("https://modelscope.invalid"))
             .recommendedImageBundleFiles(recommendation)
 
-        assertEquals(bundle.components.map { it.repoId }, requestedRepositories)
-        assertEquals(bundle.components.map { it.role }, files.map { it.bundleRole })
-        assertEquals(bundle.components.map { it.fileName }, files.map { it.path })
-        assertEquals(bundle.components.map { it.relativePath }, files.map { it.relativePath })
-        assertEquals(bundle.components.map { it.expectedSizeBytes }, files.map { it.sizeBytes })
-        assertEquals(bundle.components.map { it.sha256 }, files.map { it.sha256 })
+        assertEquals(required.map { it.repoId }, requestedRepositories)
+        assertEquals(required.map { it.role }, files.map { it.bundleRole })
+        assertEquals(required.map { it.fileName }, files.map { it.path })
+        assertEquals(required.map { it.relativePath }, files.map { it.relativePath })
+        assertEquals(required.map { it.expectedSizeBytes }, files.map { it.sizeBytes })
+        assertEquals(required.map { it.sha256 }, files.map { it.sha256 })
         assertEquals(
-            bundle.components.map { "https://modelscope.invalid/models/${it.repoId}/resolve/master/${it.fileName}" },
+            required.map { "https://modelscope.invalid/models/${it.repoId}/resolve/master/${it.fileName}" },
             files.map { it.downloadUrl }
         )
     }
@@ -2858,6 +2874,20 @@ class ModelScopeClientTest {
             "sdcpp.qwen-image-2.1-fp8", ImageEngineModelFamily.QWEN_IMAGE, ImageEngineModelVariant.QWEN_IMAGE_21,
             20, 4.0, true, ImageEngineSchedulerAlgorithm.FLOW_MATCH, 1024, 1024,
             ImageEngineTokenizerBackend.SDCPP_NATIVE, ImageEngineVaeScalingLocation.RUNTIME_NATIVE, 1.0,
+            tokenizerMaxLength = 512,
+            clip1PadRule = ImageEngineClipPadRule.MODEL_DECLARED
+        ),
+        "qwen_image_21_dmd2_2step_q4" to ExpectedImageProfile(
+            "qi21.qwen-image-2.1.dmd2.q4", ImageEngineModelFamily.QWEN_IMAGE, ImageEngineModelVariant.QWEN_IMAGE_21,
+            2, 1.0, false, ImageEngineSchedulerAlgorithm.FLOW_MATCH, 512, 512,
+            ImageEngineTokenizerBackend.MNN_QWEN_IMAGE, ImageEngineVaeScalingLocation.RUNTIME_NATIVE, 1.0,
+            tokenizerMaxLength = 512,
+            clip1PadRule = ImageEngineClipPadRule.MODEL_DECLARED
+        ),
+        "qwen_image_21_dmd2_2step_q8" to ExpectedImageProfile(
+            "qi21.qwen-image-2.1.dmd2.q8", ImageEngineModelFamily.QWEN_IMAGE, ImageEngineModelVariant.QWEN_IMAGE_21,
+            2, 1.0, false, ImageEngineSchedulerAlgorithm.FLOW_MATCH, 512, 512,
+            ImageEngineTokenizerBackend.MNN_QWEN_IMAGE, ImageEngineVaeScalingLocation.RUNTIME_NATIVE, 1.0,
             tokenizerMaxLength = 512,
             clip1PadRule = ImageEngineClipPadRule.MODEL_DECLARED
         ),

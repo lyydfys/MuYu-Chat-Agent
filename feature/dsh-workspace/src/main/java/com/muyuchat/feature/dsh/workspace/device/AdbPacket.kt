@@ -36,8 +36,11 @@ object AdbCommand {
     /** `'C','L','S','E'`. */
     const val CLSE: Int = 0x45534c43
 
+    /** `'S','T','L','S'` (Android 11+ wireless debugging TLS 1.3 upgrade). */
+    const val STLS: Int = 0x534c5453
+
     fun isKnown(command: Int): Boolean = when (command) {
-        CNXN, AUTH, OPEN, OKAY, WRTE, CLSE -> true
+        CNXN, AUTH, OPEN, OKAY, WRTE, CLSE, STLS -> true
         else -> false
     }
 
@@ -49,6 +52,7 @@ object AdbCommand {
         OKAY -> "OKAY"
         WRTE -> "WRTE"
         CLSE -> "CLSE"
+        STLS -> "STLS"
         else -> "0x" + command.toUInt().toString(16)
     }
 }
@@ -58,6 +62,9 @@ object AdbProtocol {
 
     /** `A_VERSION`: adbd accepts this and echoes it back. */
     const val VERSION: Int = 0x01000000
+
+    /** `A_VERSION_SKIP_CHECKSUM`: Android 9+ skips header payload checksum (sets it to 0). */
+    const val VERSION_SKIP_CHECKSUM: Int = 0x01000001
 
     /** Largest payload of one packet; larger streams are split into several packets. */
     const val MAX_PAYLOAD: Int = 4096
@@ -72,6 +79,9 @@ object AdbProtocol {
 
     /** `arg0` of an `AUTH` message carrying the base64 public key. */
     const val AUTH_RSAPUBLICKEY: Int = 3
+
+    /** `A_STLS_VERSION`: Android 11+ TLS transport version. */
+    const val STLS_VERSION: Int = 0x01000000
 }
 
 /** One decoded header. [magic] must equal [expectedMagic]. */
@@ -141,12 +151,27 @@ object AdbPacketCodec {
         return crc.value.toInt()
     }
 
+    /**
+     * AOSP adb header `data_check`: unsigned 32-bit sum of all payload bytes (not zlib CRC32).
+     */
+    fun byteSum(payload: ByteArray, offset: Int = 0, length: Int = payload.size): Int {
+        var sum = 0
+        val end = offset + length
+        var index = offset
+        while (index < end) {
+            sum += payload[index].toInt() and 0xFF
+            index++
+        }
+        return sum
+    }
+
     /** Encodes one complete message (header + payload) with the correct magic and checksum. */
     fun encode(
         command: Int,
         arg0: Int,
         arg1: Int,
-        payload: ByteArray = ByteArray(0)
+        payload: ByteArray = ByteArray(0),
+        skipChecksum: Boolean = false
     ): AdbPacketWrite {
         if (payload.size > MAX_PAYLOAD) {
             return AdbPacketWrite.Failure(AdbPacketError.BAD_LENGTH)
@@ -156,7 +181,7 @@ object AdbPacketCodec {
         writeIntLe(bytes, 4, arg0)
         writeIntLe(bytes, 8, arg1)
         writeIntLe(bytes, 12, payload.size)
-        writeIntLe(bytes, 16, crc32(payload))
+        writeIntLe(bytes, 16, if (skipChecksum) 0 else byteSum(payload))
         writeIntLe(bytes, 20, command xor -1)
         System.arraycopy(payload, 0, bytes, HEADER_SIZE, payload.size)
         return AdbPacketWrite.Ok(bytes)
@@ -183,7 +208,7 @@ object AdbPacketCodec {
      * A clean end of stream before the first byte is [AdbPacketRead.EndOfStream]; a stream that ends
      * inside a header/payload is a framing failure.
      */
-    fun readPacket(source: InputStream): AdbPacketRead {
+    fun readPacket(source: InputStream, skipChecksum: Boolean = false): AdbPacketRead {
         val headerBytes = ByteArray(HEADER_SIZE)
         var headerRead = 0
         while (headerRead < HEADER_SIZE) {
@@ -206,7 +231,11 @@ object AdbPacketCodec {
             if (read < 0) return AdbPacketRead.Failure(AdbPacketError.TRUNCATED_PAYLOAD)
             payloadRead += read
         }
-        if (payload.isNotEmpty() && crc32(payload) != header.payloadCrc32) {
+        val allowSkip = skipChecksum ||
+            (header.command == AdbCommand.CNXN &&
+                header.arg0 >= AdbProtocol.VERSION_SKIP_CHECKSUM &&
+                header.payloadCrc32 == 0)
+        if (!allowSkip && payload.isNotEmpty() && byteSum(payload) != header.payloadCrc32) {
             return AdbPacketRead.Failure(AdbPacketError.BAD_CRC)
         }
         return AdbPacketRead.Ok(header, payload)

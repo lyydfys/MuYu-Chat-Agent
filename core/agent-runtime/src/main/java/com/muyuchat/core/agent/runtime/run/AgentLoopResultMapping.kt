@@ -125,7 +125,11 @@ internal fun AgentPromptedLoopCoordinator.transcript(
     entries: List<AgentTranscriptEntry>,
     stepIndex: Int,
     repairs: Int
-): AgentLoopTranscript = AgentLoopTranscript(entries.toList(), stepIndex, repairs)
+): AgentLoopTranscript = AgentLoopTranscript(
+    entries = entries.toList(),
+    nextStepIndex = stepIndex,
+    repairsUsed = repairs
+)
 
 internal fun AgentPromptedLoopCoordinator.outputTokensOf(result: AgentModelResult): Int = when (result) {
     is AgentModelResult.Success -> result.usage?.outputTokens
@@ -176,7 +180,11 @@ internal fun AgentPromptedLoopCoordinator.protocolError(message: String): AgentE
 internal fun AgentPromptedLoopCoordinator.catalogUnavailableResult(run: AgentRun, failure: Throwable): AgentLoopResult.Failed =
     AgentLoopResult.Failed(
         run = run,
-        transcript = AgentLoopTranscript(emptyList(), 0, 0),
+        transcript = AgentLoopTranscript(
+            entries = emptyList(),
+            nextStepIndex = 0,
+            repairsUsed = 0
+        ),
         error = AgentError(
             code = AgentRunToolCatalogErrorCodes.TOOL_CATALOG_UNAVAILABLE,
             category = AgentErrorCategory.TOOL,
@@ -279,7 +287,11 @@ internal fun AgentPromptedLoopCoordinator.catalogDriftResult(run: AgentRun, reco
         ?: "the tool catalog changed after the run started"
     return AgentLoopResult.Failed(
         run = run,
-        transcript = AgentLoopTranscript(emptyList(), 0, 0),
+        transcript = AgentLoopTranscript(
+            entries = emptyList(),
+            nextStepIndex = 0,
+            repairsUsed = 0
+        ),
         error = AgentError(
             code = AgentRunToolCatalogErrorCodes.TOOL_CATALOG_DRIFT,
             category = AgentErrorCategory.TOOL,

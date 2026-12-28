@@ -25,11 +25,15 @@ import org.json.JSONObject
 internal enum class QwenImage21Backend(
     val wireName: String,
     val useGpu: Boolean,
-    val nativeAuditName: String
+    val nativeAuditName: String,
+    val isStreaming: Boolean = false
 ) {
     CPU("CPU", false, "MNN_CPU"),
     OPENCL("OPENCL", true, "MNN_OPENCL"),
-    QNN("QNN", true, "MNN_QNN");
+    QNN("QNN", true, "MNN_QNN"),
+    OPENCL_STREAMING("OPENCL_STREAMING", true, "QI21_OPENCL_STREAMING", isStreaming = true),
+    VULKAN_STREAMING("VULKAN_STREAMING", true, "QI21_VULKAN_STREAMING", isStreaming = true),
+    HTP_STREAMING("HTP_STREAMING", true, "QI21_HTP_STREAMING", isStreaming = true);
 
     companion object {
         fun fromWire(value: String?, useGpu: Boolean): QwenImage21Backend =
@@ -61,6 +65,8 @@ internal class QwenImage21WorkerClient(context: Context) {
         qnnRuntimePath: String? = null,
         bundleFingerprint: String? = null,
         requestId: String = UUID.randomUUID().toString(),
+        streamingDitQ8: Boolean = false,
+        useTextEncoder4B: Boolean = false,
         onProgress: (QwenImage21WorkerProgress) -> Unit = {}
     ): QwenImage21WorkerStatus = operationMutex.withLock {
         val payload = JSONObject()
@@ -71,6 +77,8 @@ internal class QwenImage21WorkerClient(context: Context) {
             .put("backend", backend.wireName)
             .put("qnnRuntimePath", qnnRuntimePath.orEmpty())
             .put("threads", threads.coerceIn(1, 16))
+            .put("streamingDitQ8", streamingDitQ8)
+            .put("useTextEncoder4B", useTextEncoder4B)
         val result = invokeAsync(
             requestId = requestId,
             payload = payload,
@@ -96,7 +104,12 @@ internal class QwenImage21WorkerClient(context: Context) {
         qnnRuntimePath: String? = null,
         onProgress: (Int) -> Unit = {},
         negativePrompt: String = "",
-        bundleFingerprint: String? = null
+        bundleFingerprint: String? = null,
+        streamingDitQ8: Boolean = false,
+        useTextEncoder4B: Boolean = false,
+        tinyVae: Boolean = true,
+        modeCode: Int = if (backend.isStreaming) 1 else 0,
+        teCacheDir: String? = null
     ): QwenImage21WorkerResult = operationMutex.withLock {
         require(requestId.isNotBlank()) { "Qwen generation request id is required." }
         val payload = JSONObject()
@@ -115,6 +128,11 @@ internal class QwenImage21WorkerClient(context: Context) {
             .put("useGpu", useGpu)
             .put("backend", backend.wireName)
             .put("qnnRuntimePath", qnnRuntimePath.orEmpty())
+            .put("streamingDitQ8", streamingDitQ8)
+            .put("useTextEncoder4B", useTextEncoder4B)
+            .put("tinyVae", tinyVae)
+            .put("modeCode", modeCode)
+            .put("teCacheDir", teCacheDir.orEmpty())
         val result = invokeAsync(
             requestId = requestId,
             payload = payload,

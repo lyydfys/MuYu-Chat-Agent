@@ -10,6 +10,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import com.muyuchat.core.designsystem.LocalMcaDarkTheme
+import com.muyuchat.core.designsystem.LocalMcaSoftGlassTheme
+import com.muyuchat.core.designsystem.McaHairline
+import com.muyuchat.core.designsystem.McaSoftGlassTier
+import com.muyuchat.core.designsystem.mcaSoftGlass
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -97,11 +101,12 @@ internal fun ImageEngineSwitcher(
     onSelectModel: (String) -> Unit
 ) {
     val darkTheme = LocalMcaDarkTheme.current
-    val chipColor = if (darkTheme) MaterialTheme.colorScheme.surface else Color(0xFFF4F6F9)
-    val modelChipColor = if (darkTheme) MaterialTheme.colorScheme.surface else Color.White
-    val chipBorder = if (darkTheme) MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f) else Color(0xFFE0E3E7)
-    val chipTextColor = if (darkTheme) MaterialTheme.colorScheme.onSurface else Color(0xFF202124)
-    val chipMutedColor = if (darkTheme) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF5F6368)
+    val softGlass = LocalMcaSoftGlassTheme.current
+    val chipColor = if (darkTheme || softGlass) MaterialTheme.colorScheme.surface else Color(0xFFF4F6F9)
+    val modelChipColor = if (darkTheme || softGlass) MaterialTheme.colorScheme.surface else Color.White
+    val chipBorder = McaHairline.stroke(alpha = if (darkTheme) 0.66f else if (softGlass) 0.34f else 0.56f)
+    val chipTextColor = if (darkTheme || softGlass) MaterialTheme.colorScheme.onSurface else Color(0xFF202124)
+    val chipMutedColor = if (darkTheme || softGlass) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF5F6368)
     var sourceMenuExpanded by rememberSaveable { mutableStateOf(false) }
     var modelMenuSource by rememberSaveable { mutableStateOf<ImageEngineSource?>(null) }
     val selectedSource = if (selectedModelIsCloud) ImageEngineSource.CLOUD else ImageEngineSource.LOCAL
@@ -117,25 +122,39 @@ internal fun ImageEngineSwitcher(
 
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box {
             Surface(
                 onClick = { sourceMenuExpanded = true },
                 enabled = enabled,
+                modifier = Modifier.mcaSoftGlass(CircleShape, McaSoftGlassTier.Pill, sampleBackdrop = false),
                 color = chipColor,
                 shape = CircleShape,
-                border = BorderStroke(1.dp, chipBorder)
+                border = chipBorder,
+                shadowElevation = if (softGlass) 0.dp else 1.dp
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Icon(McaIcons.Image, contentDescription = null, modifier = Modifier.size(McaIconSize.S), tint = chipTextColor)
-                    Text(selectedSource.title, fontWeight = FontWeight.Bold, color = chipTextColor)
-                    Icon(McaIcons.KeyboardArrowDown, contentDescription = null, modifier = Modifier.size(McaIconSize.S), tint = chipMutedColor)
+                    Icon(
+                        McaIcons.Image,
+                        contentDescription = null,
+                        modifier = Modifier.size(McaIconSize.Xs),
+                        tint = if (selectedSource == ImageEngineSource.LOCAL) MaterialTheme.colorScheme.primary else chipTextColor
+                    )
+                    Text(
+                        selectedSource.title,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = chipTextColor,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                    Icon(McaIcons.KeyboardArrowDown, contentDescription = null, modifier = Modifier.size(McaIconSize.Xs), tint = chipMutedColor)
                 }
             }
             DropdownMenu(
@@ -160,30 +179,38 @@ internal fun ImageEngineSwitcher(
         val sourceModels = if (source == ImageEngineSource.CLOUD) cloudModels else localModels
         Box(modifier = Modifier.weight(1f)) {
                 Surface(
-                    modifier = Modifier.fillMaxWidth().testTag("image.model.selector"),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("image.model.selector")
+                        .mcaSoftGlass(CircleShape, McaSoftGlassTier.Pill, sampleBackdrop = false),
                     onClick = { modelMenuSource = source },
                     enabled = enabled,
                     color = modelChipColor,
                     shape = CircleShape,
-                    border = BorderStroke(1.dp, chipBorder),
-                    shadowElevation = 2.dp
+                    border = chipBorder,
+                    shadowElevation = if (softGlass) 0.dp else 1.5.dp
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 13.dp, vertical = 9.dp),
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
-                            if (source == selectedSource) selectedModelName ?: modelPlaceholder else source.title,
+                            if (source == selectedSource) {
+                                selectedModelName?.let(::compactImageModelPillLabel) ?: modelPlaceholder
+                            } else {
+                                source.title
+                            },
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             color = chipTextColor,
+                            style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.weight(1f)
                         )
-                        Icon(McaIcons.KeyboardArrowDown, contentDescription = null, modifier = Modifier.size(McaIconSize.S), tint = chipMutedColor)
+                        Icon(McaIcons.KeyboardArrowDown, contentDescription = null, modifier = Modifier.size(McaIconSize.Xs), tint = chipMutedColor)
                     }
                 }
                 DropdownMenu(
@@ -205,7 +232,18 @@ internal fun ImageEngineSwitcher(
                         )
                     } else {
                         sourceModels.forEach { model ->
+                            val isSelected = model.id == selectedModelId
                             DropdownMenuItem(
+                                trailingIcon = if (isSelected) {
+                                    {
+                                        Icon(
+                                            McaIcons.Check,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(McaIconSize.S)
+                                        )
+                                    }
+                                } else null,
                                 text = {
                                     Column {
                                         Text(model.displayName, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -238,6 +276,28 @@ internal fun ImageEngineSwitcher(
  * （`Text(stringResource(imageEngineMenuEmptyTextRes(...)))`）。文案本身在
  * values / values-en 的 strings_chat_image_engine_template_screens.xml 里，英文界面不再显示中文。
  */
+/**
+ * Shortens verbose local/cloud image model names exclusively for the closed top pill so narrow
+ * phones show a clean, scannable identity instead of mid-token ellipsis. The open dropdown still
+ * displays the full `model.displayName` verbatim.
+ */
+internal fun compactImageModelPillLabel(raw: String): String {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return trimmed
+    var compact = trimmed
+        .replace(Regex("(?i)\\bqwen[-_ ]image[-_ ]2\\.1\\b"), "Qwen 2.1")
+        .replace(Regex("(?i)\\(\\s*2[- ]?step\\s+(q\\d+)\\s*\\)"), "· $1")
+        .replace(Regex("(?i)\\(\\s*4[- ]?step\\s+(q\\d+)\\s*\\)"), "· $1")
+        .replace(Regex("(?i)\\(\\s*(q\\d+(?:_\\w+)?)\\s*\\)"), "· $1")
+        .replace(Regex("\\s+"), " ")
+        .replace(Regex("\\s*·\\s*"), " · ")
+        .trim()
+    if (compact.length > 28) {
+        compact = compact.replace(Regex("\\s*\\([^)]{1,18}\\)\\s*"), " ").replace(Regex("\\s+"), " ").trim()
+    }
+    return compact
+}
+
 @StringRes
 internal fun imageEngineMenuEmptyTextRes(isCloud: Boolean, loading: Boolean): Int = when {
     isCloud -> R.string.image_engine_template_screens_empty_cloud_models
@@ -396,11 +456,11 @@ internal fun ImageTemplateCard(
         Surface(
             modifier = Modifier
                 .width(cardWidth)
-                .height(cardWidth * 1.42f),
+                .height(cardWidth * 1.28f),
             color = if (darkTheme) MaterialTheme.colorScheme.surface else Color.White,
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(16.dp),
             shadowElevation = 2.dp,
-            border = BorderStroke(1.dp, template.accent.copy(alpha = 0.18f))
+            border = BorderStroke(0.8.dp, template.accent.copy(alpha = if (darkTheme) 0.28f else 0.22f))
         ) {
             Image(
                 painter = painterResource(template.imageRes),
@@ -413,9 +473,9 @@ internal fun ImageTemplateCard(
             templateTitle,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            color = if (darkTheme) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF858C98),
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold
+            color = if (darkTheme) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f) else Color(0xFF47505E),
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.Medium
         )
     }
 }

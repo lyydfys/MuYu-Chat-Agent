@@ -112,9 +112,23 @@ internal fun unloadModelFor(
                 statusMessage = "正在卸载 ${model.displayName}…"
             )
         }
-        val nativeRelease = runCatching {
-            engine.stopGeneration()
-            engine.unloadModel()
+        // unloadModelImpl already stops generation before taking the lifecycle lock.
+        // A second stop here can queue behind the same worker being released.
+        val startedAt = android.os.SystemClock.elapsedRealtime()
+        val progress = launch {
+            kotlinx.coroutines.delay(2_000L)
+            store.update { state ->
+                if (state.loadedModelId == model.id && state.engineLifecycle == AgentEngineLifecycle.STOPPING) {
+                    state.copy(statusMessage = "正在等待推理引擎释放资源…")
+                } else state
+            }
+        }
+        val nativeRelease = try {
+            runCatching { engine.unloadModel() }
+        } finally {
+            progress.cancel()
+            val elapsed = android.os.SystemClock.elapsedRealtime() - startedAt
+            android.util.Log.i("McaUnload", "engine release elapsedMs=$elapsed")
         }
         if (nativeRelease.isFailure &&
             !engine.nativeRuntimeReleaseObservedNow()

@@ -77,6 +77,16 @@ class AgentScreenPortTakeoverTest {
     }
 
     @Test
+    fun `explicit launchApp proceeds even while takeover heuristic is active`() {
+        val outcome = runBlocking { port(takeover = true).act(AgentScreenAction.LaunchApp("settings")) }
+        val reason = (outcome as AgentScreenOutcome.Failed).reason
+        assertFalse(
+            "user-requested LaunchApp must not be blocked by typing content-change takeover heuristic",
+            reason.contains("using the phone")
+        )
+    }
+
+    @Test
     fun `the refusal is English so the model gets a stable payload`() {
         // 与 AgentScreenPortPayloadLanguageTest 同一口径：喂给模型的文本不本地化。
         val outcome = runBlocking { port(takeover = true).act(AgentScreenAction.GlobalHome) }

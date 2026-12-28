@@ -82,7 +82,8 @@ for p in \
   0018-umt5-embedding-cache.patch \
   0019-release-dit-before-vae-decode.patch \
   0020-htp-drv-quiet-rpcmem2-log.patch \
-  0021-sd-cache-env-override.patch; do
+  0021-sd-cache-env-override.patch \
+  0029-qwen21-mark-graph-cut.patch; do
   if patch -p1 --dry-run -s < "$PATCH_DIR/$p" >/dev/null 2>&1; then
     patch -p1 -s < "$PATCH_DIR/$p"
     echo "  applied $p"

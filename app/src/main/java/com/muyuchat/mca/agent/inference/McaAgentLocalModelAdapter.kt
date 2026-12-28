@@ -23,12 +23,15 @@ import com.muyuchat.mca.ModelRuntimeProfileStore
 import com.muyuchat.mca.facade.ChatExecutionFacade
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -90,7 +93,10 @@ internal class McaAgentLocalModelAdapter(
     private val leaseSettlements: AgentLeaseSettlementListener? = null,
     private val lateProofWindowMillis: Long = DEFAULT_LATE_PROOF_WINDOW_MILLIS,
     private val lateProofRetryMillis: Long = DEFAULT_LATE_PROOF_RETRY_MILLIS,
-    private val loadImages: suspend (String) -> List<com.muyuchat.core.engine.ChatImageAttachment> = { emptyList() }
+    private val decodeDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val loadImages: suspend (String) -> List<com.muyuchat.core.engine.ChatImageAttachment> = { emptyList() },
+    /** Optional non-PII `MCA-PAUSE-TIMING` sink for tests; defaults to `android.util.Log.i`. */
+    private val pauseTimingSink: ((String) -> Unit)? = null
 ) : AgentModelPort {
 
     private val activeLock = Any()
@@ -142,6 +148,32 @@ internal class McaAgentLocalModelAdapter(
      * to be asked for here as well; without it the lease stays held and the run can never leave
      * STOPPING. Returns true when at least one live attempt accepted the stop.
      */
+    /** Non-suspending check used by steering interrupt hooks before launching [stopRun]. */
+    fun hasActiveAttempt(runId: String): Boolean = synchronized(activeLock) {
+        activeAttempts.values.any { it.attempt.runId == runId && !it.finished.get() }
+    }
+
+    /** Exact attempt-scoped liveness check so late steering interrupts never hit a newer attempt. */
+    fun hasActiveAttempt(runId: String, attemptId: String): Boolean = synchronized(activeLock) {
+        val active = activeAttempts[attemptId] ?: return@synchronized false
+        active.attempt.runId == runId && !active.finished.get()
+    }
+
+    /**
+     * Exact attempt-scoped stop for real-time steering preemption.
+     *
+     * Matches strictly on `(runId, attemptId)` and never falls back to stopping other attempts of
+     * the same run; a late request arriving after [attemptId] finished returns `false` harmlessly.
+     */
+    suspend fun stopAttempt(runId: String, attemptId: String): Boolean {
+        val target = synchronized(activeLock) {
+            activeAttempts[attemptId]?.takeIf {
+                it.attempt.runId == runId && !it.finished.get()
+            }?.attempt
+        } ?: return false
+        return requestStop(target).accepted
+    }
+
     suspend fun stopRun(runId: String): Boolean {
         val live = synchronized(activeLock) {
             activeAttempts.values.filter { it.attempt.runId == runId && !it.finished.get() }
@@ -153,17 +185,26 @@ internal class McaAgentLocalModelAdapter(
         return dispatched
     }
 
-    override suspend fun requestStop(attempt: AgentModelAttemptRef): AgentStopDispatch {        val active = synchronized(activeLock) {
+    override suspend fun requestStop(attempt: AgentModelAttemptRef): AgentStopDispatch {
+        val active = synchronized(activeLock) {
             activeAttempts[attempt.attemptId]?.takeIf { it.attempt == attempt }
         } ?: return AgentStopDispatch(false, "no live Agent model attempt")
         if (active.finished.get()) return AgentStopDispatch(false, "attempt already finished")
         if (!active.stopRequested.compareAndSet(false, true)) {
             return AgentStopDispatch(true, "stop already requested for this attempt")
         }
+        val stopStart = clock.nowMillis()
+        active.noteStopTimingStart(stopStart)
         retention.markStopRequested(attempt)
         // Exact attempt only: facade.stopGenerationIfActive(requestId) → engine stopGenerationIfActive.
         val dispatched = runCatching { facade.stopGenerationIfActive(active.requestId) }.getOrDefault(false)
         active.stopDispatched.set(true)
+        emitPauseTiming(
+            phase = "T3",
+            attempt = attempt,
+            detail = "source=requestStop dispatched=$dispatched",
+            elapsedMs = (clock.nowMillis() - active.stopTimingStartMillis).coerceAtLeast(0L)
+        )
         val job = active.attemptJob
         scope.launch {
             delay(stopGraceMillis)
@@ -297,13 +338,13 @@ internal class McaAgentLocalModelAdapter(
             }
         }
 
+        val cappedNPredict = minOf(activeSampling.effectiveNPredict(), request.maxOutputTokens)
+            .coerceAtLeast(1)
         val chatRequest = mapAgentRequestToChatRequest(
             request,
             sampling,
             userImages = images,
-            nPredict = if (request.binding.runtime == LocalChatRuntime.LITERT_LM.backendId) {
-                minOf(activeSampling.effectiveNPredict(), request.maxOutputTokens)
-            } else activeSampling.nPredict
+            nPredict = cappedNPredict
         )
         val context = LocalChatExecutionContext(
             requestId = active.requestId,
@@ -330,30 +371,35 @@ internal class McaAgentLocalModelAdapter(
         var done: GenerateEvent.Done? = null
         var errorEvent: GenerateEvent.Error? = null
         try {
-            facade.streamChat(chatRequest, context).collect { event ->
-                when (event) {
-                    is GenerateEvent.Chunk -> {
-                        // Only visible text is Agent protocol input; reasoning is ignored by contract.
-                        if (event.text.isNotEmpty()) {
-                            text.append(event.text)
-                            safeProgress(progress, AgentModelProgress.TextDelta(event.text))
+            // Keep stream stats merging, JSON parsing and coroutine cancellation off Dispatchers.Main.
+            withContext(decodeDispatcher) {
+                facade.streamChat(chatRequest, context)
+                    .onStart { active.streamCollectionEntered.set(true) }
+                    .collect { event ->
+                    when (event) {
+                        is GenerateEvent.Chunk -> {
+                            // Only visible text is Agent protocol input; reasoning is ignored by contract.
+                            if (event.text.isNotEmpty()) {
+                                text.append(event.text)
+                                safeProgress(progress, AgentModelProgress.TextDelta(event.text))
+                            }
                         }
-                    }
 
-                    is GenerateEvent.Phase -> {
-                        safeProgress(progress, AgentModelProgress.Phase("LOCAL_${event.phase.name}"))
-                    }
+                        is GenerateEvent.Phase -> {
+                            safeProgress(progress, AgentModelProgress.Phase("LOCAL_${event.phase.name}"))
+                        }
 
-                    is GenerateEvent.Persist -> Unit
-                    is GenerateEvent.Done -> {
-                        done = event
-                        active.terminalObserved.set(true)
-                        active.completedNaturally.set(true)
-                    }
+                        is GenerateEvent.Persist -> Unit
+                        is GenerateEvent.Done -> {
+                            done = event
+                            active.terminalObserved.set(true)
+                            active.completedNaturally.set(true)
+                        }
 
-                    is GenerateEvent.Error -> {
-                        errorEvent = event
-                        active.terminalObserved.set(true)
+                        is GenerateEvent.Error -> {
+                            errorEvent = event
+                            active.terminalObserved.set(true)
+                        }
                     }
                 }
             }
@@ -388,6 +434,19 @@ internal class McaAgentLocalModelAdapter(
         if (authority.currentState(request.attempt) != AgentAttemptAuthorityState.CURRENT) {
             return AgentModelResult.Cancelled(AgentInferenceErrors.staleAttempt(request.attempt))
         }
+        completed.stats?.let { stats ->
+            runCatching {
+                Log.i(
+                    "MCA-MODEL-STATS",
+                    formatAttemptStatsLog(
+                        attempt = request.attempt,
+                        modelId = request.binding.modelId,
+                        runtimeId = request.binding.runtime,
+                        stats = stats
+                    )
+                )
+            }
+        }
         return AgentModelResult.Success(
             visibleText = normalizeLocalAgentReply(request, text.toString()),
             usage = usageFromStats(completed.stats)
@@ -399,30 +458,81 @@ internal class McaAgentLocalModelAdapter(
         val attempt = active.attempt
         val leaseSnapshot = retention.snapshot(attempt)
         if (leaseSnapshot == null) return
+        val finalizeStart = clock.nowMillis()
+        active.noteStopTimingStart(finalizeStart)
+        val timingStart = active.stopTimingStartMillis
         if (!active.dispatchStarted.get()) {
-            abandonLeaseBeforeDispatch(attempt)
+            emitPauseTiming(
+                phase = "T4",
+                attempt = attempt,
+                detail = "dispatchStarted=false terminalObserved=false completedNaturally=false",
+                elapsedMs = (clock.nowMillis() - timingStart).coerceAtLeast(0L)
+            )
+            emitPauseTiming(
+                phase = "T5",
+                attempt = attempt,
+                detail = "proofKind=not_dispatched waitedMs=0",
+                elapsedMs = (clock.nowMillis() - timingStart).coerceAtLeast(0L)
+            )
+            abandonLeaseBeforeDispatch(attempt, timingStart, emitPreStages = false)
             return
         }
+        emitPauseTiming(
+            phase = "T4",
+            attempt = attempt,
+            detail = "dispatchStarted=true streamEntered=${active.streamCollectionEntered.get()} " +
+                "terminalObserved=${active.terminalObserved.get()} " +
+                "completedNaturally=${active.completedNaturally.get()}",
+            elapsedMs = (clock.nowMillis() - timingStart).coerceAtLeast(0L)
+        )
         if (!active.terminalObserved.get() && !active.stopDispatched.get()) {
             active.stopDispatched.set(true)
             retention.markStopRequested(attempt)
-            runCatching { facade.stopGenerationIfActive(active.requestId) }
+            val dispatched = runCatching { facade.stopGenerationIfActive(active.requestId) }.getOrDefault(false)
+            emitPauseTiming(
+                phase = "T3",
+                attempt = attempt,
+                detail = "source=finalizeAttempt dispatched=$dispatched",
+                elapsedMs = (clock.nowMillis() - timingStart).coerceAtLeast(0L)
+            )
         }
         val stoppedExecution = active.stopRequested.get() || active.stopDispatched.get()
         // A natural completion already carries the engine's terminal Done: the exact request
         // returned and generation is over. Requiring a separate native-idle probe here blocks the
         // next attempt for runtimes that expose no probe (observed on GGUF/llama_cpp), so the
         // lease fence is released on that terminal fact. Stop paths still demand a real proof.
-        val proof = if (active.completedNaturally.get() && !stoppedExecution) {
-            AgentStopProof.Confirmed(
+        val proof = when {
+            active.completedNaturally.get() && !stoppedExecution -> AgentStopProof.Confirmed(
                 evidence = "engine stream completed with terminal Done (request returned)",
                 waitedMillis = 0
             )
-        } else {
-            val waited = awaitStopProof(attempt, active.requestId, stopProofTimeoutMillis)
-            if (waited is AgentStopProof.Confirmed) waited else nativeSessionEndedProof(attempt, waited)
+            !active.streamCollectionEntered.get() -> AgentStopProof.Confirmed(
+                evidence = "stream collection cancelled before engine entry",
+                waitedMillis = 0
+            )
+            else -> {
+                val waited = awaitStopProof(attempt, active.requestId, stopProofTimeoutMillis)
+                if (waited is AgentStopProof.Confirmed) waited else nativeSessionEndedProof(attempt, waited)
+            }
         }
+        val waitedMs = when (proof) {
+            is AgentStopProof.Confirmed -> proof.waitedMillis
+            is AgentStopProof.TimedOut -> proof.waitedMillis
+            is AgentStopProof.Unknown -> 0L
+        }
+        emitPauseTiming(
+            phase = "T5",
+            attempt = attempt,
+            detail = "proofKind=${proof.kindLabel()} waitedMs=$waitedMs",
+            elapsedMs = (clock.nowMillis() - timingStart).coerceAtLeast(0L)
+        )
         val release = retention.releaseAfterProof(attempt, proof)
+        emitPauseTiming(
+            phase = "T6",
+            attempt = attempt,
+            detail = "release=${release.label()} stoppedExecution=$stoppedExecution",
+            elapsedMs = (clock.nowMillis() - timingStart).coerceAtLeast(0L)
+        )
         notifyLeaseSettlement(attempt, release, stoppedExecution)
         if (release is AgentLeaseRelease.Blocked) {
             // The first bounded proof wait expired without a release. A real late proof may still
@@ -521,9 +631,57 @@ internal class McaAgentLocalModelAdapter(
     }
 
     /** Releases a never-dispatched lease and reports it without a stop proof. */
-    private suspend fun abandonLeaseBeforeDispatch(attempt: AgentModelAttemptRef) {
+    private suspend fun abandonLeaseBeforeDispatch(
+        attempt: AgentModelAttemptRef,
+        timingStartMillis: Long? = null,
+        emitPreStages: Boolean = true
+    ) {
+        val start = timingStartMillis ?: clock.nowMillis()
+        if (emitPreStages) {
+            emitPauseTiming(
+                phase = "T4",
+                attempt = attempt,
+                detail = "dispatchStarted=false terminalObserved=false completedNaturally=false",
+                elapsedMs = (clock.nowMillis() - start).coerceAtLeast(0L)
+            )
+            emitPauseTiming(
+                phase = "T5",
+                attempt = attempt,
+                detail = "proofKind=not_dispatched waitedMs=0",
+                elapsedMs = (clock.nowMillis() - start).coerceAtLeast(0L)
+            )
+        }
         val release = retention.abandonBeforeDispatch(attempt)
+        emitPauseTiming(
+            phase = "T6",
+            attempt = attempt,
+            detail = "release=${release.label()} stoppedExecution=false",
+            elapsedMs = (clock.nowMillis() - start).coerceAtLeast(0L)
+        )
         notifyLeaseSettlement(attempt, release, stoppedExecution = false)
+    }
+
+    private fun emitPauseTiming(
+        phase: String,
+        attempt: AgentModelAttemptRef,
+        detail: String,
+        elapsedMs: Long
+    ) {
+        val line = "MCA-PAUSE-TIMING phase=$phase run=${attempt.runId} " +
+            "attempt=${attempt.attemptId} elapsedMs=$elapsedMs $detail"
+        val sink = pauseTimingSink
+        if (sink != null) {
+            runCatching { sink(line) }
+        } else {
+            runCatching { Log.i("MCA-PAUSE-TIMING", line) }
+        }
+    }
+
+    private fun AgentLeaseRelease.label(): String = when (this) {
+        is AgentLeaseRelease.Released -> "RELEASED"
+        is AgentLeaseRelease.AlreadyReleased -> "ALREADY_RELEASED"
+        is AgentLeaseRelease.Blocked -> "BLOCKED"
+        AgentLeaseRelease.UnknownAttempt -> "UNKNOWN_ATTEMPT"
     }
 
     private fun notifyLeaseSettlement(
@@ -710,12 +868,20 @@ internal class McaAgentLocalModelAdapter(
         val stopDispatched = AtomicBoolean(false)
         val finished = AtomicBoolean(false)
         val dispatchStarted = AtomicBoolean(false)
+        val streamCollectionEntered = AtomicBoolean(false)
         val terminalObserved = AtomicBoolean(false)
         val completedNaturally = AtomicBoolean(false)
         val lateProofScheduled = AtomicBoolean(false)
 
         @Volatile
+        var stopTimingStartMillis: Long = 0L
+
+        @Volatile
         var attemptJob: Job? = null
+
+        fun noteStopTimingStart(nowMillis: Long) {
+            if (stopTimingStartMillis == 0L) stopTimingStartMillis = nowMillis
+        }
     }
 
     private companion object {

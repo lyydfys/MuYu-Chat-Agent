@@ -44,7 +44,9 @@ internal data class LoadRequest(
         val useGpu: Boolean,
         val backend: QwenImage21Backend,
         val qnnRuntimePath: String?,
-        val threads: Int
+        val threads: Int,
+        val streamingDitQ8: Boolean = false,
+        val useTextEncoder4B: Boolean = false
     ) {
         companion object {
             fun parse(json: String): LoadRequest {
@@ -60,7 +62,9 @@ internal data class LoadRequest(
                     backend.useGpu,
                     backend,
                     value.optString("qnnRuntimePath").takeIf(String::isNotBlank),
-                    threads
+                    threads,
+                    value.optBoolean("streamingDitQ8", false),
+                    value.optBoolean("useTextEncoder4B", false)
                 )
             }
         }
@@ -81,7 +85,12 @@ internal data class GenerateRequest(
         val threads: Int,
         val useGpu: Boolean,
         val backend: QwenImage21Backend,
-        val qnnRuntimePath: String?
+        val qnnRuntimePath: String?,
+        val streamingDitQ8: Boolean = false,
+        val useTextEncoder4B: Boolean = false,
+        val tinyVae: Boolean = true,
+        val modeCode: Int = 0,
+        val teCacheDir: String? = null
     ) {
         companion object {
             fun parse(json: String): GenerateRequest {
@@ -108,6 +117,7 @@ internal data class GenerateRequest(
                 val threads = value.optInt("threads", 4).coerceIn(1, 16)
                 val useGpu = value.optBoolean("useGpu", true)
                 val backend = QwenImage21Backend.fromWire(value.optString("backend"), useGpu)
+                val modeCode = value.optInt("modeCode", if (backend.isStreaming) 1 else 0)
                 return GenerateRequest(
                     requestId = id,
                     bundleRoot = root,
@@ -123,7 +133,12 @@ internal data class GenerateRequest(
                     threads = threads,
                     useGpu = backend.useGpu,
                     backend = backend,
-                    qnnRuntimePath = value.optString("qnnRuntimePath").takeIf(String::isNotBlank)
+                    qnnRuntimePath = value.optString("qnnRuntimePath").takeIf(String::isNotBlank),
+                    streamingDitQ8 = value.optBoolean("streamingDitQ8", false),
+                    useTextEncoder4B = value.optBoolean("useTextEncoder4B", false),
+                    tinyVae = value.optBoolean("tinyVae", true),
+                    modeCode = modeCode,
+                    teCacheDir = value.optString("teCacheDir").takeIf(String::isNotBlank)
                 )
             }
         }

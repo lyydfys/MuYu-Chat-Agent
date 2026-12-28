@@ -509,10 +509,12 @@ class MainViewModelCompletionFallbackTest {
             loadModelOperationsSource(),
             "internal suspend fun CoroutineScope.runLoadModelBody("
         )
-        val nativeLoad = body.indexOf("val nativeLoad = engine.loadModel(")
+        val attempt = body.indexOf("suspend fun attempt(profile: ModelExecutionProfile) = engine.loadModel(")
+        val nativeLoad = body.indexOf("var nativeLoad = attempt(bootstrapProfile)")
+        assertTrue(attempt >= 0 && nativeLoad > attempt)
 
         assertTrue(nativeLoad >= 0)
-        assertTrue(body.contains("qairtBundleSha256 = qairtBundleSha256"))
+        assertTrue(body.substring(attempt, nativeLoad).contains("qairtBundleSha256 = qairtBundleSha256"))
         assertFalse(body.contains("shouldRunAutomaticQairtCanary"))
         assertFalse(body.contains("QairtDryRunWorkerClient"))
     }
@@ -596,14 +598,17 @@ class MainViewModelCompletionFallbackTest {
             loadModelOperationsSource(),
             "internal suspend fun CoroutineScope.runLoadModelBody("
         )
-        val nativeLoad = body.indexOf("val nativeLoad = engine.loadModel(")
+        val attempt = body.indexOf("suspend fun attempt(profile: ModelExecutionProfile) = engine.loadModel(")
+        val nativeLoad = body.indexOf("var nativeLoad = attempt(bootstrapProfile)")
+        assertTrue(attempt >= 0 && nativeLoad > attempt)
         val getOrThrow = body.indexOf("nativeLoad.getOrThrow()", nativeLoad)
         val persist = body.indexOf("persistBootstrapProfileFor(", getOrThrow)
         val catchBoundary = body.lastIndexOf("catch (error: Throwable)")
         val recovery = body.indexOf("recoverAfterNativeReplacement", catchBoundary)
 
         assertTrue(nativeLoad >= 0)
-        assertTrue(getOrThrow > nativeLoad)
+        val retry = body.indexOf("nativeLoad = attempt(attemptedProfile)", nativeLoad)
+        assertTrue(retry > nativeLoad && getOrThrow > retry)
         assertTrue(persist > getOrThrow)
         assertTrue(catchBoundary > persist)
         assertTrue(recovery > catchBoundary)

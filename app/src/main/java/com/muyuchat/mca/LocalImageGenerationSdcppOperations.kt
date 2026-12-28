@@ -39,10 +39,18 @@ internal suspend fun CoroutineScope.runStableDiffusionCppGeneration(
         val bundleRoot = File(componentSelection.bundleRoot).takeIf(File::isDirectory)
             ?: error("stable-diffusion.cpp requires a complete model bundle directory.")
         val convRotCompanion = File(bundleRoot, "dit-convrot.safetensors").takeIf(File::isFile)
-        val selectedPrimaryPath = if (options.isConvRot == true && convRotCompanion != null) {
-            convRotCompanion.canonicalPath
-        } else {
-            componentSelection.primaryPath
+        val selectedWeightSpec = options.qwenWeightVariant?.let { variantId ->
+            QwenImage21WeightCatalog.findById(variantId)
+                ?: error("不支持的 Qwen-Image-2.1 权重版本：$variantId")
+        }
+        val selectedPrimaryPath = when {
+            selectedWeightSpec != null -> {
+                QwenImage21WeightCatalog.resolveInstalledWeightFile(bundleRoot, selectedWeightSpec)
+                    ?.canonicalPath
+                    ?: error("尚未下载「${selectedWeightSpec.label}」权重，请先在生图面板下载该单文件权重。")
+            }
+            options.isConvRot == true && convRotCompanion != null -> convRotCompanion.canonicalPath
+            else -> componentSelection.primaryPath
         }
         val effectiveComponentSelection = if (selectedPrimaryPath != componentSelection.primaryPath) {
             componentSelection.copy(primaryPath = selectedPrimaryPath)
@@ -50,7 +58,34 @@ internal suspend fun CoroutineScope.runStableDiffusionCppGeneration(
             componentSelection
         }
         val fallbackSeed = (System.currentTimeMillis() and Int.MAX_VALUE.toLong()).toInt()
-        var effectiveOptions = options.copy(seed = options.seed ?: fallbackSeed)
+        val manifestSupportsNegativePrompt = componentSelection.manifestPath
+            ?.let(::File)
+            ?.takeIf(File::isFile)
+            ?.let { file ->
+                runCatching {
+                    JSONObject(file.readText(Charsets.UTF_8))
+                        .optJSONObject("executionProfile")
+                        ?.optJSONObject("capabilities")
+                        ?.optBoolean("supportsNegativePrompt", true)
+                }.getOrNull()
+            } ?: true
+        val weightAdjustedOptions = if (selectedWeightSpec != null) {
+            val defaultUseCfg = selectedWeightSpec.defaultCfgScale > 1.0 + 1.0e-9
+            options.copy(
+                steps = options.steps ?: selectedWeightSpec.defaultSteps,
+                cfgScale = options.cfgScale ?: selectedWeightSpec.defaultCfgScale,
+                useCfg = options.useCfg ?: defaultUseCfg,
+                isConvRot = selectedWeightSpec.isConvRot,
+                negativePrompt = if (selectedWeightSpec.supportsNegativePrompt && manifestSupportsNegativePrompt) {
+                    options.negativePrompt
+                } else {
+                    ""
+                }
+            )
+        } else {
+            options
+        }
+        var effectiveOptions = weightAdjustedOptions.copy(seed = weightAdjustedOptions.seed ?: fallbackSeed)
             .normalizedForPromptExecutionProfile(LocalImageRuntime.STABLE_DIFFUSION_CPP)
         var profileResolution = resolveLocalImageExecutionProfile(
             model = model,
@@ -59,19 +94,37 @@ internal suspend fun CoroutineScope.runStableDiffusionCppGeneration(
             familyOverride = effectiveFamily,
             captureTextualInversionExecutionAssets = true
         )
-        // Only the resolved 2.1 GGUF graph may use Viggle's distilled timetable. The
-        // optional adapter changes recommended defaults, never an explicit step choice.
-        val selectedViggle = profileResolution.profile.profileId == "sdcpp.qwen-image-2.1" &&
-            options.loras.size == 1 &&
-            QwenImage21TurboSchedule.isOfficialV021(options.loras.single())
-        val viggleSteps = if (selectedViggle) options.steps ?: 6 else options.steps
-        val useViggleTimetable = selectedViggle &&
-            viggleSteps?.let { it in 4..8 } == true &&
-            QwenImage21TurboSchedule.acceptsControls(options)
-        if (useViggleTimetable) {
+        // Only the resolved 2.1 GGUF graph may use distilled timetables (Viggle v0.2.1
+        // or LightX2V 4-step Lightning). The optional adapter changes recommended defaults,
+        // never an explicit step choice.
+        val isQwen21Gguf = profileResolution.profile.profileId == "sdcpp.qwen-image-2.1" &&
+            options.loras.size == 1
+        val singleLora = options.loras.singleOrNull()
+        val selectedViggle = isQwen21Gguf && singleLora != null &&
+            QwenImage21TurboSchedule.isOfficialV021(singleLora)
+        val selectedLightning = if (isQwen21Gguf && singleLora != null && singleLora.multiplier == 1.0) {
+            QwenImage21LightningSchedule.matchOfficialVariant(singleLora.sha256)
+        } else {
+            null
+        }
+        val distilledSteps = when {
+            selectedViggle -> options.steps ?: 6
+            selectedLightning != null -> options.steps ?: selectedLightning.recommendedSteps
+            else -> options.steps
+        }
+        val useDistilledTimetable = when {
+            selectedViggle ->
+                distilledSteps?.let { it in 4..8 } == true &&
+                    QwenImage21TurboSchedule.acceptsControls(options)
+            selectedLightning != null ->
+                distilledSteps == selectedLightning.recommendedSteps &&
+                    QwenImage21LightningSchedule.acceptsControls(options)
+            else -> false
+        }
+        if (useDistilledTimetable) {
             effectiveOptions = options.copy(
                 seed = effectiveOptions.seed,
-                steps = viggleSteps,
+                steps = distilledSteps,
                 cfgScale = options.cfgScale ?: 1.0,
                 useCfg = options.useCfg ?: false,
                 negativePrompt = options.negativePrompt ?: ""
@@ -86,6 +139,19 @@ internal suspend fun CoroutineScope.runStableDiffusionCppGeneration(
         }
         val profile = profileResolution.profile
         validateLocalImageProfileProductOptions(profile, effectiveOptions)
+        if (profile.profileId in QWEN_IMAGE_21_SDCPP_PROFILE_IDS &&
+            effectiveOptions.taskMode == LocalImageTaskMode.EDIT
+        ) {
+            val hasVisionProjector = effectiveComponentSelection.llmVisionPath
+                ?.let(::File)
+                ?.isFile == true || File(bundleRoot, "llm_vision.gguf").isFile
+            if (!hasVisionProjector) {
+                localImageInputReject(
+                    "missing_vision_projector",
+                    "Qwen-Image-2.1 图像编辑需要同源视觉投影权重 llm_vision.gguf（mmproj），当前模型包尚未安装。"
+                )
+            }
+        }
         textualInversionLease = effectiveOptions.textualInversionIds
             .takeIf(List<String>::isNotEmpty)
             ?.let { ids ->
@@ -166,7 +232,7 @@ internal suspend fun CoroutineScope.runStableDiffusionCppGeneration(
         val backendMode = resolveStableDiffusionBackendMode(effectiveOptions.backendMode)
         val primaryNameLower = File(nativeComponentSelection.primaryPath).name.lowercase()
         val inferredConvRot = "convrot" in primaryNameLower || "_w4a4" in primaryNameLower
-        val effectiveConvRot = effectiveOptions.isConvRot ?: inferredConvRot
+        val effectiveConvRot = selectedWeightSpec?.isConvRot ?: effectiveOptions.isConvRot ?: inferredConvRot
         val effectiveParamsBackend = effectiveOptions.paramsBackend
             ?.trim()
             ?.lowercase()
@@ -211,6 +277,11 @@ internal suspend fun CoroutineScope.runStableDiffusionCppGeneration(
             .put("sampleMethod", sampleMethod)
             .put("backendMode", backendMode)
         effectiveOptions.putProductInputNativeParams(params)
+        val inputVerificationOptions = applyDefaultQwen21VaeTilingIfAbsent(
+            options = effectiveOptions,
+            params = params,
+            variant = profile.variant
+        )
         if (!params.has("isConvRot")) {
             params.put("isConvRot", effectiveConvRot)
         }
@@ -225,8 +296,8 @@ internal suspend fun CoroutineScope.runStableDiffusionCppGeneration(
         if (!params.has("paramsBackend") && effectiveParamsBackend != null) {
             params.put("paramsBackend", effectiveParamsBackend)
         }
-        val qwenTurboSchedule = if (useViggleTimetable) {
-            QwenImage21TurboSchedule.selectedFor(profile, effectiveOptions.loras, steps)
+        val qwenTurboSchedule = if (useDistilledTimetable) {
+            QwenImage21TurboSchedule.selectedDistilledScheduleFor(profile, effectiveOptions.loras, steps)
         } else {
             null
         }
@@ -337,7 +408,10 @@ internal suspend fun CoroutineScope.runStableDiffusionCppGeneration(
             selection = textualInversionLease?.selection
         )
         val componentSelectionAudit = nativeComponentSelection.verifyNativeEcho(json)
-        val inputExecutionAudit = verifyAndSanitizeStableDiffusionProductInput(json, effectiveOptions)
+        val inputExecutionAudit = verifyAndSanitizeStableDiffusionProductInput(
+            json,
+            inputVerificationOptions
+        )
         val outputs = consumeStableDiffusionOutputs(
             result = json,
             expectedCount = effectiveOptions.batchCount,
@@ -435,4 +509,27 @@ internal suspend fun CoroutineScope.runStableDiffusionCppGeneration(
         }
     }
     return sdcppBody()
+}
+
+internal val QWEN_IMAGE_21_DEFAULT_VAE_TILING =
+    LocalImageVaeTilingOptions(tileSize = 256, overlap = 0.25)
+
+/**
+ * Adreno OpenCL max buffer allocation is 1024 MiB; untiled 512x512 Wan VAE decode allocates
+ * 1296 MiB (err=-61) and triggers a slow fallback. Defaulting to 256/0.25 tiling avoids the
+ * allocation error on OpenCL and runs cleanly on Hexagon HTP too. Keep verification options in
+ * lockstep with the native request so `verifyAndSanitizeStableDiffusionProductInput` accepts
+ * the echoed tiling evidence instead of rejecting a completed render.
+ */
+internal fun applyDefaultQwen21VaeTilingIfAbsent(
+    options: LocalImageGenerationOptions,
+    params: JSONObject,
+    variant: ImageModelVariant
+): LocalImageGenerationOptions {
+    if (!params.has("vaeTiling") && variant == ImageModelVariant.QWEN_IMAGE_21) {
+        val defaultTiling = options.vaeTiling ?: QWEN_IMAGE_21_DEFAULT_VAE_TILING
+        params.put("vaeTiling", defaultTiling.toJson())
+        return options.copy(vaeTiling = defaultTiling)
+    }
+    return options
 }

@@ -1,9 +1,8 @@
 --- a/@deepseek-ai/dsh-app-boot/lib/index.js
 +++ b/@deepseek-ai/dsh-app-boot/lib/index.js
-@@ -5872,15 +5872,39 @@
- 	const startupLogs = [];
- 	const diagnostics = new Context();
- 	diagnostics.logger = ctx.logger;
+@@ -5902,1 +5902,13 @@
+-	diagnostics.logger = ctx.logger;
++	diagnostics.logger = ctx.logger;
 +	// DSH_ANDROID_PLUGIN_LOG：内核把 warn/error 收进局部 startupLogs，启动成功即丢弃 ——
 +	// 真机表现为「插件装上了、服务没注册、日志一片干净」，极难排查。
 +	// 这里顺手追加到 $DSH_HOME/logs/plugins.log（与内核 startup-*.log 同目录）。
@@ -16,17 +15,13 @@
 +			return void 0;
 +		}
 +	})();
- 	diagnostics.logger.exporter({
- 		levels: { default: 2 },
- 		export: ({ ts, name, type, args }) => {
+@@ -5906 +5918,2 @@
 -			if (type === "warn" || type === "error") startupLogs.push({
 +			if (type === "warn" || type === "error") {
 +				startupLogs.push({
- 				ts,
- 				name,
- 				type,
- 				args
- 			});
+@@ -5911,1 +5924,12 @@
+-			});
++			});
 +				if (androidPluginLog !== void 0) {
 +					try {
 +						// 简单限长：超过 1MB 就重开，避免长期运行把手机塞满
@@ -38,6 +33,3 @@
 +					} catch {}
 +				}
 +			}
- 		}
- 	});
- 	let stage = "host preparation failed";

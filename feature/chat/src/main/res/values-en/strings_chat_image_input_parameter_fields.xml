@@ -37,6 +37,11 @@
     <!-- Role (reference image) input row -->
     <string name="image_input_parameter_fields_select_role">Select %1$s</string>
     <string name="image_input_parameter_fields_change_role">Change %1$s</string>
+    <string name="image_input_parameter_fields_action_select_short">Select</string>
+    <string name="image_input_parameter_fields_action_change_short">Change</string>
+    <string name="image_input_parameter_fields_action_crop_short">Crop</string>
+    <string name="image_input_parameter_fields_action_sketch_short">Sketch</string>
+    <string name="image_input_parameter_fields_action_blank_sketch_short">Draw</string>
     <string name="image_input_parameter_fields_crop_role">Crop %1$s</string>
     <string name="image_input_parameter_fields_clear_role">Clear %1$s</string>
     <string name="image_input_parameter_fields_not_selected">Not selected</string>

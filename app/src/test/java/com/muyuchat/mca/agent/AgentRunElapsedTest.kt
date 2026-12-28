@@ -111,4 +111,36 @@ class AgentRunElapsedTest {
             AgentRunElapsed.of(1_794_436_720_186L, wallUpdate, spentNone)
         )
     }
+
+    @Test
+    fun `live elapsed advances during active running and hides overnight restart span`() {
+        val createdAt = 1_798_255_904_309L
+        val updatedAt = createdAt + 400L
+        assertEquals(
+            29_000L,
+            AgentRunElapsed.of(
+                runCreatedAtMillis = createdAt,
+                runUpdatedAtMillis = updatedAt,
+                spent = spentNone,
+                liveNowMillis = createdAt + 29_000L
+            )
+        )
+        assertNull(
+            AgentRunElapsed.of(
+                runCreatedAtMillis = createdAt,
+                runUpdatedAtMillis = createdAt + 9L * hour,
+                spent = spentNone,
+                interruptedByRestart = true
+            )
+        )
+        assertEquals(
+            12_000L,
+            AgentRunElapsed.of(
+                runCreatedAtMillis = createdAt,
+                runUpdatedAtMillis = createdAt + 9L * hour,
+                spent = AgentSpentBudget(runActiveTimeMillis = 12_000L),
+                interruptedByRestart = true
+            )
+        )
+    }
 }

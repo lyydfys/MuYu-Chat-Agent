@@ -5,11 +5,14 @@ import com.muyuchat.core.designsystem.McaChip
 import com.muyuchat.core.designsystem.McaIcons
 import com.muyuchat.core.designsystem.McaIconButton
 import com.muyuchat.core.designsystem.McaFeedbackPopup
+import com.muyuchat.core.designsystem.McaHairline
+import com.muyuchat.core.designsystem.McaTonal
 import com.muyuchat.core.designsystem.rememberMcaFeedbackState
 
 import android.content.ClipData
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -33,6 +36,7 @@ import com.muyuchat.feature.chat.ImeAwareAlertDialog as AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import com.muyuchat.core.designsystem.McaChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -48,6 +52,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.ClipEntry
@@ -186,13 +191,38 @@ internal fun ImageAssetPreviewOverlay(
                 scaleX = scale
                 scaleY = scale
             }
-            .background(Color.Black.copy(alpha = 0.92f))
+            .background(Color(0xFF0A0C10).copy(alpha = 0.98f))
     ) {
         // Disable the secondary top-bar actions while the exit animation runs; the close handler
         // already guards re-entry, so closing stays available as the escape hatch.
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .height(104.dp)
+                .zIndex(0.4f)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color.Black.copy(alpha = 0.68f), Color.Transparent)
+                    )
+                )
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(260.dp)
+                .zIndex(0.4f)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color.Transparent, Color(0xFF0A0C10).copy(alpha = 0.90f))
+                    )
+                )
+        )
         Row(
             modifier = Modifier
                 .align(Alignment.TopCenter)
+                .zIndex(0.6f)
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 18.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -426,8 +456,8 @@ internal fun ImageAssetPreviewOverlay(
                     .testTag("image.preview.zoom.${image.id}")
                     .align(Alignment.Center)
                     .fillMaxWidth()
-                    .fillMaxHeight(0.82f)
-                    .padding(horizontal = 12.dp, vertical = 76.dp),
+                    .fillMaxHeight(0.84f)
+                    .padding(start = 12.dp, end = 12.dp, top = 72.dp, bottom = 148.dp),
                 bitmapTestTag = "image.preview.bitmap.${image.id}",
             )
             ChatImageLoadState.Loading -> Column(
@@ -461,20 +491,54 @@ internal fun ImageAssetPreviewOverlay(
             Surface(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
+                    .zIndex(0.6f)
                     .fillMaxWidth()
                     .padding(horizontal = 18.dp, vertical = 22.dp),
-                color = Color.White.copy(alpha = 0.12f),
-                shape = RoundedCornerShape(18.dp)
+                color = Color(0xFF14171D).copy(alpha = 0.88f),
+                shape = RoundedCornerShape(20.dp),
+                border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.18f))
             ) {
                 Column(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
+                    if (image.generationDevice.isNotBlank()) {
+                        Surface(
+                            color = Color.White.copy(alpha = 0.14f),
+                            shape = CircleShape,
+                            border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.18f))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    McaIcons.Bolt,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Text(
+                                    text = image.generationDevice,
+                                    color = Color.White,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
                     Text(
-                        "${image.source.imageSourceDisplay().displayLabel()} · ${image.createdAtText} · ${image.sizeText}",
+                        buildList {
+                            add(image.source.imageSourceDisplay().displayLabel())
+                            add(image.createdAtText)
+                            add(image.sizeText)
+                        }.joinToString(" · "),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        color = Color.White.copy(alpha = 0.72f),
+                        color = Color.White.copy(alpha = 0.76f),
                         fontSize = 12.sp
                     )
                     if (imageLoadState is ChatImageLoadState.Ready) {
@@ -491,52 +555,78 @@ internal fun ImageAssetPreviewOverlay(
                             image.prompt,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
-                            color = Color.White.copy(alpha = 0.86f),
-                            fontSize = 13.sp
+                            color = Color.White.copy(alpha = 0.94f),
+                            fontSize = 13.5.sp,
+                            lineHeight = 18.sp
                         )
                     }
                     if (image.generationDetails.isNotBlank()) {
+                        if (image.prompt.isNotBlank()) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(vertical = 2.dp),
+                                color = Color.White.copy(alpha = 0.12f)
+                            )
+                        }
                         Text(
                             image.generationDetails,
-                            maxLines = 4,
+                            maxLines = 3,
                             overflow = TextOverflow.Ellipsis,
-                            color = Color.White.copy(alpha = 0.78f),
-                            fontSize = 12.sp
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFeatureSettings = "tnum",
+                                lineHeight = 16.sp
+                            ),
+                            color = Color.White.copy(alpha = 0.72f)
                         )
                     }
                     if (image.canRecreate || (onImageToVideo != null && image.uriString.isNotBlank())) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.padding(top = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             if (image.canRecreate) {
                                 val recreateAllowed = recreateEnabled &&
                                     actionGate.allows(ImagePreviewAction.RECREATE)
-                                McaButton(style = McaButtonStyle.Text,
+                                Surface(
                                     onClick = {
                                         runPreviewAction(ImagePreviewAction.RECREATE) { onRecreate() }
                                     },
                                     enabled = recreateAllowed,
-                                    interactionSource = recreateInteraction
+                                    interactionSource = recreateInteraction,
+                                    shape = CircleShape,
+                                    color = Color.White.copy(alpha = if (recreateAllowed) 0.14f else 0.06f),
+                                    border = BorderStroke(0.5.dp, Color.White.copy(alpha = if (recreateAllowed) 0.24f else 0.10f))
                                 ) {
-                                    // The explicit white label used to stay bright on a disabled button, so a
-                                    // refused action still read as executable. Keep the colour role and dim
-                                    // only its alpha with the disabled state.
                                     Text(
                                         stringResource(R.string.image_asset_preview_overlay_recreate_with_original_parameters),
-                                        color = if (recreateAllowed) Color.White else Color.White.copy(alpha = 0.55f)
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                                        color = if (recreateAllowed) Color.White else Color.White.copy(alpha = 0.45f),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        softWrap = false
                                     )
                                 }
                             }
                             if (onImageToVideo != null && image.uriString.isNotBlank()) {
                                 val i2vAllowed = actionGate.allows(ImagePreviewAction.IMAGE_TO_VIDEO)
-                                McaButton(
-                                    style = McaButtonStyle.Text,
+                                Surface(
                                     onClick = {
                                         runPreviewAction(ImagePreviewAction.IMAGE_TO_VIDEO) { onImageToVideo() }
                                     },
-                                    enabled = i2vAllowed
+                                    enabled = i2vAllowed,
+                                    shape = CircleShape,
+                                    color = Color.White.copy(alpha = if (i2vAllowed) 0.14f else 0.06f),
+                                    border = BorderStroke(0.5.dp, Color.White.copy(alpha = if (i2vAllowed) 0.24f else 0.10f))
                                 ) {
                                     Text(
                                         stringResource(R.string.image_asset_preview_overlay_image_to_video),
-                                        color = if (i2vAllowed) Color.White else Color.White.copy(alpha = 0.55f)
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                                        color = if (i2vAllowed) Color.White else Color.White.copy(alpha = 0.45f),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        softWrap = false
                                     )
                                 }
                             }
@@ -772,6 +862,23 @@ internal fun ImageAssetPreviewOverlay(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    if (image.generationDevice.isNotBlank()) {
+                        Surface(
+                            color = McaTonal.fill(),
+                            shape = RoundedCornerShape(10.dp),
+                            border = McaHairline.stroke()
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    R.string.image_asset_preview_overlay_execution_device,
+                                    image.generationDevice
+                                ),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
                     Text(image.generationDetails, style = MaterialTheme.typography.bodyMedium)
                     val reproduciblePrompt = image.generationPrompt.ifBlank { image.prompt }
                     if (reproduciblePrompt.isNotBlank()) {

@@ -23,6 +23,8 @@ import com.muyuchat.core.designsystem.mcaSoftGlass
 import com.muyuchat.core.designsystem.mcaTopScrollEdgeFade
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
@@ -34,10 +36,22 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import kotlin.math.roundToInt
+import com.muyuchat.core.designsystem.McaHairline
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -61,9 +75,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -88,36 +105,50 @@ import androidx.compose.ui.res.pluralStringResource
 // 原样逐字迁移，未做行为改动；2 个跨区入口按协议提升 internal。
 @Composable
 // P9/S22: private→internal（跨文件被 ImageWorkspaceScreens 复合区引用）
-internal fun ImageGalleryTitleBar(onBack: () -> Unit) {
+internal fun ImageGalleryTitleBar(
+    onBack: () -> Unit,
+    trailing: (@Composable () -> Unit)? = null
+) {
     val darkTheme = LocalMcaDarkTheme.current
+    val softGlass = LocalMcaSoftGlassTheme.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Surface(
-            modifier = Modifier.size(48.dp),
-            color = if (darkTheme) MaterialTheme.colorScheme.surface else Color.White,
+            modifier = Modifier
+                .size(44.dp)
+                .mcaSoftGlass(CircleShape, McaSoftGlassTier.Pill, sampleBackdrop = false),
+            color = if (darkTheme || softGlass) MaterialTheme.colorScheme.surface else Color.White,
             shape = CircleShape,
-            shadowElevation = 7.dp
+            border = McaHairline.stroke(alpha = if (softGlass) 0.34f else 0.56f),
+            shadowElevation = if (softGlass) 0.dp else 3.dp,
+            onClick = onBack
         ) {
-            McaIconButton(
-                contentDescription = stringResource(R.string.image_generation_result_screens_back),
-                onClick = onBack,
-                size = 48.dp,
-                glyphSize = McaIconSize.Optical.Navigation
-            ) {
-                Icon(McaIcons.Back, contentDescription = null, modifier = Modifier.size(McaIconSize.Optical.Navigation))
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    McaIcons.Back,
+                    contentDescription = stringResource(R.string.image_generation_result_screens_back),
+                    modifier = Modifier.size(McaIconSize.Optical.Action),
+                    tint = if (darkTheme || softGlass) MaterialTheme.colorScheme.onSurface else Color(0xFF202124)
+                )
             }
         }
         Text(
             stringResource(R.string.image_generation_result_screens_gallery_title),
-            modifier = Modifier.weight(1f),
-            textAlign = TextAlign.Center,
-            style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp),
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = 12.dp),
+            textAlign = if (trailing == null) TextAlign.Center else TextAlign.Start,
+            style = MaterialTheme.typography.titleLarge.copy(fontSize = 21.sp),
             fontWeight = FontWeight.Bold,
-            color = if (darkTheme) MaterialTheme.colorScheme.onBackground else Color(0xFF202124)
+            color = if (darkTheme || softGlass) MaterialTheme.colorScheme.onBackground else Color(0xFF202124)
         )
-        Spacer(modifier = Modifier.size(48.dp))
+        if (trailing != null) {
+            trailing()
+        } else {
+            Spacer(modifier = Modifier.size(44.dp))
+        }
     }
 }
 
@@ -138,7 +169,10 @@ internal fun ImageGenerationCanvas(
     onRetry: () -> Unit,
     onCancelGeneration: () -> Unit,
     onUseImageAsset: (String) -> Unit,
-    onImageToVideo: ((String, String) -> Unit)? = null
+    onEditImageAsset: (ImageAssetUiItem) -> Unit = { onUseImageAsset(it.id) },
+    onOpenImagePreview: (String) -> Unit = { onUseImageAsset(it) },
+    onImageToVideo: ((String, String) -> Unit)? = null,
+    sourceInputImageUri: String? = null
 ) {
     val darkTheme = LocalMcaDarkTheme.current
     val softGlass = LocalMcaSoftGlassTheme.current
@@ -146,9 +180,14 @@ internal fun ImageGenerationCanvas(
     val canScrollBackward = remember(listState) {
         derivedStateOf { listState.canScrollBackward }
     }
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter
+    ) {
     LazyColumn(
         state = listState,
         modifier = Modifier
+            .widthIn(max = 760.dp)
             .fillMaxSize()
             .mcaTopScrollEdgeFade(scrolled = canScrollBackward.value, fadeHeight = 18.dp)
             .padding(horizontal = 18.dp),
@@ -215,9 +254,13 @@ internal fun ImageGenerationCanvas(
                 onRetry = onRetry,
                 onCancelGeneration = onCancelGeneration,
                 onUseImageAsset = onUseImageAsset,
-                onImageToVideo = onImageToVideo
+                onEditImageAsset = onEditImageAsset,
+                onOpenImagePreview = onOpenImagePreview,
+                onImageToVideo = onImageToVideo,
+                sourceInputImageUri = sourceInputImageUri
             )
         }
+    }
     }
 }
 
@@ -255,10 +298,17 @@ private fun ImageAssistantResultCard(
     onRetry: () -> Unit,
     onCancelGeneration: () -> Unit,
     onUseImageAsset: (String) -> Unit,
-    onImageToVideo: ((String, String) -> Unit)? = null
+    onEditImageAsset: (ImageAssetUiItem) -> Unit = { onUseImageAsset(it.id) },
+    onOpenImagePreview: (String) -> Unit = { onUseImageAsset(it) },
+    onImageToVideo: ((String, String) -> Unit)? = null,
+    sourceInputImageUri: String? = null
 ) {
     val fallbackStartedAtElapsedMs = remember(job?.id) { SystemClock.elapsedRealtime() }
-    Column(horizontalAlignment = Alignment.Start, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
         when (imageAssistantCardKind(job, image)) {
             ImageAssistantCardKind.FAILURE -> ImageGenerationFailureCard(
                 job = requireNotNull(job),
@@ -268,7 +318,10 @@ private fun ImageAssistantResultCard(
                 image = requireNotNull(image),
                 images = images,
                 onUseImageAsset = onUseImageAsset,
-                onImageToVideo = onImageToVideo
+                onEditImageAsset = onEditImageAsset,
+                onOpenImagePreview = onOpenImagePreview,
+                onImageToVideo = onImageToVideo,
+                sourceInputImageUri = sourceInputImageUri
             )
             ImageAssistantCardKind.TERMINAL -> ImageGenerationTerminalCard(
                 job = requireNotNull(job),
@@ -424,7 +477,8 @@ internal fun ImageCreatingPlaceholder(
             .width(292.dp)
             .height(292.dp),
         color = cardColor,
-        shape = RoundedCornerShape(26.dp)
+        shape = RoundedCornerShape(26.dp),
+        border = McaHairline.stroke(alpha = if (darkTheme) 0.50f else 0.42f)
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             if (previewBitmapValue != null) {
@@ -447,7 +501,7 @@ internal fun ImageCreatingPlaceholder(
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .zIndex(1f)
-                    .padding(24.dp),
+                    .padding(horizontal = 22.dp, vertical = 22.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 // 标题按机器可读状态分支，不比较文案：英文界面下 statusText 是英文，
@@ -493,51 +547,74 @@ internal fun ImageCreatingPlaceholder(
                         )
                     }
                 }
-                McaButton(style = McaButtonStyle.Text,onClick = onCancel, modifier = Modifier.testTag("image.cancel")) {
+                McaButton(
+                    style = McaButtonStyle.Text,
+                    onClick = onCancel,
+                    modifier = Modifier.testTag("image.cancel"),
+                    contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp)
+                ) {
                     Text(stringResource(R.string.image_generation_result_screens_cancel_generation))
                 }
             }
             val canvasAccent = mcaChatAccent()
+            val trackPath = remember { Path() }
             Canvas(modifier = Modifier.fillMaxSize()) {
+                val trackWidth = size.width * 0.78f
+                val trackHeight = 6.dp.toPx()
+                val trackLeft = (size.width - trackWidth) / 2f
+                val trackTop = size.height - 30.dp.toPx()
+                val corner = CornerRadius(trackHeight / 2f, trackHeight / 2f)
                 if (!showingPreview) {
-                    val dot = 1.7.dp.toPx()
-                    val gap = 12.dp.toPx()
-                    val groups = listOf(
-                        Offset(size.width * 0.25f, size.height * 0.45f),
-                        Offset(size.width * 0.62f, size.height * 0.72f)
-                    )
-                    groups.forEachIndexed { groupIndex, origin ->
-                        repeat(6) { x ->
-                            repeat(5) { y ->
-                                val wave = ((x + y + groupIndex * 2) / 12f + phase) % 1f
-                                val alpha = (0.18f + (1f - kotlin.math.abs(wave - 0.5f) * 2f) * 0.50f) * pulse
-                                drawCircle(
-                                    color = canvasAccent.copy(alpha = alpha.coerceIn(0.12f, 0.62f)),
-                                    radius = dot,
-                                    center = Offset(origin.x + x * gap, origin.y + y * gap)
-                                )
-                            }
+                    // Place one balanced wave dot matrix cleanly between the text/cancel header
+                    // and the bottom progress track so dots never overlap controls or clip edges.
+                    val dot = 1.9.dp.toPx()
+                    val gapX = 16.dp.toPx()
+                    val gapY = 14.dp.toPx()
+                    val cols = 13
+                    val rows = 4
+                    val gridW = (cols - 1) * gapX
+                    val gridH = (rows - 1) * gapY
+                    val originX = (size.width - gridW) / 2f
+                    val originY = ((trackTop - 16.dp.toPx()) - gridH - 18.dp.toPx())
+                        .coerceAtLeast(size.height * 0.56f)
+                    repeat(cols) { x ->
+                        repeat(rows) { y ->
+                            val wave = ((x * 0.8f + y * 0.9f) / 14f + phase) % 1f
+                            val alpha = (0.14f + (1f - kotlin.math.abs(wave - 0.5f) * 2f) * 0.44f) * pulse
+                            drawCircle(
+                                color = canvasAccent.copy(alpha = alpha.coerceIn(0.10f, 0.56f)),
+                                radius = dot,
+                                center = Offset(originX + x * gapX, originY + y * gapY)
+                            )
                         }
                     }
                 }
-                val trackWidth = size.width * 0.64f
-                val trackHeight = 7.dp.toPx()
-                val trackLeft = size.width * 0.18f
-                val trackTop = size.height - 48.dp.toPx()
+                trackPath.reset()
+                trackPath.addRoundRect(
+                    RoundRect(
+                        left = trackLeft,
+                        top = trackTop,
+                        right = trackLeft + trackWidth,
+                        bottom = trackTop + trackHeight,
+                        cornerRadius = corner
+                    )
+                )
                 drawRoundRect(
                     color = progressTrackColor,
                     topLeft = Offset(trackLeft, trackTop),
                     size = Size(trackWidth, trackHeight),
-                    cornerRadius = CornerRadius(trackHeight / 2f, trackHeight / 2f)
+                    cornerRadius = corner
                 )
                 val highlightWidth = trackWidth * 0.34f
                 val highlightLeft = trackLeft + (trackWidth + highlightWidth) * phase - highlightWidth
-                drawRoundRect(
-                    color = canvasAccent.copy(alpha = 0.55f),
-                    topLeft = Offset(highlightLeft.coerceIn(trackLeft - highlightWidth, trackLeft + trackWidth), trackTop),
-                    size = Size(highlightWidth, trackHeight),
-                    cornerRadius = CornerRadius(trackHeight / 2f, trackHeight / 2f)
-                )
+                clipPath(trackPath) {
+                    drawRoundRect(
+                        color = canvasAccent.copy(alpha = 0.62f),
+                        topLeft = Offset(highlightLeft, trackTop),
+                        size = Size(highlightWidth, trackHeight),
+                        cornerRadius = corner
+                    )
+                }
             }
         }
     }
@@ -582,29 +659,39 @@ private fun ImageGenerationResultImage(
     image: ImageAssetUiItem,
     images: List<ImageAssetUiItem>,
     onUseImageAsset: (String) -> Unit,
-    onImageToVideo: ((String, String) -> Unit)? = null
+    onEditImageAsset: (ImageAssetUiItem) -> Unit = { onUseImageAsset(it.id) },
+    onOpenImagePreview: (String) -> Unit = { onUseImageAsset(it) },
+    onImageToVideo: ((String, String) -> Unit)? = null,
+    sourceInputImageUri: String? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val notify = rememberMcaNotify()
     val darkTheme = LocalMcaDarkTheme.current
-    // i18n: 分享失败的提示在 onClick 的协程里发出，那里不是 composable 作用域；
-    // 读取失败的文案虽在 composable 里，也一并在这里取好，避免散落在深层闭包中。
+    val softGlass = LocalMcaSoftGlassTheme.current
     val shareFailedText = stringResource(R.string.image_generation_result_screens_share_failed)
     val imageUnreadableText = stringResource(R.string.image_generation_result_screens_image_unreadable)
     val retryLabel = stringResource(R.string.image_generation_result_screens_retry)
-    // Chat bubbles can contain user-selected photos straight from the gallery.
-    // Never decode their full source dimensions synchronously during Compose:
-    // large camera images can exhaust the UI process while the message is sent.
     var imageRetry by remember(image.id) { mutableStateOf(0) }
     val imageDisplay = rememberChatImageBitmap(
         context = context,
         uriString = image.uriString,
-        maxDimensionPx = 512,
+        maxDimensionPx = 1024,
         revisionKey = imageRetry,
         taskIdentity = image.id
     )
     val bitmap = imageDisplay.readyValue
+    val beforeDisplay = rememberChatImageBitmap(
+        context = context,
+        uriString = sourceInputImageUri.orEmpty(),
+        maxDimensionPx = 1024,
+        revisionKey = sourceInputImageUri,
+        taskIdentity = "before:${image.id}"
+    )
+    val beforeBitmap = if (!sourceInputImageUri.isNullOrBlank()) beforeDisplay.readyValue else null
+    var compareEnabled by rememberSaveable(image.id) { mutableStateOf(false) }
+    var splitFraction by rememberSaveable(image.id) { mutableFloatStateOf(0.5f) }
+    var boxSize by remember { mutableStateOf(IntSize.Zero) }
     val ratio = remember(image.width, image.height) {
         if (image.width > 0 && image.height > 0) {
             (image.width.toFloat() / image.height.toFloat()).coerceIn(0.72f, 1.78f)
@@ -643,9 +730,9 @@ private fun ImageGenerationResultImage(
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(if (darkTheme) MaterialTheme.colorScheme.surfaceVariant else Color(0xFFEDEFF1))
                                 // A tile whose file cannot be read retries instead of opening an
-                                // empty editor; a ready tile keeps its original select action.
+                                // empty preview; a ready tile opens the full-screen zoom viewer.
                                 .clickable {
-                                    if (thumbnailFailed) thumbnailRetry += 1 else onUseImageAsset(item.id)
+                                    if (thumbnailFailed) thumbnailRetry += 1 else onOpenImagePreview(item.id)
                                 }
                         ) {
                             when {
@@ -687,13 +774,42 @@ private fun ImageGenerationResultImage(
                 }
             }
         }
+        val isComparing = compareEnabled && beforeBitmap != null && bitmap != null
+        val showTopScrim = (!compareEnabled && image.generationDevice.isNotBlank()) ||
+            (beforeBitmap != null && bitmap != null) ||
+            bitmap != null
         Box(
             modifier = Modifier
-                .widthIn(max = 480.dp)
-                .fillMaxWidth(0.92f)
+                .widthIn(max = 560.dp)
+                .fillMaxWidth()
                 .aspectRatio(ratio)
                 .clip(RoundedCornerShape(22.dp))
                 .background(if (darkTheme) MaterialTheme.colorScheme.surfaceVariant else Color(0xFFEDEFF1))
+                .onSizeChanged { boxSize = it }
+                .then(
+                    if (isComparing) {
+                        Modifier
+                            .pointerInput(image.id) {
+                                detectTapGestures { offset ->
+                                    if (size.width > 0) {
+                                        splitFraction = (offset.x / size.width.toFloat()).coerceIn(0.06f, 0.94f)
+                                    }
+                                }
+                            }
+                            .pointerInput(image.id) {
+                                detectHorizontalDragGestures { change, _ ->
+                                    change.consume()
+                                    if (size.width > 0) {
+                                        splitFraction = (change.position.x / size.width.toFloat()).coerceIn(0.06f, 0.94f)
+                                    }
+                                }
+                            }
+                    } else if (bitmap != null) {
+                        Modifier.clickable { onOpenImagePreview(image.id) }
+                    } else {
+                        Modifier
+                    }
+                )
         ) {
         bitmap?.let { loadedBitmap ->
             Image(
@@ -702,6 +818,87 @@ private fun ImageGenerationResultImage(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
+            if (compareEnabled && beforeBitmap != null) {
+                Image(
+                    bitmap = beforeBitmap.asImageBitmap(),
+                    contentDescription = stringResource(R.string.image_generation_result_screens_compare_before_label),
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .drawWithContent {
+                            clipRect(right = size.width * splitFraction) {
+                                this@drawWithContent.drawContent()
+                            }
+                        }
+                )
+                val dividerX = (boxSize.width * splitFraction).roundToInt()
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .offset { IntOffset(dividerX - 1, 0) }
+                        .width(2.dp)
+                        .fillMaxSize()
+                        .background(Color.White.copy(alpha = 0.92f))
+                )
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .offset { IntOffset(dividerX - 18.dp.roundToPx(), 0) }
+                        .size(36.dp),
+                    shape = CircleShape,
+                    color = Color.White,
+                    shadowElevation = 6.dp
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            McaIcons.Previous,
+                            contentDescription = null,
+                            tint = Color(0xFF1F2329),
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Icon(
+                            McaIcons.ChevronRight,
+                            contentDescription = null,
+                            tint = Color(0xFF1F2329),
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(12.dp),
+                    color = Color.Black.copy(alpha = 0.56f),
+                    shape = CircleShape
+                ) {
+                    Text(
+                        stringResource(R.string.image_generation_result_screens_compare_before_label),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 16.dp, bottom = 68.dp),
+                    color = Color.Black.copy(alpha = 0.56f),
+                    shape = CircleShape
+                ) {
+                    Text(
+                        stringResource(R.string.image_generation_result_screens_compare_after_label),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
         } ?: run {
             when (imageDisplay.phase) {
                 ImageDisplayPhase.LOADING -> CircularProgressIndicator(
@@ -736,87 +933,237 @@ private fun ImageGenerationResultImage(
                 )
             }
         }
-        Row(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        // Light top scrim only behind top badges so the generated artwork stays clean edge-to-edge.
+        if (showTopScrim) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .height(56.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Black.copy(alpha = 0.28f), Color.Transparent)
+                        )
+                    )
+            )
+        }
+        if (!compareEnabled && image.generationDevice.isNotBlank()) {
             Surface(
-                modifier = Modifier.clickable { onUseImageAsset(image.id) },
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(12.dp),
                 color = Color.Black.copy(alpha = 0.54f),
-                shape = CircleShape
+                shape = CircleShape,
+                border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.18f))
             ) {
-                Text(
-                    stringResource(R.string.image_generation_result_screens_edit),
-                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
-                    color = Color.White,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 15.sp
-                )
-            }
-            if (onImageToVideo != null && image.uriString.isNotBlank()) {
-                Surface(
-                    modifier = Modifier.clickable {
-                        onImageToVideo(image.uriString, image.generationPrompt.ifBlank { image.prompt })
-                    },
-                    color = Color.Black.copy(alpha = 0.54f),
-                    shape = CircleShape
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
+                    Icon(
+                        McaIcons.Bolt,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(13.dp)
+                    )
                     Text(
-                        stringResource(R.string.image_generation_result_screens_image_to_video),
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        text = image.generationDevice,
                         color = Color.White,
+                        style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
-                        fontSize = 15.sp
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
         }
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(13.dp)
-                .size(48.dp)
-        ) {
+        if (beforeBitmap != null && bitmap != null) {
             Surface(
+                onClick = { compareEnabled = !compareEnabled },
                 modifier = Modifier
-                    .align(Alignment.Center)
-                    .size(42.dp),
-                color = Color.Black.copy(alpha = 0.54f),
-                shape = CircleShape
-            ) {}
-            McaIconButton(
-                contentDescription = stringResource(R.string.image_generation_result_screens_share_image),
-                onClick = {
-                    scope.launch {
-                        val result = withContext(Dispatchers.IO) {
-                            createCachedImageShareIntent(
-                                context = context,
-                                image = image,
-                                includePrompt = false
+                    .align(Alignment.TopEnd)
+                    .padding(12.dp)
+                    .testTag("image.result.compare"),
+                color = if (compareEnabled) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    Color.Black.copy(alpha = 0.62f)
+                },
+                shape = CircleShape,
+                border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.24f))
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        McaIcons.Contrast,
+                        contentDescription = null,
+                        tint = if (compareEnabled) MaterialTheme.colorScheme.onPrimary else Color.White,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = stringResource(
+                            if (compareEnabled) {
+                                R.string.image_generation_result_screens_compare_exit
+                            } else {
+                                R.string.image_generation_result_screens_compare_original
+                            }
+                        ),
+                        color = if (compareEnabled) MaterialTheme.colorScheme.onPrimary else Color.White,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+        } else if (bitmap != null) {
+            Surface(
+                onClick = { onOpenImagePreview(image.id) },
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(12.dp)
+                    .size(34.dp),
+                color = Color.Black.copy(alpha = 0.44f),
+                shape = CircleShape,
+                border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.20f))
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        McaIcons.ZoomIn,
+                        contentDescription = stringResource(R.string.image_generation_result_screens_zoom_preview),
+                        tint = Color.White,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        }
+        }
+        val actionBarShape = RoundedCornerShape(18.dp)
+        Surface(
+            modifier = Modifier
+                .widthIn(max = 560.dp)
+                .fillMaxWidth()
+                .mcaSoftGlass(actionBarShape, McaSoftGlassTier.Regular, sampleBackdrop = false),
+            shape = actionBarShape,
+            color = if (darkTheme || softGlass) {
+                MaterialTheme.colorScheme.surface
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerLow
+            },
+            border = McaHairline.stroke(alpha = if (softGlass) 0.34f else 0.55f)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    onClick = { onEditImageAsset(image) },
+                    modifier = Modifier.testTag("image.result.edit"),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    shape = CircleShape
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            McaIcons.Edit,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            stringResource(R.string.image_generation_result_screens_edit),
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+                if (onImageToVideo != null && image.uriString.isNotBlank()) {
+                    Surface(
+                        onClick = {
+                            onImageToVideo(image.uriString, image.generationPrompt.ifBlank { image.prompt })
+                        },
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (darkTheme) 0.72f else 0.90f),
+                        shape = CircleShape,
+                        border = McaHairline.stroke(alpha = 0.40f)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                McaIcons.PlayArrow,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                stringResource(R.string.image_generation_result_screens_image_to_video),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
-                        result
-                            .mapCatching { intent -> context.startActivity(intent) }
-                            .onFailure { error ->
-                                notify(error.message?.takeIf(String::isNotBlank) ?: shareFailedText)
-                            }
                     }
-                },
-                modifier = Modifier.fillMaxSize(),
-                glyphSize = McaIconSize.M
-            ) {
-                Icon(
-                    McaIcons.Share,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(McaIconSize.M)
-                )
+                }
+                Spacer(modifier = Modifier.weight(1f))
+                McaIconButton(
+                    contentDescription = stringResource(R.string.image_generation_result_screens_send_to_chat),
+                    onClick = { onUseImageAsset(image.id) },
+                    modifier = Modifier.size(40.dp),
+                    glyphSize = McaIconSize.M
+                ) {
+                    Icon(
+                        McaIcons.ChatBubbleOutline,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(McaIconSize.M)
+                    )
+                }
+                McaIconButton(
+                    contentDescription = stringResource(R.string.image_generation_result_screens_share_image),
+                    onClick = {
+                        scope.launch {
+                            val result = withContext(Dispatchers.IO) {
+                                createCachedImageShareIntent(
+                                    context = context,
+                                    image = image,
+                                    includePrompt = false
+                                )
+                            }
+                            result
+                                .mapCatching { intent -> context.startActivity(intent) }
+                                .onFailure { error ->
+                                    notify(error.message?.takeIf(String::isNotBlank) ?: shareFailedText)
+                                }
+                        }
+                    },
+                    modifier = Modifier.size(40.dp),
+                    glyphSize = McaIconSize.M
+                ) {
+                    Icon(
+                        McaIcons.Share,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(McaIconSize.M)
+                    )
+                }
             }
         }
     }
-}
-
 }

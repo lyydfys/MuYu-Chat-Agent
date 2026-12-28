@@ -1,6 +1,8 @@
 package com.muyuchat.feature.chat
 
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 
@@ -150,7 +152,10 @@ internal fun ChatTaskModePillRow(
                             .weight(1f)
                             .fillMaxHeight()
                             .clip(CircleShape)
-                            .semantics { selected = !agentMode }
+                            .semantics {
+                                selected = !agentMode
+                                role = Role.Tab
+                            }
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null
@@ -174,7 +179,10 @@ internal fun ChatTaskModePillRow(
                             .weight(1f)
                             .fillMaxHeight()
                             .clip(CircleShape)
-                            .semantics { selected = agentMode }
+                            .semantics {
+                                selected = agentMode
+                                role = Role.Tab
+                            }
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null
@@ -211,6 +219,7 @@ internal fun ChatTaskModePillRow(
                         .height(32.dp)
                         .mcaPressScale(chipInteraction)
                         .clip(CircleShape)
+                        .semantics { role = Role.Button }
                         .clickable(interactionSource = chipInteraction, indication = null) {
                             haptics.tick()
                             liveBridge?.selectExecutionSurface(virtual = !preferVirtualScreen)
@@ -254,44 +263,142 @@ internal fun ChatTaskModePillRow(
 }
 
 /**
+ * Stable identifiers for starter task templates shown above the composer in task mode (S08).
+ * Display copy is resolved separately from localized resources.
+ */
+internal enum class AgentTaskTemplateId {
+    PARCELS,
+    BATTERY,
+    FILES
+}
+
+/** Suggested execution surface attached to a task template; never grants additional authority. */
+internal enum class AgentTaskSuggestedSurface {
+    VIRTUAL_SCREEN,
+    CURRENT_SCREEN,
+    WORKSPACE
+}
+
+/** Metadata specification for one composer task starter template. */
+internal data class AgentTaskTemplateSpec(
+    val id: AgentTaskTemplateId,
+    val promptRes: Int,
+    val tagRes: Int,
+    val suggestedSurface: AgentTaskSuggestedSurface,
+    val readOnly: Boolean,
+    val requiresFastGuiCheck: Boolean,
+    val requiresAuthorizedWorkspace: Boolean
+)
+
+/** A template paired with its localized prompt and tag text for matching and rendering. */
+internal data class ResolvedAgentTaskTemplate(
+    val spec: AgentTaskTemplateSpec,
+    val prompt: String,
+    val tag: String
+)
+
+/**
+ * Returns the starter task templates in display order.
+ * The battery template only advertises Fast GUI when [fastGuiEnabled] is actually true.
+ */
+internal fun agentTaskTemplates(fastGuiEnabled: Boolean = false): List<AgentTaskTemplateSpec> = listOf(
+    AgentTaskTemplateSpec(
+        id = AgentTaskTemplateId.PARCELS,
+        promptRes = R.string.chat_live_parcels,
+        tagRes = R.string.chat_live_virtual,
+        suggestedSurface = AgentTaskSuggestedSurface.VIRTUAL_SCREEN,
+        readOnly = true,
+        requiresFastGuiCheck = false,
+        requiresAuthorizedWorkspace = false
+    ),
+    AgentTaskTemplateSpec(
+        id = AgentTaskTemplateId.BATTERY,
+        promptRes = R.string.chat_live_power,
+        tagRes = if (fastGuiEnabled) R.string.chat_live_fast else R.string.chat_live_power_tag,
+        suggestedSurface = AgentTaskSuggestedSurface.CURRENT_SCREEN,
+        readOnly = true,
+        requiresFastGuiCheck = true,
+        requiresAuthorizedWorkspace = false
+    ),
+    AgentTaskTemplateSpec(
+        id = AgentTaskTemplateId.FILES,
+        promptRes = R.string.chat_live_files,
+        tagRes = R.string.chat_live_summary,
+        suggestedSurface = AgentTaskSuggestedSurface.WORKSPACE,
+        readOnly = true,
+        requiresFastGuiCheck = false,
+        requiresAuthorizedWorkspace = true
+    )
+)
+
+/**
+ * Re-evaluates whether [currentText] still corresponds to one of [templates].
+ * Any edit away from the template text returns null so stale template metadata never sticks.
+ */
+internal fun matchTemplateId(
+    currentText: String,
+    templates: List<ResolvedAgentTaskTemplate>
+): AgentTaskTemplateId? {
+    val normalized = currentText.trim()
+    if (normalized.isEmpty()) return null
+    return templates.firstOrNull { it.prompt.trim() == normalized }?.spec?.id
+}
+
+/**
  * 任务态快捷场景芯片条：当切到「任务」且输入框为空时展示在双态胶囊上方，解决冷启动。
+ * Clicking a chip only fills the composer draft and never auto-executes.
  */
 @Composable
 internal fun AgentTaskQuickChipsRow(
     onPickPrompt: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    fastGuiEnabled: Boolean = false,
+    selectedTemplateId: AgentTaskTemplateId? = null,
+    onPickTemplate: ((AgentTaskTemplateSpec, String) -> Unit)? = null
 ) {
     val haptics = rememberMcaHaptics()
     val darkTheme = LocalMcaDarkTheme.current
-    val presets = listOf(
-        stringResource(R.string.chat_live_parcels) to stringResource(R.string.chat_live_virtual),
-        stringResource(R.string.chat_live_power) to stringResource(R.string.chat_live_fast),
-        stringResource(R.string.chat_live_files) to stringResource(R.string.chat_live_summary)
-    )
+    val resolved = agentTaskTemplates(fastGuiEnabled = fastGuiEnabled).map { spec ->
+        ResolvedAgentTaskTemplate(
+            spec = spec,
+            prompt = stringResource(spec.promptRes),
+            tag = stringResource(spec.tagRes)
+        )
+    }
     LazyRow(
         modifier = modifier.fillMaxWidth().heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        items(presets) { (prompt, tag) ->
+        items(resolved, key = { it.spec.id }) { template ->
+            val isSelected = selectedTemplateId == template.spec.id
             val interaction = remember { MutableInteractionSource() }
             Surface(
                 modifier = Modifier
                     .mcaPressScale(interaction)
                     .clip(RoundedCornerShape(16.dp))
+                    .semantics {
+                        role = Role.Button
+                        selected = isSelected
+                    }
                     .clickable(interactionSource = interaction, indication = null) {
                         haptics.tick()
-                        onPickPrompt(prompt)
+                        onPickPrompt(template.prompt)
+                        onPickTemplate?.invoke(template.spec, template.prompt)
                     },
                 shape = RoundedCornerShape(16.dp),
-                color = if (darkTheme) {
-                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
-                } else {
-                    Color.White.copy(alpha = 0.82f)
+                color = when {
+                    isSelected -> MaterialTheme.colorScheme.primary.copy(alpha = if (darkTheme) 0.20f else 0.12f)
+                    darkTheme -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
+                    else -> Color.White.copy(alpha = 0.82f)
                 },
                 border = BorderStroke(
-                    0.6.dp,
-                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                    if (isSelected) 1.dp else 0.6.dp,
+                    if (isSelected) {
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+                    } else {
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                    }
                 )
             ) {
                 Row(
@@ -300,13 +407,13 @@ internal fun AgentTaskQuickChipsRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        text = tag,
+                        text = template.tag,
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        text = prompt,
+                        text = template.prompt,
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
                         color = MaterialTheme.colorScheme.onSurface
                     )

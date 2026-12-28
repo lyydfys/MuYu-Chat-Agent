@@ -376,7 +376,7 @@ class RecommendationCatalogTest {
             collapsedRecommendationModels(catalog.npuChat).map { it.id }
         )
         assertEquals(listOf(catalog.cpuImage.first().id), collapsedRecommendationModels(catalog.cpuImage).map { it.id })
-        assertEquals(listOf("qwen_image_21_mnn_opencl"), collapsedRecommendationModels(catalog.gpuImage).map { it.id })
+        assertEquals(listOf("qwen_image_21_dmd2_2step_q4"), collapsedRecommendationModels(catalog.gpuImage).map { it.id })
         assertEquals(listOf("cyberrealistic_sd15_qnn228"), collapsedRecommendationModels(catalog.npuImageSd15).map { it.id })
         assertEquals(listOf("sdxl_base_qnn228"), collapsedRecommendationModels(catalog.npuImageSdxl).map { it.id })
         assertEquals(listOf("qualcomm_sd15_gen5_qnn"), collapsedRecommendationModels(catalog.npuImageGen5).map { it.id })
@@ -716,18 +716,13 @@ class RecommendationCatalogTest {
     }
 
     private fun assertQwenImage21GpuCatalog(catalog: RecommendationCatalog) {
-        assertEquals(listOf("qwen_image_21_mnn_opencl"), catalog.gpuImage.map { it.id })
-        assertTrue(catalog.cpuImage.none { it.id == "qwen_image_21_mnn_opencl" })
-        assertEquals(
-            RecommendedModelSection.GPU_IMAGE,
-            recommendations.first { it.id == "qwen_image_21_mnn_opencl" }.section
-        )
-        assertTrue(
-            recommendationDownloadAccess(
-                recommendations.first { it.id == "qwen_image_21_mnn_opencl" },
-                "",
-                deviceIsSnapdragon = false
-            ).canDownload
-        )
+        val ids = listOf("qwen_image_21_dmd2_2step_q4", "qwen_image_21_dmd2_2step_q8", "qwen_image_21_mnn_opencl")
+        assertEquals(ids, catalog.gpuImage.map { it.id })
+        assertTrue(catalog.cpuImage.none { it.id in ids })
+        ids.forEach { id ->
+            val model = recommendations.single { it.id == id }
+            assertEquals(RecommendedModelSection.GPU_IMAGE, model.section)
+            assertTrue(recommendationDownloadAccess(model, "", deviceIsSnapdragon = false).canDownload)
+        }
     }
 }

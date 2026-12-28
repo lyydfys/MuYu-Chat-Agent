@@ -50,8 +50,15 @@
     <string name="image_generation_result_screens_image_unreadable">图片文件暂时无法读取</string>
     <string name="image_generation_result_screens_edit">编辑</string>
     <string name="image_generation_result_screens_image_to_video">图生视频</string>
+    <string name="image_generation_result_screens_zoom_preview">放大查看</string>
+    <string name="image_generation_result_screens_send_to_chat">发送到聊天</string>
+    <string name="image_generation_result_screens_edit_unsupported">当前模型不支持编辑或图生图，请切换支持该能力的模型。</string>
     <string name="image_generation_result_screens_share_image">分享图片</string>
     <string name="image_generation_result_screens_share_failed">图片分享失败</string>
+    <string name="image_generation_result_screens_compare_original">对比原图</string>
+    <string name="image_generation_result_screens_compare_exit">退出对比</string>
+    <string name="image_generation_result_screens_compare_before_label">原图</string>
+    <string name="image_generation_result_screens_compare_after_label">成图</string>
 
     <plurals name="image_generation_result_screens_image_count_p">
         <item quantity="other">%1$d 张图片</item>

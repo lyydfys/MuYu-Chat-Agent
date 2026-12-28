@@ -48,6 +48,18 @@ android {
 // readiness gate, lifecycle owner and the dedicated :dsh foreground/bound service.
 // Dependency direction is intentionally narrow: this module may depend on the frozen
 // :core:dsh-contract only, never on app/, feature/, engine, native or Room modules.
+// A release carries the trusted manifest and native host. Other variants keep their test fixture.
+val releaseDshAssets = tasks.register<Sync>("prepareDshReleaseAssets") {
+    from("src/main/assets") { exclude("dsh/payload.zip") }
+    into(layout.buildDirectory.dir("component-assets/release"))
+}
+android.sourceSets.getByName("main").assets.setSrcDirs(emptyList<String>())
+android.sourceSets.getByName("debug").assets.srcDir("src/main/assets")
+android.sourceSets.getByName("release").assets.srcDir(layout.buildDirectory.dir("component-assets/release"))
+tasks.matching { it.name == "preReleaseBuild" || it.name == "mergeReleaseAssets" }.configureEach {
+    dependsOn(releaseDshAssets)
+}
+
 dependencies {
     api(project(":core:dsh-contract"))
     implementation(libs.kotlinx.coroutines.core)

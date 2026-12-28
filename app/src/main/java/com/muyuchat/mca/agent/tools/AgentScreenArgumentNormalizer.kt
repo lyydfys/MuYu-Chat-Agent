@@ -74,6 +74,49 @@ class AgentScreenArgumentNormalizer : AgentToolArgumentNormalizer {
                     val distance = optionalInt(fields, "distance", AGENT_MAX_COORDINATE) ?: 0L
                     normalized["forward"] = AgentArgValue.Bool(forward)
                     normalized["distance"] = AgentArgValue.Integer(distance)
+                    optionalText(fields, "regionHint", MAX_REGION_HINT_CHARS)?.let {
+                        normalized["regionHint"] = AgentArgValue.Text(it.lowercase())
+                    }
+                    optionalInt(fields, "containerIndex", MAX_CONTAINER_INDEX)?.let {
+                        normalized["containerIndex"] = AgentArgValue.Integer(it)
+                    }
+                    fields["targetBounds"]?.let { value ->
+                        val obj = value as? AgentArgValue.ObjValue
+                            ?: return reject("device.screen scroll targetBounds must be an object.")
+                        val allowedBounds = setOf("x", "y", "w", "h")
+                        if (!allowedBounds.containsAll(obj.fields.keys) || !obj.fields.keys.containsAll(allowedBounds)) {
+                            return reject("device.screen scroll targetBounds must contain exactly x, y, w, h.")
+                        }
+                        val bx = optionalInt(obj.fields, "x", AGENT_MAX_COORDINATE)
+                            ?: return reject("targetBounds.x is required.")
+                        val by = optionalInt(obj.fields, "y", AGENT_MAX_COORDINATE)
+                            ?: return reject("targetBounds.y is required.")
+                        val bw = optionalInt(obj.fields, "w", AGENT_MAX_COORDINATE)?.takeIf { it >= 1L }
+                            ?: return reject("targetBounds.w must be >= 1.")
+                        val bh = optionalInt(obj.fields, "h", AGENT_MAX_COORDINATE)?.takeIf { it >= 1L }
+                            ?: return reject("targetBounds.h must be >= 1.")
+                        normalized["targetBounds"] = AgentArgValue.ObjValue(
+                            linkedMapOf(
+                                "x" to AgentArgValue.Integer(bx),
+                                "y" to AgentArgValue.Integer(by),
+                                "w" to AgentArgValue.Integer(bw),
+                                "h" to AgentArgValue.Integer(bh)
+                            )
+                        )
+                    }
+                    fields["hints"]?.let { value ->
+                        val list = value as? AgentArgValue.ListValue
+                            ?: return reject("device.screen scroll hints must be an array of strings.")
+                        if (list.items.size > MAX_SCROLL_HINTS) {
+                            return reject("device.screen scroll hints allows at most $MAX_SCROLL_HINTS items.")
+                        }
+                        val clean = list.items.map { item ->
+                            (item as? AgentArgValue.Text)?.value?.takeIf {
+                                it.isNotBlank() && it.length <= MAX_SCROLL_HINT_CHARS
+                            } ?: return reject("device.screen scroll hints entries must be 1..$MAX_SCROLL_HINT_CHARS chars.")
+                        }
+                        normalized["hints"] = AgentArgValue.ListValue(clean.map(AgentArgValue::Text))
+                    }
                 }
             }
         } catch (rejected: RejectedField) {
@@ -84,7 +127,7 @@ class AgentScreenArgumentNormalizer : AgentToolArgumentNormalizer {
             "tap" -> setOf("action", "x", "y", "text")
             "input" -> setOf("action", "text")
             "launch" -> setOf("action", "text")
-            "scroll" -> setOf("action", "forward", "distance")
+            "scroll" -> setOf("action", "forward", "distance", "targetBounds", "regionHint", "containerIndex", "hints")
             else -> setOf("action")
         }
         if (!allowed.containsAll(fields.keys)) {
@@ -129,5 +172,9 @@ class AgentScreenArgumentNormalizer : AgentToolArgumentNormalizer {
         val ACTIONS: Set<String> =
             setOf("read", "screenshot", "tap", "input", "scroll", "back", "home", "launch")
         const val AGENT_MAX_COORDINATE: Long = 100_000L
+        const val MAX_REGION_HINT_CHARS: Int = 32
+        const val MAX_CONTAINER_INDEX: Long = 128L
+        const val MAX_SCROLL_HINTS: Int = 12
+        const val MAX_SCROLL_HINT_CHARS: Int = 64
     }
 }

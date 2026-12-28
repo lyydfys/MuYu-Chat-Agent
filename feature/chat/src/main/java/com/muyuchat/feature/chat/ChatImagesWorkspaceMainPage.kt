@@ -107,6 +107,32 @@ internal fun ImagesWorkspaceMainPageSection(bindings: ImagesWorkspaceOverlayBind
                     referenceImageUris = imageReferenceUrisFromJson(imageReferenceUrisJson),
                     increaseRefIndex = imageIncreaseRefIndex,
                     useConvRotWeight = imageUseConvRotWeight,
+                    qwenWeightVariant = imageQwenWeightVariant,
+                    qwenBackendMode = imageQwenBackendMode,
+                    onQwenBackendModeChange = { imageQwenBackendMode = it },
+                    onDownloadQwenEditPack = {
+                        selectedImageModelChoice?.id?.let(onDownloadQwenEditPack)
+                    },
+                    onQwenWeightVariantChange = { variantId ->
+                        imageQwenWeightVariant = variantId
+                        val model = selectedImageModelChoice
+                        if (variantId == null) {
+                            if (model != null) {
+                                imageStepsText = model.imageDefaultSteps.toString()
+                                imageCfgScaleText = model.imageDefaultCfgScale.toString()
+                            }
+                        } else {
+                            model?.qwenWeightVariants?.firstOrNull { it.id == variantId }?.let { spec ->
+                                imageStepsText = spec.defaultSteps.toString()
+                                imageCfgScaleText = spec.defaultCfgScale.toString()
+                            }
+                        }
+                    },
+                    onDownloadQwenWeightVariant = { variantId ->
+                        selectedImageModelChoice?.id?.let { modelId ->
+                            onDownloadQwenWeightVariant(modelId, variantId)
+                        }
+                    },
                     inputRestoreWarning = imageInputRestoreWarning,
                     strengthText = imageStrengthText,
                     controlStrengthText = imageControlStrengthText,
@@ -147,16 +173,29 @@ internal fun ImagesWorkspaceMainPageSection(bindings: ImagesWorkspaceOverlayBind
                                 imageInputUri = null
                                 imageMaskUri = null
                                 imageControlUri = null
+                                imageReferenceUrisJson = "[]"
+                                imageIncreaseRefIndex = false
                             }
-                            ImageGenerationUiTaskMode.IMG2IMG,
+                            ImageGenerationUiTaskMode.IMG2IMG -> {
+                                imageMaskUri = null
+                                imageControlUri = null
+                                imageReferenceUrisJson = "[]"
+                                imageIncreaseRefIndex = false
+                            }
                             ImageGenerationUiTaskMode.EDIT -> {
                                 imageMaskUri = null
                                 imageControlUri = null
                             }
-                            ImageGenerationUiTaskMode.INPAINT -> imageControlUri = null
+                            ImageGenerationUiTaskMode.INPAINT -> {
+                                imageControlUri = null
+                                imageReferenceUrisJson = "[]"
+                                imageIncreaseRefIndex = false
+                            }
                             ImageGenerationUiTaskMode.CONTROL -> {
                                 imageInputUri = null
                                 imageMaskUri = null
+                                imageReferenceUrisJson = "[]"
+                                imageIncreaseRefIndex = false
                             }
                         }
                     },
@@ -301,6 +340,8 @@ internal fun ImagesWorkspaceMainPageSection(bindings: ImagesWorkspaceOverlayBind
                         )
                     },
                     onImportLora = { generationLoraPicker.launch(arrayOf("*/*")) },
+                    onDownloadOfficialViggleLora = onDownloadOfficialViggleLora,
+                    onDownloadOfficialLightX2vLora = onDownloadOfficialLightX2vLora,
                     onDeleteLora = onDeleteImageLora,
                     onToggleTextualInversion = onToggleTextualInversion@ { id ->
                         val artifact = state.imageTextualInversions.firstOrNull { it.id == id }

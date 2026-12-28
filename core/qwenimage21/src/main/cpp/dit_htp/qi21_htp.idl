@@ -1,0 +1,34 @@
+#include "AEEStdDef.idl"
+#include "remote.idl"
+
+interface qi21_htp : remote_handle64 {
+    AEEResult init(
+        rout uint32 arch_ver,
+        rout uint32 n_threads,
+        rout uint32 n_hvx,
+        rout uint64 vtcm_bytes
+    );
+
+    AEEResult run_layer(
+        in int32 layer_fd,
+        in uint64 layer_bytes,
+        in int32 act_fd,
+        in uint64 act_bytes,
+        in int32 kv_past_fd,
+        in uint64 kv_past_bytes,
+        in int32 rope_fd,
+        in uint64 rope_bytes,
+        in int32 mod_fd,
+        in uint64 mod_bytes,
+        in uint32 M,
+        in uint32 P,
+        in uint32 D,
+        in uint32 H,
+        in uint32 MLP,
+        in uint32 R,
+        in sequence<uint64> l_offs,
+        in sequence<uint32> causal_cfg,
+        in uint32 flags,
+        rout sequence<uint64> prof_us
+    );
+};

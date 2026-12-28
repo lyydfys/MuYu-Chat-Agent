@@ -107,7 +107,12 @@ fun MainViewModel.showCloudReasoningModeLocked() =
 fun MainViewModel.saveWebSearchConfig(
     enabled: Boolean, provider: String, endpoint: String, apiKey: String, maxResults: Int,
     fetchPageContent: Boolean, triggerMode: String, researchMode: String, backupProviders: List<WebSearchBackupProviderConfig> = emptyList()
-) = webSearchWorkflowCoordinator.saveWebSearchConfig(enabled, provider, endpoint, apiKey, maxResults, fetchPageContent, triggerMode, researchMode, backupProviders)
+) {
+    webSearchWorkflowCoordinator.saveWebSearchConfig(
+        enabled, provider, endpoint, apiKey, maxResults, fetchPageContent, triggerMode, researchMode, backupProviders
+    )
+    if (!enabled) activeWebSearchDeferred?.cancel()
+}
 
 fun MainViewModel.testWebSearchConfig(query: String) {
     webSearchWorkflowCoordinator.testWebSearchConfig(query)

@@ -16,11 +16,16 @@ import com.muyuchat.core.engine.LocalChatRunner
 import com.muyuchat.core.engine.NativeGenerationActivity
 import com.muyuchat.core.engine.NativeQuiescenceProbe
 import com.muyuchat.core.engine.PersistentPrefixCacheRequest
+import com.muyuchat.core.engine.SuspendNativeQuiescenceRefresh
 import com.muyuchat.core.engine.TokenProgress
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 
 internal const val WORKER_SESSION_LOST_FIELD = "workerSessionLost"
@@ -34,7 +39,7 @@ internal class RemoteLocalChatRunner(
     private val journalScope: String? = null,
     /** Disposable workers may retain Binder death evidence until native process exit is confirmed. */
     internal val retainWorkerDeathObserver: Boolean = false
-) : LocalChatRunner, NativeQuiescenceProbe, AutoCloseable {
+) : LocalChatRunner, NativeQuiescenceProbe, SuspendNativeQuiescenceRefresh, AutoCloseable {
     internal val appContext = context.applicationContext
     internal val stageJournal = LocalChatWorkerStageJournal.forContext(appContext, journalScope)
     internal val stateLock = Any()
@@ -306,6 +311,44 @@ internal class RemoteLocalChatRunner(
         )
     }
 
+    /**
+     * Performs one bounded non-blocking worker idle check (never waits for an active decode step)
+     * so a stuck local mirror after coroutine cancellation can settle without waiting 5 seconds.
+     */
+    override suspend fun refreshNativeGenerationActivity(): NativeGenerationActivity {
+        val snapshot = synchronized(stateLock) {
+            if (closed || workerSessionLost) return NativeGenerationActivity.UNKNOWN
+            if (activityState.hasCallsInFlight()) return NativeGenerationActivity.ACTIVE
+            val service = remote ?: return NativeGenerationActivity.UNKNOWN
+            service to workerSessionEpoch
+        }
+        val (service, epoch) = snapshot
+        val releasable = try {
+            withTimeoutOrNull(QUIESCENCE_REFRESH_TIMEOUT_MS) {
+                withContext(Dispatchers.IO) { service.canReleasePreparedInputs() }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: DeadObjectException) {
+            handleRemoteFailure(service, disconnectedFailure("crashed or was reclaimed", error))
+            return NativeGenerationActivity.UNKNOWN
+        } catch (_: Throwable) {
+            return NativeGenerationActivity.UNKNOWN
+        } ?: return NativeGenerationActivity.UNKNOWN
+        return synchronized(stateLock) {
+            if (closed || workerSessionLost || remote !== service || workerSessionEpoch != epoch) {
+                NativeGenerationActivity.UNKNOWN
+            } else if (activityState.hasCallsInFlight()) {
+                NativeGenerationActivity.ACTIVE
+            } else if (releasable) {
+                activityState.generationFinished()
+                NativeGenerationActivity.IDLE
+            } else {
+                NativeGenerationActivity.ACTIVE
+            }
+        }
+    }
+
     override fun canReleasePreparedInputs(): Boolean {
         val snapshot = synchronized(stateLock) { remote?.let { it to workerSessionEpoch } }
             ?: return synchronized(stateLock) { workerDeathEvidence.confirmedDeath }
@@ -505,6 +548,7 @@ internal class RemoteLocalChatRunner(
     private companion object {
         private const val REMOTE_LOG_TAG = "McaRemoteLocalChat"
         private const val MAX_STATS_READ_ATTEMPTS = 2
+        private const val QUIESCENCE_REFRESH_TIMEOUT_MS = 250L
         private const val NO_MODEL_LOADED_MESSAGE = "No local text model is loaded"
     }
 }
@@ -544,6 +588,8 @@ internal class LocalChatWorkerActivityState {
     fun generationFinished() {
         generationActive = false
     }
+
+    fun hasCallsInFlight(): Boolean = callsInFlight.get() > 0
 
     fun activity(closed: Boolean, sessionLost: Boolean): NativeGenerationActivity = when {
         closed || sessionLost -> NativeGenerationActivity.UNKNOWN

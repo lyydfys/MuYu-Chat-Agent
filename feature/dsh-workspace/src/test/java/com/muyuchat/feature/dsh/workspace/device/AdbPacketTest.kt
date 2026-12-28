@@ -41,7 +41,7 @@ class AdbPacketTest {
         assertEquals(AdbProtocol.VERSION, header.arg0)
         assertEquals(AdbProtocol.MAX_PAYLOAD, header.arg1)
         assertEquals(payload.size, header.payloadLength)
-        assertEquals(AdbPacketCodec.crc32(payload), header.payloadCrc32)
+        assertEquals(AdbPacketCodec.byteSum(payload), header.payloadCrc32)
         assertEquals(AdbCommand.CNXN xor -1, header.magic)
         assertEquals(header.expectedMagic, header.magic)
 
@@ -141,6 +141,41 @@ class AdbPacketTest {
         assertEquals(-1, readIntLe(bytes, 4))
         assertEquals(0x04, bytes[0].toInt() and 0xFF)
         assertEquals(0x01, bytes[3].toInt() and 0xFF)
+    }
+
+    @Test
+    fun `byteSum matches unsigned byte sum and skip checksum cnxn is accepted`() {
+        assertEquals(0, AdbPacketCodec.byteSum(ByteArray(0)))
+        assertEquals(0xFF + 1, AdbPacketCodec.byteSum(byteArrayOf(0xFF.toByte(), 0x01)))
+
+        val banner = "device::ro.product.name=test\u0000".toByteArray(Charsets.UTF_8)
+        val cnxnZero = (AdbPacketCodec.encode(
+            AdbCommand.CNXN,
+            AdbProtocol.VERSION_SKIP_CHECKSUM,
+            4096,
+            banner,
+            skipChecksum = true
+        ) as AdbPacketWrite.Ok).bytes
+        val readCnxn = AdbPacketCodec.readPacket(ByteArrayInputStream(cnxnZero)) as AdbPacketRead.Ok
+        assertEquals(0, readCnxn.header.payloadCrc32)
+        assertArrayEquals(banner, readCnxn.payload)
+
+        val wrteZero = (AdbPacketCodec.encode(
+            AdbCommand.WRTE,
+            1,
+            2,
+            "ok\n".toByteArray(),
+            skipChecksum = true
+        ) as AdbPacketWrite.Ok).bytes
+        assertEquals(
+            AdbPacketError.BAD_CRC,
+            (AdbPacketCodec.readPacket(ByteArrayInputStream(wrteZero)) as AdbPacketRead.Failure).error
+        )
+        val readWrte = AdbPacketCodec.readPacket(
+            ByteArrayInputStream(wrteZero),
+            skipChecksum = true
+        ) as AdbPacketRead.Ok
+        assertArrayEquals("ok\n".toByteArray(), readWrte.payload)
     }
 
     @Test

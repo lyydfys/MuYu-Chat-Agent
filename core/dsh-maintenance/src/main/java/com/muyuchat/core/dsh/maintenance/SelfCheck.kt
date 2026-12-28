@@ -97,10 +97,11 @@ class DshSelfCheckPolicy(
      * is then unverifiable: it is skipped rather than reported as a mismatch, because a missing
      * payload root is not evidence that the file was tampered with.
      */
-    private val payloadDir: File? = null
+    private val payloadDir: File? = null,
+    private val managedInventory: () -> List<DshManagedFile> = { managedFiles }
 ) {
     /** Managed files of both roots, in declaration order. */
-    val managedFileCount: Int get() = managedFiles.size
+    val managedFileCount: Int get() = managedInventory().size
 
     /** Never a repair target: user sessions, recycle bin, attachments, workspace, credentials. */
     fun isProtected(relativePath: String): Boolean {
@@ -114,7 +115,7 @@ class DshSelfCheckPolicy(
     /** Reads the real hash of every managed file; returns relative paths that are not as declared. */
     fun findMismatched(homeDir: File): List<String> {
         val mismatched = ArrayList<String>()
-        for (managed in managedFiles) {
+        for (managed in managedInventory()) {
             if (isProtected(managed.relativePath)) continue
             val root = rootOf(managed, homeDir) ?: continue
             val target = DshMaintenanceIo.resolveWithin(root, managed.relativePath) ?: continue
@@ -161,7 +162,7 @@ class DshSelfCheckPolicy(
                 blocked.add("$relative (protected user data)")
                 continue
             }
-            val declaration = managedFiles.firstOrNull { it.relativePath == relative }
+            val declaration = managedInventory().firstOrNull { it.relativePath == relative }
             if (declaration == null) {
                 blocked.add("$relative (not declared as a managed file)")
                 continue

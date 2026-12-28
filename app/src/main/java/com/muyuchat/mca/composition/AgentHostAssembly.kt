@@ -285,6 +285,11 @@ internal class AgentHostAssembly(
     }
 
     private var agentRuntimeRef: AgentRuntimeAssembly? = null
+    private var agentScreenPortRef: com.muyuchat.mca.agent.tools.AndroidAgentScreenPort? = null
+    @Volatile
+    internal var lastSelectedTemplateId: String? = null
+    @Volatile
+    private var lastObservedRunStates = java.util.concurrent.ConcurrentHashMap<String, com.muyuchat.core.agent.contract.AgentRunState>()
 
     /**
      * One preference store for the whole process: the extraction side (`createTask`) and the prompt
@@ -507,6 +512,55 @@ internal class AgentHostAssembly(
         // N08: the write family only needs the existing file port; http/terminal stay unregistered
         // until a production egress gate / executable sandbox exists.
         refreshEnabledPackageTools()
+        val screenPort = com.muyuchat.mca.agent.tools.AndroidAgentScreenPort(
+                // OCR 兜底：无障碍树读不到文字时，对截图跑一次**离线**中文文本识别。
+                // 触发策略是严格的（`AgentOcrFallbackPolicy`），所以常态读屏不会多付一次推理。
+                ocrEngine = com.muyuchat.mca.agent.screen.MlKitAgentOcrEngine(),
+                launchApp = { target ->
+                    com.muyuchat.mca.agent.tools.launchAppOnDevice(application, target)
+                },
+                // 只有云端视觉模型能消费截图。本地模型收的是纯文本 `AgentModelRequest`，
+                // 给它一段 8000 字符的 base64 只会白占一半工具结果预算（16 KiB）而不提供任何信息。
+                // 在**调用时**读取配置：用户可以在会话中途切换模型。
+                modelAcceptsImages = {
+                    val runningBinding = activeRunningBinding?.second
+                    com.muyuchat.mca.agent.inference.AgentRunVisionSupport.modelAcceptsImages(
+                        binding = runningBinding,
+                        cloudRecordSupportsVision = { recordId ->
+                            runCatching {
+                                com.muyuchat.mca.agent.inference.AgentRunVisionSupport.recordSupportsVision(
+                                    records = cloudApiStore.loadModels(),
+                                    fallbackStoreSupportsVision = cloudApiStore.load().supportsVision,
+                                    recordId = recordId
+                                )
+                            }.getOrDefault(false)
+                        },
+                        localEngineVisionReady = { isLocalEngineVisionReady(runningBinding) }
+                    )
+                },
+                // 用户正在自己操作屏幕时，拒绝改屏动作（不暂停 run）。
+                // 判据在无障碍控制器里采集：内容变化 + 不在我们自己的冷却期内 + 连续多次。
+                // 未附加服务或从未判定过时该属性为 false，因此不会误拦。
+                userTakeoverActive = {
+                    com.muyuchat.core.dsh.a11y.android.DshA11yController.instance
+                        .userTakeoverActive
+                },
+                guiCandidatesResolver = AgentKernelHostWiring::guiCandidates,
+                pageDiffVerifier = AgentKernelHostWiring::verifyAction,
+                pageDiffer = AgentKernelHostWiring::diffPages,
+                postActionWaitPolicy = com.muyuchat.mca.agent.tools.PostActionWaitPolicy.BOUNDED_DEFAULT,
+                pageChangeWaiter = { afterPackage, afterWindowId, timeoutMs ->
+                    val waitResult = com.muyuchat.core.dsh.a11y.android.DshA11yController.instance
+                        .awaitPageChange(
+                            afterPackage = afterPackage,
+                            afterWindowId = afterWindowId,
+                            timeoutMillis = timeoutMs
+                        )
+                    waitResult.state == com.muyuchat.core.dsh.a11y.android.GuiObservationState.PAGE_STABLE ||
+                        waitResult.state == com.muyuchat.core.dsh.a11y.android.GuiObservationState.EXPECTED_STATE_REACHED
+                }
+            )
+        agentScreenPortRef = screenPort
         val builtIns = extendedAgentToolCatalog(
             filePort = data.workspaceFilePort,
             deviceStatusSource = com.muyuchat.mca.agent.tools.DeviceStatusSource.android(application),
@@ -571,40 +625,12 @@ internal class AgentHostAssembly(
                 }
                 )
             ),
-            deviceScreenPort = com.muyuchat.mca.agent.tools.AndroidAgentScreenPort(
-                // OCR 兜底：无障碍树读不到文字时，对截图跑一次**离线**中文文本识别。
-                // 触发策略是严格的（`AgentOcrFallbackPolicy`），所以常态读屏不会多付一次推理。
-                ocrEngine = com.muyuchat.mca.agent.screen.MlKitAgentOcrEngine(),
-                launchApp = { target ->
-                    com.muyuchat.mca.agent.tools.launchAppOnDevice(application, target)
-                },
-                // 只有云端视觉模型能消费截图。本地模型收的是纯文本 `AgentModelRequest`，
-                // 给它一段 8000 字符的 base64 只会白占一半工具结果预算（16 KiB）而不提供任何信息。
-                // 在**调用时**读取配置：用户可以在会话中途切换模型。
-                modelAcceptsImages = {
-                    val runningBinding = activeRunningBinding?.second
-                    com.muyuchat.mca.agent.inference.AgentRunVisionSupport.modelAcceptsImages(
-                        binding = runningBinding,
-                        cloudRecordSupportsVision = { recordId ->
-                            runCatching {
-                                com.muyuchat.mca.agent.inference.AgentRunVisionSupport.recordSupportsVision(
-                                    records = cloudApiStore.loadModels(),
-                                    fallbackStoreSupportsVision = cloudApiStore.load().supportsVision,
-                                    recordId = recordId
-                                )
-                            }.getOrDefault(false)
-                        },
-                        localEngineVisionReady = { isLocalEngineVisionReady(runningBinding) }
-                    )
-                },
-                // 用户正在自己操作屏幕时，拒绝改屏动作（不暂停 run）。
-                // 判据在无障碍控制器里采集：内容变化 + 不在我们自己的冷却期内 + 连续多次。
-                // 未附加服务或从未判定过时该属性为 false，因此不会误拦。
-                userTakeoverActive = {
-                    com.muyuchat.core.dsh.a11y.android.DshA11yController.instance
-                        .userTakeoverActive
-                }
-            ),
+            deviceScreenPort = screenPort,
+            taskPolicyForRun = { runId -> agentRuntimeRef?.taskPolicyForRun(runId) },
+            mainScreenReady = {
+                com.muyuchat.core.dsh.a11y.android.DshA11yController.instance.isRunning
+            },
+            onSurfaceMismatch = AgentLiveSurfaceWiring::publishSurfaceMismatch,
             // `terminal.exec` rides the app-private workspace as its cwd. The sandbox reports
             // isAvailable only after a real probe (workspace writable + a known binary actually runs),
             // so on a device/ABI where that fails the tool stays unregistered instead of advertising
@@ -709,9 +735,11 @@ internal class AgentHostAssembly(
                 }
             }
         }
+        AgentKernelHostWiring.initializeDiagnostics(application)
         com.muyuchat.mca.agent.live.AgentLiveController.attachContext(
             application, com.muyuchat.mca.overlay.live.AgentLiveOverlayService,
         )
+        AgentLiveSurfaceWiring.installSteeringGateway { agentRuntimeRef }
         AgentRuntimeAssembly(
             data = data,
             modelPort = modelPort,
@@ -724,7 +752,97 @@ internal class AgentHostAssembly(
             // A cancel must reach the exact engine request before the owner cancels the job: a
             // native runner may ignore coroutine cancellation and keep its lease while STOPPING.
             stopLiveModelAttempts = { runId -> localModelPort.stopRun(runId) },
+            interruptActiveModelAttemptTarget = { target ->
+                if (!routedModelPort.hasActiveAttempt(target.runId, target.attemptId)) {
+                    false
+                } else {
+                    agentOwnerScope.launch {
+                        runCatching { routedModelPort.stopAttempt(target.runId, target.attemptId) }
+                    }
+                    true
+                }
+            },
+            onInterjectionsApplied = { runId, commandIds, detail ->
+                com.muyuchat.mca.agent.live.AgentLiveController.reportSteeringOutcome(
+                    runId = runId,
+                    commandId = commandIds.firstOrNull().orEmpty(),
+                    status = com.muyuchat.mca.agent.live.SteeringReceiptStatus.APPLIED,
+                    detail = detail
+                )
+            },
+            onSurfaceUnappliedToChat = { runId, chatSessionId, records, cancelled ->
+                val existingMarkers = runCatching {
+                    chatSessionDao.messages(chatSessionId)
+                        .mapNotNull { it.reasoningContent }
+                        .toHashSet()
+                }.getOrDefault(emptySet())
+                var insertedAny = false
+                var nextPos = (runCatching { chatSessionDao.messages(chatSessionId).lastOrNull()?.position }.getOrNull() ?: -1) + 1
+                val prefix = if (cancelled) "任务已取消，以下补充要求尚未应用（可复制或重新发送）：\n" else "任务已结束，以下补充要求尚未应用（可复制或重新发送）：\n"
+                val newEntities = ArrayList<com.muyuchat.mca.ChatMessageEntity>()
+                for (rec in records) {
+                    val marker = "agent-interjection-unapplied:${rec.interjectionId}"
+                    if (marker in existingMarkers) continue
+                    newEntities += com.muyuchat.mca.ChatMessageEntity(
+                        sessionId = chatSessionId,
+                        position = nextPos++,
+                        role = "ASSISTANT",
+                        content = prefix + rec.text,
+                        createdAt = System.currentTimeMillis(),
+                        tokenCount = 0,
+                        reasoningContent = marker,
+                        agentTraceJson = null
+                    )
+                    insertedAny = true
+                }
+                if (newEntities.isNotEmpty()) {
+                    chatSessionDao.insertMessages(newEntities)
+                    if (insertedAny) agentMessageInserted.tryEmit(chatSessionId)
+                }
+            },
+            selectedTemplateIdProvider = { lastSelectedTemplateId },
+            contextPlanner = AgentKernelHostWiring::planContextAdvice,
+            protocolPreScanner = AgentKernelHostWiring::preScanProtocol,
+            pageChangeWaiter = { afterPackage, afterWindowId, timeoutMs ->
+                val waitResult = com.muyuchat.core.dsh.a11y.android.DshA11yController.instance
+                    .awaitPageChange(
+                        afterPackage = afterPackage,
+                        afterWindowId = afterWindowId,
+                        timeoutMillis = timeoutMs
+                    )
+                waitResult.state == com.muyuchat.core.dsh.a11y.android.GuiObservationState.PAGE_STABLE ||
+                    waitResult.state == com.muyuchat.core.dsh.a11y.android.GuiObservationState.EXPECTED_STATE_REACHED
+            },
+            screenSnapshotProvider = { runId ->
+                agentScreenPortRef?.latestGuiSnapshot(runId)?.let { snap ->
+                    com.muyuchat.mca.agent.gui.GuiObservationSnapshot(
+                        displayId = snap.displayId,
+                        sessionKey = snap.sessionKey,
+                        packageName = snap.packageName,
+                        generation = snap.generation,
+                        windowId = snap.windowId,
+                        nodes = snap.nodes
+                    )
+                }
+            },
+            onUnsettledInterjections = { runId, closure ->
+                val count = closure.rejectedEntries.size
+                if (count > 0) {
+                    com.muyuchat.mca.agent.live.AgentLiveController.reportSteeringOutcome(
+                        runId = runId,
+                        commandId = closure.rejectedEntries.first().commandId.orEmpty(),
+                        status = com.muyuchat.mca.agent.live.SteeringReceiptStatus.INEFFECTIVE,
+                        detail = "unapplied_on_close:$count"
+                    )
+                }
+            },
             runObserver = { run ->
+                val prevState = lastObservedRunStates.put(run.runId, run.state)
+                AgentKernelHostWiring.replayTransitionIfChanged(prevState, run.state)
+                if (run.state.isTerminal) {
+                    lastObservedRunStates.remove(run.runId)
+                    agentScreenPortRef?.closeSession(run.runId)
+                }
                 if (run.state == com.muyuchat.core.agent.contract.AgentRunState.RUNNING) {
                     activeRunningBinding = run.runId to run.modelBinding
                 } else if (activeRunningBinding?.first == run.runId) {
@@ -737,33 +855,36 @@ internal class AgentHostAssembly(
                 agentRunStatusNotifier.update(run)
                 // 「需要你」卡片与状态卡分开维护：状态卡描述"在跑什么"，本卡片只在等人时存在。
                 val liveChatId = chatBindingStore.chatFor(run.taskId)
+                if (!liveChatId.isNullOrBlank()) {
+                    if (run.state.isTerminal) {
+                        com.muyuchat.mca.LiveAgentRunSessionCache.forget(liveChatId, run.runId)
+                    } else {
+                        val awaiting = run.state == com.muyuchat.core.agent.contract.AgentRunState.WAITING_APPROVAL ||
+                            run.state == com.muyuchat.core.agent.contract.AgentRunState.WAITING_USER
+                        val priority = com.muyuchat.mca.agent.projection.AgentLiveRunFallback.NonTerminalRun
+                            .priorityFor(run.state.name, awaiting)
+                        com.muyuchat.mca.LiveAgentRunSessionCache.record(
+                            chatSessionId = liveChatId,
+                            runId = run.runId,
+                            priorityBucket = priority,
+                            isQueued = run.state == com.muyuchat.core.agent.contract.AgentRunState.QUEUED
+                        )
+                    }
+                }
                 agentAttentionNotifier.update(run, liveChatId)
                 updateAgentOverlay(run)
-                val liveActive = run.state == com.muyuchat.core.agent.contract.AgentRunState.RUNNING &&
-                    run.lastSequence > 0L
-                if (liveActive) {
-                    com.muyuchat.mca.agent.live.AgentLiveController.registerCancelHandler(run.runId, liveChatId) {
-                        agentOwnerScope.launch {
-                            val live = com.muyuchat.mca.agent.live.AgentLiveController
-                            try {
-                                val confirmed = kotlinx.coroutines.withTimeoutOrNull(10_000L) {
-                                    requestOverlayStopById(run.runId)
-                                    agentRuntimeRef?.queries?.observeRun(run.runId)
-                                        ?.first { it.run.state.isTerminal } != null
-                                }
-                                if (confirmed == true) live.clearRun(run.runId)
-                                else live.stopUnconfirmed(run.runId)
-                            } catch (e: Exception) {
-                                live.stopUnconfirmed(run.runId)
-                                if (e is kotlinx.coroutines.CancellationException) throw e
-                            }
-                        }
-                    }
-                } else if (run.state.isTerminal ||
-                    (run.state != com.muyuchat.core.agent.contract.AgentRunState.STOPPING &&
-                        agentRunProcessGuard.activeStopAction() == null)) {
-                    com.muyuchat.mca.agent.live.AgentLiveController.clearRun(run.runId)
-                }
+                val surfaceLabel = AgentLiveSurfaceWiring.surfaceLabelFor(
+                    data.taskPolicyStore.get(run.taskId)?.surfacePreference
+                )
+                AgentLiveSurfaceWiring.syncRunCancelRegistration(
+                    run = run,
+                    liveChatId = liveChatId,
+                    surfaceLabel = surfaceLabel,
+                    hasActiveProcessGuardRun = agentRunProcessGuard.activeStopAction() != null,
+                    scope = agentOwnerScope,
+                    runtimeProvider = { agentRuntimeRef },
+                    stopById = ::requestOverlayStopById
+                )
                 outcome.foregroundUnavailable?.let {
                     // Never abort the run; pause with the typed platform reason so the user can
                     // retry once foreground admission is available again.
@@ -1048,6 +1169,80 @@ internal class AgentHostAssembly(
         // as stale, which on device looks exactly like "the stop button does nothing".
         requestOverlayStopById(run.runId)
     }
+    /** Explicit user-confirmed switch of one run/task from virtual screen to main screen. */
+    suspend fun switchRunToMainScreen(runId: String): Boolean =
+        AgentLiveSurfaceWiring.switchRunToMainScreen(
+            runId = runId,
+            runtime = agentRuntimeRef,
+            closeScreenSession = { id -> agentScreenPortRef?.closeSession(id) }
+        )
+
+    /** Retries the virtual screen action/notice without silently falling back to the main screen. */
+    suspend fun retryVirtualScreen(runId: String) =
+        AgentLiveSurfaceWiring.retryVirtualScreen(runId = runId, runtime = agentRuntimeRef)
+
+    /** Explicitly ends a run from the surface-mismatch confirmation prompt. */
+    suspend fun endRunFromMismatch(runId: String) =
+        AgentLiveSurfaceWiring.endRunFromMismatch(runId = runId, stopById = ::requestOverlayStopById)
+
+    /** Attempts owner-backed recovery/continue for a paused or failed recoverable run. */
+    suspend fun recoverRun(runId: String): Boolean =
+        AgentLiveSurfaceWiring.recoverRun(runId = runId, runtime = agentRuntimeRef)
+
+    /** Attempts owner-backed recovery of an ineffective steering instruction; reports honest status. */
+    suspend fun recoverUnappliedInterjection(runId: String, commandId: String): Boolean {
+        val ok = agentRuntimeRef?.recoverUnappliedInterjection(runId, commandId) == true
+        com.muyuchat.mca.agent.live.AgentLiveController.notifyAgentAction(
+            runId,
+            if (ok) "未应用指令已重新排队" else "任务已结束或不可恢复，请复制原文重新发送"
+        )
+        return ok
+    }
+
+    /** Edits one queued interjection through the runtime owner; returns null on success or error text. */
+    suspend fun editQueuedInterjection(
+        runId: String,
+        expectedRunRevision: Long,
+        interjectionId: String,
+        text: String
+    ): String? {
+        val runtime = agentRuntimeRef ?: return "运行时未就绪"
+        return when (val res = runtime.editQueuedInterjection(runId, expectedRunRevision, interjectionId, text)) {
+            is com.muyuchat.core.agent.contract.AgentCommandResult.Accepted -> {
+                com.muyuchat.mca.agent.live.AgentLiveController.notifyAgentAction(runId, "已更新待送达补充指令")
+                null
+            }
+            is com.muyuchat.core.agent.contract.AgentCommandResult.Rejected -> {
+                com.muyuchat.mca.agent.live.AgentLiveController.notifyAgentAction(runId, res.error.safeMessage)
+                res.error.safeMessage
+            }
+        }
+    }
+
+    /** Withdraws one queued interjection through the runtime owner; returns null on success or error text. */
+    suspend fun retractQueuedInterjection(
+        runId: String,
+        expectedRunRevision: Long,
+        interjectionId: String
+    ): String? {
+        val runtime = agentRuntimeRef ?: return "运行时未就绪"
+        return when (val res = runtime.retractQueuedInterjection(runId, expectedRunRevision, interjectionId)) {
+            is com.muyuchat.core.agent.contract.AgentCommandResult.Accepted -> {
+                com.muyuchat.mca.agent.live.AgentLiveController.reportSteeringOutcome(
+                    runId = runId,
+                    commandId = interjectionId,
+                    status = com.muyuchat.mca.agent.live.SteeringReceiptStatus.WITHDRAWN,
+                    detail = "user_retracted"
+                )
+                null
+            }
+            is com.muyuchat.core.agent.contract.AgentCommandResult.Rejected -> {
+                com.muyuchat.mca.agent.live.AgentLiveController.notifyAgentAction(runId, res.error.safeMessage)
+                res.error.safeMessage
+            }
+        }
+    }
+
     /** Rejects new Agent work, settles in-flight records and cancels the owner scope. */
     fun close() {
         synchronized(this) {

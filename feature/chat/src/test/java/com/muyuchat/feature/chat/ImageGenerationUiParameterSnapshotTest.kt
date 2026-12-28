@@ -241,6 +241,30 @@ class ImageGenerationUiParameterSnapshotTest {
         )
         assertEquals("20", custom.stepsText)
         assertEquals("3.5", custom.cfgScaleText)
+
+        val switchedToLightning = imageViggleUiControlsForSelection(
+            selected,
+            model,
+            selected = true,
+            recommendedSteps = 4
+        )
+        assertEquals("4", switchedToLightning.stepsText)
+        assertEquals("1", switchedToLightning.cfgScaleText)
+        assertEquals(initial, imageViggleUiControlsForSelection(switchedToLightning, model, selected = false))
+
+        val clearedByUser = imageViggleUiControlsForSelection(
+            ImageViggleUiControls(stepsText = "", cfgScaleText = "", stepsEditedByUser = true, cfgEditedByUser = true),
+            model,
+            selected = true,
+            recommendedSteps = 4
+        )
+        assertEquals("4", clearedByUser.stepsText)
+        assertEquals("1", clearedByUser.cfgScaleText)
+        assertTrue(clearedByUser.autoSteps)
+        assertTrue(clearedByUser.autoCfg)
+        assertFalse(clearedByUser.stepsEditedByUser)
+        assertFalse(clearedByUser.cfgEditedByUser)
+        assertEquals(initial, imageViggleUiControlsForSelection(clearedByUser, model, selected = false))
     }
 
     @Test

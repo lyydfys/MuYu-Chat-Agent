@@ -1,0 +1,89 @@
+#version 450
+#extension GL_EXT_shader_16bit_storage : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+
+// Fused LayerNorm + AdaLN modulation + optional FP16 Out (for LoRA) + per-32 even/odd INT8 quant!
+// 1 workgroup (128 threads) per row m. When D == 4096, each thread owns 1 block (32 elems) in regs!
+layout(local_size_x = 128, local_size_y = 1, local_size_z = 1) in;
+
+layout(set = 0, binding = 0) readonly buffer HBuf { f16vec4 H4[]; };
+layout(set = 0, binding = 1) readonly buffer ScBuf { vec4 Scale4[]; };
+layout(set = 0, binding = 2) writeonly buffer OutBuf { f16vec4 Out4[]; };
+layout(set = 0, binding = 3) writeonly buffer XqBuf { int Xq[]; };
+layout(set = 0, binding = 4) writeonly buffer XsBuf { f16vec2 Xs[]; };
+
+layout(push_constant) uniform PC { int M; int D; int write_out; } pc;
+
+shared float sSum[128];
+shared float sSq[128];
+
+void main() {
+    const uint m = gl_WorkGroupID.x;
+    const uint tid = gl_LocalInvocationID.x;
+    if (m >= uint(pc.M)) return;
+
+    const uint d4 = uint(pc.D) >> 2;
+    const uint nblocks = uint(pc.D) >> 5;
+    const uint row4 = m * d4;
+
+    float sum = 0.0, sq = 0.0;
+    f16vec4 cached[8];
+    const bool single_blk = (nblocks == 128u);
+    if (single_blk) {
+        uint b4 = tid << 3;
+        for (int i = 0; i < 8; ++i) {
+            f16vec4 hv = H4[row4 + b4 + uint(i)];
+            cached[i] = hv;
+            vec4 fv = vec4(hv);
+            sum += (fv.x + fv.y) + (fv.z + fv.w);
+            sq += dot(fv, fv);
+        }
+    } else {
+        for (uint g = tid; g < d4; g += 128u) {
+            vec4 fv = vec4(H4[row4 + g]);
+            sum += (fv.x + fv.y) + (fv.z + fv.w);
+            sq += dot(fv, fv);
+        }
+    }
+    sSum[tid] = sum;
+    sSq[tid] = sq;
+    barrier();
+    for (uint s = 64u; s > 0u; s >>= 1u) {
+        if (tid < s) {
+            sSum[tid] += sSum[tid + s];
+            sSq[tid] += sSq[tid + s];
+        }
+        barrier();
+    }
+    const float mean = sSum[0] / float(pc.D);
+    const float var = max(sSq[0] / float(pc.D) - mean * mean, 0.0);
+    const float inv_std = inversesqrt(var + 1e-6);
+
+    for (uint kb = tid; kb < nblocks; kb += 128u) {
+        uint b4 = kb << 3;
+        vec4 yv[8];
+        float amax = 0.0;
+        for (int i = 0; i < 8; ++i) {
+            vec4 fv = single_blk ? vec4(cached[i]) : vec4(H4[row4 + b4 + uint(i)]);
+            vec4 y = ((fv - mean) * inv_std) * (vec4(1.0) + Scale4[b4 + uint(i)]);
+            yv[i] = y;
+            if (pc.write_out != 0) Out4[row4 + b4 + uint(i)] = f16vec4(y);
+            amax = max(amax, max(max(abs(y.x), abs(y.y)), max(abs(y.z), abs(y.w))));
+        }
+        const float sc = (amax > 0.0) ? (amax / 127.0) : 1.0;
+        const float inv = (amax > 0.0) ? (127.0 / amax) : 0.0;
+        int s_xq = 0;
+        for (int j = 0; j < 4; ++j) {
+            ivec4 lo = clamp(ivec4(round(yv[j * 2 + 0] * inv)), ivec4(-127), ivec4(127));
+            ivec4 hi = clamp(ivec4(round(yv[j * 2 + 1] * inv)), ivec4(-127), ivec4(127));
+            s_xq += (lo.x + lo.y + lo.z + lo.w) + (hi.x + hi.y + hi.z + hi.w);
+            uint pe = (uint(lo.x) & 0xFFu) | ((uint(lo.z) & 0xFFu) << 8) |
+                      ((uint(hi.x) & 0xFFu) << 16) | ((uint(hi.z) & 0xFFu) << 24);
+            uint po = (uint(lo.y) & 0xFFu) | ((uint(lo.w) & 0xFFu) << 8) |
+                      ((uint(hi.y) & 0xFFu) << 16) | ((uint(hi.w) & 0xFFu) << 24);
+            Xq[row4 + b4 + uint(j * 2 + 0)] = int(pe);
+            Xq[row4 + b4 + uint(j * 2 + 1)] = int(po);
+        }
+        Xs[m * nblocks + kb] = f16vec2(float16_t(sc), float16_t(float(s_xq)));
+    }
+}

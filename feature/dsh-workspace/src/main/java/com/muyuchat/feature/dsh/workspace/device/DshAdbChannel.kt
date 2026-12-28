@@ -157,6 +157,11 @@ class DshAdbChannel internal constructor(
         return result
     }
 
+    /** Cancels an in-flight pairing attempt immediately (including closing the blocking socket). */
+    fun cancelPairing() {
+        pairingPort?.cancel()
+    }
+
     /**
      * Connects only to an endpoint that a successful pairing proved.
      *

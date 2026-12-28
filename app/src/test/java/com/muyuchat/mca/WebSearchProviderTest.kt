@@ -2360,6 +2360,24 @@ class WebSearchProviderTest {
     }
 
     @Test
+    fun disabledSearchRejectsStaleAssistantAndOneShotBeforeStartingBrowserTask() = runBlocking {
+        for (mode in WebSearchTurnMode.values()) {
+            val outcome = executeWebSearchForChatTurn(
+                messages = listOf(ChatMessage(role = Role.USER, content = "搜索 https://example.org")),
+                config = WebSearchConfig(enabled = false, triggerMode = WebSearchTriggerMode.ALWAYS),
+                oneShotEnabled = true,
+                assistantWebSearchEnabled = true,
+                turnMode = mode,
+                beforeSearch = { _, _ -> error("unexpected browser task") },
+                search = { _, _ -> error("unexpected network call") }
+            )
+            assertFalse(outcome.requested)
+            assertFalse(outcome.searched)
+            assertTrue(outcome.promptContext.isBlank())
+        }
+    }
+
+    @Test
     fun chatTurnOffOverrideDisablesAssistantDefaultSearch() = runBlocking {
         var searched = false
         val outcome = executeWebSearchForChatTurn(

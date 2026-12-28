@@ -62,12 +62,20 @@ class QwenImage21TurboScheduleTest {
     fun acceptsFourAndSixStepNativeEvidence() {
         QwenImage21TurboSchedule.verifyNativeEcho(result("viggle_v021_4", 4), "viggle_v021_4")
         QwenImage21TurboSchedule.verifyNativeEcho(result("viggle_v021_6", 6), "viggle_v021_6")
+        QwenImage21TurboSchedule.verifyNativeEcho(result("lightx2v_v1_4step", 4), "lightx2v_v1_4step")
+        QwenImage21TurboSchedule.verifyNativeEcho(result("lightx2v_v2_rl_4step", 4), "lightx2v_v2_rl_4step")
     }
 
     @Test
     fun rejectsMissingOrIncorrectNativeSchedule() {
         assertThrows(IllegalArgumentException::class.java) {
             QwenImage21TurboSchedule.verifyNativeEcho(result("viggle_v021_6", 6), "viggle_v021_4")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            QwenImage21TurboSchedule.verifyNativeEcho(result("lightx2v_v1_4step", 6), "lightx2v_v1_4step")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            QwenImage21TurboSchedule.verifyNativeEcho(result("lightx2v_v2_rl_4step", 4), "lightx2v_v1_4step")
         }
         assertThrows(IllegalArgumentException::class.java) {
             val native = result("viggle_v021_4", 4).getJSONObject("nativeEffective")

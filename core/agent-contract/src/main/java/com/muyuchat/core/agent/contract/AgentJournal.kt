@@ -50,7 +50,9 @@ data class AppendEventsTransition(
     override val commandId: String,
     val runIdValue: String,
     val events: List<AgentEvent>,
-    override val expectedRevision: Long?
+    override val expectedRevision: Long?,
+    /** Optional mid-run spent-budget snapshot persisted atomically with the event batch. */
+    val spentBudget: AgentSpentBudget? = null
 ) : AgentTransition {
     override val taskId: String? = null
     override val runId: String = runIdValue

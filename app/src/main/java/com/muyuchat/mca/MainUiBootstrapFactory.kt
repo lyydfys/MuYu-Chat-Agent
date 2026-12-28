@@ -160,18 +160,15 @@ internal object MainUiBootstrapFactory {
                 modelScopeClient.userFacingRecommendedModels(),
                 initialDeviceProfile
             ),
-            params = loadModelGenerationParamsFor(
+            params = GenerationPreferences.restoreStartupModelParams(
                 profileStore = modelGenerationProfileStore,
-                backend = if (initialSelectedBackend == ChatBackend.CLOUD) {
-                    ChatBackend.CLOUD
-                } else {
-                    ChatBackend.LOCAL
-                },
+                backend = initialSelectedBackend,
                 modelId = if (initialSelectedBackend == ChatBackend.CLOUD) {
                     initialSelectedCloudChatModelId
                 } else {
                     initialStartupSession?.modelId
                 },
+                overrides = GenerationPreferences.loadRuntimeUserOverrideFields(application),
                 defaults = initialParams
             ).let { modelPreset ->
                 initialSelectedAssistant?.toGenerationParams(modelPreset) ?: modelPreset

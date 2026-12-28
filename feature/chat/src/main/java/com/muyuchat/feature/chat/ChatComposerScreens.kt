@@ -59,7 +59,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -185,6 +187,10 @@ internal fun ChatInputBar(
     voiceInput: ChatVoiceInputUiState = ChatVoiceInputUiState.Unavailable,
     /** Puts a finished transcript into the draft. It never sends: the user still presses send. */
     onVoiceTranscript: (String) -> Unit = {},
+    /** Whether Fast GUI mode is currently enabled for template chip honesty. */
+    fastGuiEnabled: Boolean = false,
+    /** Reports the currently matched starter template id (or null once edited away). */
+    onSelectedTemplateChange: (AgentTaskTemplateId?) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     // R04：one owner for the sheet + research submenu pair. The two former booleans could disagree
@@ -235,6 +241,31 @@ internal fun ChatInputBar(
     val inputTextColor = if (darkTheme || softGlass) MaterialTheme.colorScheme.onSurface else McaInputText
     val inputPlaceholderColor = if (darkTheme || softGlass) MaterialTheme.colorScheme.onSurfaceVariant else McaInputPlaceholder
     val visibleInput = displayInputWithoutAttachment(input)
+    val liveBridge = LocalChatAgentLiveBridge.current
+    val bridgeFastGui by (liveBridge?.fastGuiEnabled?.collectAsState()
+        ?: remember { mutableStateOf(false) })
+    val effectiveFastGui = fastGuiEnabled || bridgeFastGui
+    val resolvedTemplates = agentTaskTemplates(fastGuiEnabled = effectiveFastGui).map { spec ->
+        ResolvedAgentTaskTemplate(
+            spec = spec,
+            prompt = stringResource(spec.promptRes),
+            tag = stringResource(spec.tagRes)
+        )
+    }
+    var selectedTemplateName by rememberSaveable { mutableStateOf<String?>(null) }
+    val selectedTemplateId = remember(selectedTemplateName) {
+        selectedTemplateName?.let { name ->
+            AgentTaskTemplateId.entries.firstOrNull { it.name == name }
+        }
+    }
+    LaunchedEffect(visibleInput, resolvedTemplates) {
+        val matched = matchTemplateId(visibleInput, resolvedTemplates)
+        if (selectedTemplateName != matched?.name) {
+            selectedTemplateName = matched?.name
+            onSelectedTemplateChange(matched)
+            liveBridge?.onSelectedTemplateChanged(matched?.name)
+        }
+    }
     // Text layout also counts soft wraps caused by font scale or a narrow screen.
     var multiline by remember { mutableStateOf(false) }
     val shellShape = if (multiline && visibleInput.isNotEmpty()) {
@@ -423,6 +454,13 @@ internal fun ChatInputBar(
             AgentTaskQuickChipsRow(
                 onPickPrompt = { prompt ->
                     onInputChange(mergeInputWithExistingAttachment(input, prompt))
+                },
+                fastGuiEnabled = effectiveFastGui,
+                selectedTemplateId = selectedTemplateId,
+                onPickTemplate = { spec, _ ->
+                    selectedTemplateName = spec.id.name
+                    onSelectedTemplateChange(spec.id)
+                    liveBridge?.onSelectedTemplateChanged(spec.id.name)
                 },
                 modifier = Modifier.padding(horizontal = 14.dp)
             )
@@ -700,6 +738,12 @@ internal fun ChatInputBar(
                             BasicTextField(
                                 value = visibleInput,
                                 onValueChange = { visibleText ->
+                                    val matched = matchTemplateId(visibleText, resolvedTemplates)
+                                    if (selectedTemplateName != matched?.name) {
+                                        selectedTemplateName = matched?.name
+                                        onSelectedTemplateChange(matched)
+                                        liveBridge?.onSelectedTemplateChanged(matched?.name)
+                                    }
                                     onInputChange(mergeInputWithExistingAttachment(input, visibleText))
                                 },
                                 enabled = !isGenerating && !attachmentPreflightRunning,

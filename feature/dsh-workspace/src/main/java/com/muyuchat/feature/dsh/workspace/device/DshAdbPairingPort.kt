@@ -66,7 +66,8 @@ class DshAdbPairingPort(
     /** Records an endpoint that a successful pairing proved (wired to the endpoint store). */
     private val saveEndpoint: (String) -> Unit = {},
     private val assumptions: AdbPairingWireAssumptions = AdbPairingWireAssumptions.EXPERIMENTAL,
-    private val transportFactory: () -> AdbPairingTransport = { AdbPairingTls() }
+    private val transportFactory: () -> AdbPairingTransport = { AdbPairingTls() },
+    private val publicKeyBase64Provider: () -> String = { AdbPairingController.legacyPublicKeyBase64() }
 ) {
 
     /**
@@ -88,7 +89,16 @@ class DshAdbPairingPort(
      * because the controller resets its slot in `finally`.
      */
     private val controller by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
-        AdbPairingController(transport = transportFactory(), assumptions = assumptions)
+        AdbPairingController(
+            transport = transportFactory(),
+            assumptions = assumptions,
+            publicKeyBase64Provider = publicKeyBase64Provider
+        )
+    }
+
+    /** Cancels an in-flight pairing attempt and closes its active socket immediately. */
+    fun cancel() {
+        controller.cancel()
     }
 
     /**

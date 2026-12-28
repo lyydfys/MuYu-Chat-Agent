@@ -43,6 +43,24 @@ internal object QwenImage21TurboSchedule {
         }
     }
 
+    fun selectedDistilledScheduleFor(
+        profile: ImageExecutionProfile,
+        loras: List<LocalImagePreparedLora>,
+        steps: Int
+    ): String? {
+        selectedFor(profile, loras, steps)?.let { return it }
+        return QwenImage21LightningSchedule.selectedFor(profile, loras, steps)?.id
+    }
+
+    private fun expectedStepsFor(schedule: String): Int = when {
+        schedule.startsWith("viggle_v021_") ->
+            schedule.substringAfterLast('_').toIntOrNull()
+                ?: error("Unknown Viggle schedule: $schedule")
+        else ->
+            QwenImage21LightningSchedule.findVariantById(schedule)?.recommendedSteps
+                ?: error("Unknown Qwen distilled schedule: $schedule")
+    }
+
     fun verifyNativeEcho(result: JSONObject, expected: String?) {
         val native = result.optJSONObject("nativeEffective")
             ?: error("Qwen-Image-2.1 did not report native execution metadata.")
@@ -55,14 +73,14 @@ internal object QwenImage21TurboSchedule {
             return
         }
         require(native.optString("qwenTurboSchedule") == expected) {
-            "Qwen-Image-2.1 did not execute the selected Viggle schedule."
+            "Qwen-Image-2.1 did not execute the selected distilled schedule."
         }
-        val expectedSteps = expected.substringAfterLast('_').toInt()
+        val expectedSteps = expectedStepsFor(expected)
         val raw = native.optJSONArray("qwenRawSigmas")
         val shifted = native.optJSONArray("qwenShiftedSigmas")
         require(raw?.length() == expectedSteps && shifted?.length() == expectedSteps + 1 &&
             shifted?.optDouble(expectedSteps, Double.NaN) == 0.0) {
-            "Qwen-Image-2.1 did not report the complete shifted Viggle timetable."
+            "Qwen-Image-2.1 did not report the complete shifted distilled timetable."
         }
     }
 }

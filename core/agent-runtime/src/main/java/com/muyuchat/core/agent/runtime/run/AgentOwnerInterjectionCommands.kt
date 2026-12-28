@@ -17,9 +17,9 @@ import com.muyuchat.core.agent.runtime.journal.AgentCommandRecord
  * What they do need is the ordinary command discipline — ledger replay before revision validation,
  * the owner's revision guard, and a typed refusal once the run is terminal.
  *
- * Race with a step boundary: the queue's single monitor decides the ordering. Either the entry is
- * still buffered (the mutation applies) or the loop already drained it, in which case the command
- * returns [AgentErrorCodes.INTERJECTION_ALREADY_DELIVERED] and the transcript stays untouched.
+ * Race with a barrier: the queue's single monitor decides the ordering. Either the entry is still
+ * QUEUED (the mutation applies), CLAIMED by an in-flight model request (refused as retryable),
+ * INCLUDED in a completed model attempt (`INTERJECTION_ALREADY_DELIVERED`), or closed with the run.
  */
 internal suspend fun AgentRunOwner.retractInterjectionLocked(
     command: RetractUserInterjection
@@ -34,15 +34,25 @@ internal suspend fun AgentRunOwner.retractInterjectionLocked(
         )
     ) {
         is InterjectionCommandGate.Refused -> gate.result
-        is InterjectionCommandGate.Ready -> settleInterjectionMutation(
-            commandId = command.commandId,
-            fingerprint = fingerprint,
-            run = gate.run,
-            mutation = AgentInterjectionQueues.global.withdraw(
+        is InterjectionCommandGate.Ready -> {
+            val mutation = interjectionQueues.withdraw(
                 command.runId,
                 command.interjectionId
             )
-        )
+            if (mutation is AgentInterjectionMutation.Withdrawn) {
+                persistDistinctOwnerInterjectionRecord(
+                    runId = command.runId,
+                    interjectionId = command.interjectionId,
+                    status = InterjectionStatus.WITHDRAWN
+                )
+            }
+            settleInterjectionMutation(
+                commandId = command.commandId,
+                fingerprint = fingerprint,
+                run = gate.run,
+                mutation = mutation
+            )
+        }
     }
 }
 
@@ -59,16 +69,27 @@ internal suspend fun AgentRunOwner.editInterjectionLocked(
         )
     ) {
         is InterjectionCommandGate.Refused -> gate.result
-        is InterjectionCommandGate.Ready -> settleInterjectionMutation(
-            commandId = command.commandId,
-            fingerprint = fingerprint,
-            run = gate.run,
-            mutation = AgentInterjectionQueues.global.edit(
+        is InterjectionCommandGate.Ready -> {
+            val mutation = interjectionQueues.edit(
                 command.runId,
                 command.interjectionId,
                 command.text
             )
-        )
+            if (mutation is AgentInterjectionMutation.Edited) {
+                persistDistinctOwnerInterjectionRecord(
+                    runId = command.runId,
+                    interjectionId = command.interjectionId,
+                    status = InterjectionStatus.QUEUED,
+                    textOverride = mutation.text
+                )
+            }
+            settleInterjectionMutation(
+                commandId = command.commandId,
+                fingerprint = fingerprint,
+                run = gate.run,
+                mutation = mutation
+            )
+        }
     }
 }
 
@@ -81,10 +102,7 @@ private sealed interface InterjectionCommandGate {
 
 /**
  * Shared preconditions: the run exists, the caller's revision is current, and the run is not
- * terminal (a finished run has already had its buffer dropped, so nothing could be addressed).
- *
- * Revision is checked before state so a stale client is told to refresh rather than being told the
- * run is in the wrong state.
+ * terminal. Revision is checked before state so a stale client refreshes before diagnosing state.
  */
 private suspend fun AgentRunOwner.gateInterjectionCommand(
     commandId: String,
@@ -112,9 +130,7 @@ private suspend fun AgentRunOwner.gateInterjectionCommand(
 
 /**
  * Turns an accepted queue mutation into an accepted command and records it in the ledger.
- *
- * `appliedRevision` is the unchanged run revision: the ledger needs *a* revision for replay, and
- * reporting a bumped one would claim a state change that never happened.
+ * `appliedRevision` stays unchanged because the buffer is not durable run state.
  */
 private suspend fun AgentRunOwner.settleInterjectionMutation(
     commandId: String,
@@ -151,6 +167,12 @@ private fun AgentRunOwner.interjectionRejection(
         retryability = AgentRetryability.NEVER
     )
 
+    AgentInterjectionRejectionReason.ALREADY_CLAIMED -> rejected(
+        AgentErrorCodes.INTERJECTION_ALREADY_DELIVERED,
+        "The interjection is currently claimed by an in-flight model request.",
+        retryability = AgentRetryability.SAFE_RETRY
+    )
+
     AgentInterjectionRejectionReason.ALREADY_WITHDRAWN -> rejected(
         AgentErrorCodes.INTERJECTION_ALREADY_WITHDRAWN,
         "The interjection was already withdrawn.",
@@ -165,5 +187,29 @@ private fun AgentRunOwner.interjectionRejection(
     AgentInterjectionRejectionReason.TEXT_TOO_LONG -> rejected(
         AgentErrorCodes.INTERJECTION_TEXT_TOO_LONG,
         "The interjection exceeds the ${AgentInterjectionQueue.MAX_CHARS} character limit."
+    )
+
+    AgentInterjectionRejectionReason.RUN_TERMINAL -> rejected(
+        AgentErrorCodes.COMMAND_INVALID_STATE,
+        "Run '$runId' has closed and no longer accepts or edits interjections.",
+        retryability = AgentRetryability.NEVER
+    )
+
+    AgentInterjectionRejectionReason.QUEUE_FULL -> rejected(
+        AgentErrorCodes.RESOURCE_BUSY,
+        "The interjection queue for run '$runId' is full of in-flight entries.",
+        retryability = AgentRetryability.SAFE_RETRY
+    )
+
+    AgentInterjectionRejectionReason.COMMAND_ID_CONFLICT -> rejected(
+        AgentErrorCodes.COMMAND_IDEMPOTENCY_CONFLICT,
+        "The command id was already used for a different interjection text.",
+        retryability = AgentRetryability.NEVER
+    )
+
+    AgentInterjectionRejectionReason.PERSISTENCE_FAILED -> rejected(
+        AgentErrorCodes.INTERNAL_INVARIANT,
+        "The interjection could not be saved durably and was not queued.",
+        retryability = AgentRetryability.SAFE_RETRY
     )
 }

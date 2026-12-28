@@ -78,7 +78,8 @@ class DshMaintenanceOwner(
     /** Staged closure candidate (D24). The default source is "nothing staged". */
     private val candidateLookup: () -> DshClosureCandidateLookup = { DshClosureCandidateLookup.None },
     /** Installed APK payload identity, persisted with the closure selector for audit. */
-    installedIdentity: () -> DshInstalledPayloadIdentity = { DshInstalledPayloadIdentity() }
+    installedIdentity: () -> DshInstalledPayloadIdentity = { DshInstalledPayloadIdentity() },
+    managedInventory: () -> List<DshManagedFile> = { managedFiles }
 ) {
     private val dataRoot: File = dataRoot
     private val clock: () -> Long = clock
@@ -122,7 +123,7 @@ class DshMaintenanceOwner(
     private val selfCheckPolicy: DshSelfCheckPolicy? =
         if (selfCheckPort != null) {
             DshSelfCheckPolicy(
-                managedFiles = managedFiles,
+                managedInventory = managedInventory,
                 // Payload-scoped managed files resolve against the verified payload tree, never
                 // against the user home: mixing the roots would report permanent false mismatches.
                 payloadDir = java.io.File(dataRoot, "payload")

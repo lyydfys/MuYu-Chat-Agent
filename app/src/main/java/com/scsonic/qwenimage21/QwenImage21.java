@@ -30,13 +30,26 @@ public final class QwenImage21 {
             "libmca_qwenimage21_mnn.so",
             "libqwenimage21_jni.so"
     };
+    private static final String[] DSP_SKELETONS = {
+            "libqi21_htp_v73.so",
+            "libqi21_htp_v75.so",
+            "libqi21_htp_v79.so",
+            "libqi21_htp_v81.so"
+    };
     private static volatile boolean librariesLoaded;
 
-    /** Primary MNN runtime for the DiT graph. Text encoder and VAE stay on CPU. */
+    /**
+     * Primary DiT backend. Legacy MNN modes keep text encoder and VAE on CPU; streaming modes
+     * ({@link #OPENCL_STREAMING}, {@link #VULKAN_STREAMING}, and {@link #HTP_STREAMING}) run
+     * DMD2 2-step .qi21 graphs layer-by-layer with TAEQI2.1 tiny VAE preference.
+     */
     public enum Backend {
         CPU(0, false),
         OPENCL(1, true),
-        QNN(2, true);
+        QNN(2, true),
+        OPENCL_STREAMING(3, true),
+        VULKAN_STREAMING(4, true),
+        HTP_STREAMING(5, true);
 
         private final int nativeCode;
         private final boolean gpuLike;
@@ -52,6 +65,10 @@ public final class QwenImage21 {
 
         public boolean isGpuLike() {
             return gpuLike;
+        }
+
+        public boolean isStreaming() {
+            return this == OPENCL_STREAMING || this == VULKAN_STREAMING || this == HTP_STREAMING;
         }
     }
 
@@ -86,33 +103,49 @@ public final class QwenImage21 {
         if (!"mca.qwen-image-2.1.runtime.v1".equals(runtimeManifest.optString("schema"))) {
             throw new IOException("Qwen runtime asset manifest has an unsupported schema.");
         }
-        JSONArray manifestLibraries = runtimeManifest.optJSONArray("libraries");
-        if (manifestLibraries == null || manifestLibraries.length() != LIBRARIES.length) {
-            throw new IOException("Qwen runtime asset manifest has an incomplete library set.");
-        }
-        java.util.HashMap<String, LibraryPin> pins = new java.util.HashMap<>();
-        for (int index = 0; index < manifestLibraries.length(); index++) {
-            JSONObject library = manifestLibraries.optJSONObject(index);
-            if (library == null) throw new IOException("Qwen runtime manifest library entry is invalid.");
-            String name = library.optString("file");
-            long size = library.optLong("sizeBytes", -1L);
-            String digest = library.optString("sha256").toLowerCase(Locale.ROOT);
-            if (name.contains("/") || name.contains("\\") || size <= 0
-                    || !digest.matches("[0-9a-f]{64}") || pins.put(name, new LibraryPin(size, digest)) != null) {
-                throw new IOException("Qwen runtime manifest contains an invalid library pin.");
-            }
-        }
-        for (String name : LIBRARIES) {
-            if (!pins.containsKey(name)) throw new IOException("Qwen runtime manifest is missing " + name + ".");
-        }
         File targetDirectory = runtimeDirectory(context);
         if (!targetDirectory.isDirectory() && !targetDirectory.mkdirs()) {
             throw new IOException("Cannot create the private Qwen runtime directory.");
         }
+        File[] verified = extractVerifiedSection(context, assetDirectory, targetDirectory, runtimeManifest, "libraries", LIBRARIES);
+        // Optional Hexagon DSP ELF skeletons: extract and SHA-verify onto ADSP_LIBRARY_PATH,
+        // but never pass them to System.load() (they are DSP ELFs, not ARM64 libraries).
+        if (runtimeManifest.optJSONArray("dspSkeletons") != null) {
+            extractVerifiedSection(context, assetDirectory, targetDirectory, runtimeManifest, "dspSkeletons", DSP_SKELETONS);
+        }
 
-        File[] verified = new File[LIBRARIES.length];
-        for (int i = 0; i < LIBRARIES.length; i++) {
-            String name = LIBRARIES[i];
+        // Explicit path loading avoids the host application's MNN SONAME and
+        // ensures libc++ is resolved before the private MNN dependency.
+        for (File library : verified) System.load(library.getAbsolutePath());
+        librariesLoaded = true;
+        return targetDirectory;
+    }
+
+    private static File[] extractVerifiedSection(Context context, String assetDirectory, File targetDirectory,
+                                                 JSONObject runtimeManifest, String section, String[] expected)
+            throws IOException {
+        JSONArray entries = runtimeManifest.optJSONArray(section);
+        if (entries == null || entries.length() != expected.length) {
+            throw new IOException("Qwen runtime asset manifest has an incomplete " + section + " set.");
+        }
+        java.util.HashMap<String, LibraryPin> pins = new java.util.HashMap<>();
+        for (int index = 0; index < entries.length(); index++) {
+            JSONObject entry = entries.optJSONObject(index);
+            if (entry == null) throw new IOException("Qwen runtime manifest " + section + " entry is invalid.");
+            String name = entry.optString("file");
+            long size = entry.optLong("sizeBytes", -1L);
+            String digest = entry.optString("sha256").toLowerCase(Locale.ROOT);
+            if (name.contains("/") || name.contains("\\") || size <= 0
+                    || !digest.matches("[0-9a-f]{64}") || pins.put(name, new LibraryPin(size, digest)) != null) {
+                throw new IOException("Qwen runtime manifest contains an invalid " + section + " pin.");
+            }
+        }
+        for (String name : expected) {
+            if (!pins.containsKey(name)) throw new IOException("Qwen runtime manifest is missing " + name + ".");
+        }
+        File[] verified = new File[expected.length];
+        for (int i = 0; i < expected.length; i++) {
+            String name = expected[i];
             LibraryPin pin = pins.get(name);
             String assetPath = assetDirectory + name;
             long assetLength;
@@ -129,7 +162,7 @@ public final class QwenImage21 {
                 assetLength = count;
                 assetSha = hex(digest.digest());
             } catch (IOException error) {
-                throw new IOException("Qwen runtime binary is missing for ABI " + abi + ": " + name, error);
+                throw new IOException("Qwen runtime binary is missing: " + name, error);
             }
             if (assetLength <= 0 || assetLength != pin.sizeBytes || !assetSha.equals(pin.sha256)) {
                 throw new IOException("Qwen runtime APK asset does not match its pinned size/SHA-256: " + name);
@@ -167,15 +200,10 @@ public final class QwenImage21 {
             }
             verified[i] = destination;
         }
-
-        // Explicit path loading avoids the host application's MNN SONAME and
-        // ensures libc++ is resolved before the private MNN dependency.
-        for (File library : verified) System.load(library.getAbsolutePath());
-        librariesLoaded = true;
-        return targetDirectory;
+        return verified;
     }
 
-    private static File runtimeDirectory(Context context) {
+    public static File runtimeDirectory(Context context) {
         return new File(context.getCodeCacheDir(), "qwen-image-2.1-runtime");
     }
 
@@ -242,6 +270,22 @@ public final class QwenImage21 {
                 Math.max(1, threads));
     }
 
+    /** Configures DMD2 streaming options on an initialized runtime handle. */
+    public static void setStreamingConfig(long handle, boolean useVulkan, boolean useDitQ8,
+                                          boolean useTextEncoder4B) {
+        if (handle != 0) nativeSetStreamingConfig(handle, useVulkan, useDitQ8, useTextEncoder4B);
+    }
+
+    /** Configures an optional bounded app-private disk cache directory for TE embeddings. */
+    public static void setTeCacheDir(long handle, String cacheDir) {
+        if (handle != 0) nativeSetTeCacheDir(handle, cacheDir);
+    }
+
+    /** Runs an on-device OpenCL vs Vulkan W4A16 GEMM micro-benchmark and returns JSON metrics. */
+    public static String benchmarkGemm() {
+        return nativeBenchmarkGemm();
+    }
+
     /** Preloads QNN host libraries before MNN creates its runtime, without a device allowlist. */
     public static boolean configureQnnRuntimePath(String path) {
         return nativeSetQnnRuntimePath(path);
@@ -250,6 +294,13 @@ public final class QwenImage21 {
     public static int generate(long handle, String prompt, String inputImage, String outputPng,
                                int width, int height, int steps, int seed, ProgressListener listener) {
         return nativeGenerate(handle, prompt, inputImage, outputPng, steps, seed, width, height, listener);
+    }
+
+    public static int generateV2(long handle, String prompt, String inputImages, String outputPng,
+                                 int width, int height, int steps, int seed, int modeCode,
+                                 boolean tinyVae, int threads, ProgressListener listener) {
+        return nativeGenerateV2(handle, prompt, inputImages, outputPng, steps, seed, width, height,
+                modeCode, tinyVae, Math.max(1, threads), listener);
     }
 
     public static String lastError(long handle) {
@@ -279,9 +330,16 @@ public final class QwenImage21 {
     private static native long nativeCreateWithBackend(String modelDir, int backendCode,
                                                        boolean textEncoderOnCpu, boolean vaeOnCpu,
                                                        int memoryMode, int threads);
+    private static native void nativeSetStreamingConfig(long handle, boolean useVulkan,
+                                                        boolean useDitQ8, boolean useTextEncoder4B);
+    private static native void nativeSetTeCacheDir(long handle, String cacheDir);
+    private static native String nativeBenchmarkGemm();
     private static native boolean nativeSetQnnRuntimePath(String path);
     private static native int nativeGenerate(long handle, String prompt, String inputImage, String outputPng,
                                              int steps, int seed, int width, int height, ProgressListener listener);
+    private static native int nativeGenerateV2(long handle, String prompt, String inputImages, String outputPng,
+                                               int steps, int seed, int width, int height, int modeCode,
+                                               boolean tinyVae, int threads, ProgressListener listener);
     private static native String nativeLastError(long handle);
     private static native String nativeExecutionAudit(long handle);
     private static native int nativeAvailableMemoryMB();

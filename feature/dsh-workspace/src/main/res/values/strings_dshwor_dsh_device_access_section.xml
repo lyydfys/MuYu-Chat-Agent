@@ -67,7 +67,7 @@
     <string name="dsh_device_access_section_pairing_needs_switch">实验性配对需要先打开上面的开关。</string>
     <string name="dsh_device_access_section_pairing_expand">配对无线调试</string>
     <string name="dsh_device_access_section_pairing_collapse">收起：配对无线调试</string>
-    <string name="dsh_device_access_section_pairing_warning">自签证书 TLS + Curve25519 SPAKE2 直连配对端口；四项线格式假设尚未在真机确认，失败属预期；仅在你信任当前网络时使用。</string>
+    <string name="dsh_device_access_section_pairing_warning">实验性无线配对（TLS + Curve25519 SPAKE2）与 STLS TLS 1.3 直连；配对后请填写「无线调试」页面显示的连接端口。仅在你信任当前网络时使用。</string>
     <string name="dsh_device_access_section_pairing_endpoint_label">配对端点 host:port</string>
     <string name="dsh_device_access_section_pairing_code_label">6 位配对码</string>
     <string name="dsh_device_access_section_start_pairing">开始配对</string>

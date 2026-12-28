@@ -268,6 +268,23 @@ internal class AgentCloudModelAdapter(
         }
     }
 
+    /** Exact attempt-scoped liveness check for steering preemption. */
+    fun hasActiveAttempt(runId: String, attemptId: String): Boolean = synchronized(activeLock) {
+        val active = activeAttempts[attemptId] ?: return@synchronized false
+        active.attempt.runId == runId && !active.stopRequested.get()
+    }
+
+    /**
+     * Exact attempt-scoped stop cancelling only the HTTP call/job owned by `(runId, attemptId)`.
+     * Never falls back to stopping any other attempt on the same run.
+     */
+    suspend fun stopAttempt(runId: String, attemptId: String): Boolean {
+        val target = synchronized(activeLock) {
+            activeAttempts[attemptId]?.takeIf { it.attempt.runId == runId }?.attempt
+        } ?: return false
+        return requestStop(target).accepted
+    }
+
     override suspend fun requestStop(attempt: AgentModelAttemptRef): AgentStopDispatch {
         val active = synchronized(activeLock) {
             activeAttempts[attempt.attemptId]?.takeIf { it.attempt == attempt }

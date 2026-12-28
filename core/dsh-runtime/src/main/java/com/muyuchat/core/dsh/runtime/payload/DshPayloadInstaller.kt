@@ -58,7 +58,7 @@ sealed interface DshPayloadInstallResult {
  * 4. re-take the lock and re-check reuse (a concurrent installer may have won). Only the lock
  *    holder may move the previous verified tree aside and atomically `ATOMIC_MOVE` the staged
  *    tree into the fixed destination; a second `exists` race or any non-atomic move fails closed;
- * 5. publish the marker with a hard-link no-replace primitive (a fresh marker is only created
+ * 5. publish the marker with an atomic rename (a fresh marker is only created
  *    after the payload tree is in place), then delete the previous tree/reservation/staging.
  *
  * A crash before step 5 leaves no marker, so the next run re-verifies/reinstalls instead of
@@ -81,6 +81,23 @@ class DshPayloadInstaller(
     private val publisher: DshDirectoryPublisher = DshDirectoryPublisher()
 ) : DshPayloadProvisioner {
     private val hex = "0123456789abcdef".toCharArray()
+
+    /** Remove only installer-owned files, never home, sessions, credentials or workspace. */
+    internal fun removeInstalled() {
+        check(!Files.isSymbolicLink(config.dataRoot.toPath()))
+        if (!config.dataRoot.isDirectory) return
+        val outcome = DshPayloadLock.acquire(config.payloadInstallLockFile, lockTimeoutMillis, lockPollMillis)
+        check(outcome is DshPayloadLockOutcome.Acquired) { "组件正忙，请稍后重试" }
+        outcome.lock.use {
+            check(stateError() == null)
+            Files.deleteIfExists(config.payloadMarkerFile.toPath())
+            if (existsNoFollow(config.payloadDir)) {
+                Files.walk(config.payloadDir.toPath()).use { files ->
+                    files.sorted(Comparator.reverseOrder()).forEach { Files.delete(it) }
+                }
+            }
+        }
+    }
 
     override fun ensureInstalled(): DshPayloadInstallResult {
         config.validated()
@@ -115,7 +132,7 @@ class DshPayloadInstaller(
             val firstLock = (first as? DshPayloadLockOutcome.Acquired)?.lock
                 ?: return lockFailure(first)
             firstLock.use {
-                reuse(manifest)?.let { return it }
+                verifiedInstallation(manifest)?.let { return it }
                 stateError()?.let { return DshPayloadInstallResult.Integrity(it) }
                 cleanupStale(root)
                 val id = newReservationId()
@@ -153,7 +170,7 @@ class DshPayloadInstaller(
             val secondLock = (second as? DshPayloadLockOutcome.Acquired)?.lock
                 ?: return lockFailure(second, staging, archiveTmp, reservationId)
             secondLock.use {
-                reuse(manifest)?.let { installed ->
+                verifiedInstallation(manifest)?.let { installed ->
                     cleanupOwn(staging, archiveTmp, reservationId)
                     return installed
                 }
@@ -359,7 +376,8 @@ class DshPayloadInstaller(
         }
     }
 
-    private fun reuse(manifest: DshPayloadManifest): DshPayloadInstallResult.Installed? {
+    internal fun verifiedInstallation(manifest: DshPayloadManifest): DshPayloadInstallResult.Installed? {
+        if (stateError() != null) return null
         val payload = config.payloadDir.toPath()
         if (!Files.isDirectory(payload, LinkOption.NOFOLLOW_LINKS)) return null
         if (Files.isSymbolicLink(config.payloadMarkerFile.toPath())) return null
@@ -501,10 +519,9 @@ class DshPayloadInstaller(
                 out.fd.sync()
             }
             val markerPath = config.payloadMarkerFile.toPath()
-            // Under the install lock the previous marker belongs to us; delete it first so the
-            // rename is a create, then publish atomically in the same directory.
-            Files.deleteIfExists(markerPath)
-            Files.move(tmp.toPath(), markerPath, StandardCopyOption.ATOMIC_MOVE)
+            // Keep the old marker until commit so an unsuccessful publication can restore the
+            // previous tree together with its original identity, even without an archive.
+            Files.move(tmp.toPath(), markerPath, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
             null
         } catch (t: Throwable) {
             deleteRecursively(tmp)
@@ -571,8 +588,10 @@ class DshPayloadInstaller(
     }
 
     private fun verifyCriticalFiles(manifest: DshPayloadManifest, base: File): String? {
+        val root = base.canonicalFile
         for (critical in manifest.criticalFiles) {
             val file = File(base, critical.path)
+            if (file.canonicalFile != File(root, critical.path)) return "critical file traverses a link"
             if (!file.isFile) return "payload is missing critical file ${critical.path}"
             if (file.length() != critical.size) {
                 return "payload critical file ${critical.path} size ${file.length()} != ${critical.size}"
@@ -582,10 +601,12 @@ class DshPayloadInstaller(
                 return "payload critical file ${critical.path} sha256 mismatch"
             }
         }
-        if (!File(base, manifest.kernelEntry).isFile) {
+        if (!File(base, manifest.kernelEntry).isFile ||
+            File(base, manifest.kernelEntry).canonicalFile != File(root, manifest.kernelEntry)) {
             return "payload is missing the official kernel entry ${manifest.kernelEntry}"
         }
-        if (!File(base, manifest.runtimeLibraryDir).isDirectory) {
+        if (!File(base, manifest.runtimeLibraryDir).isDirectory ||
+            File(base, manifest.runtimeLibraryDir).canonicalFile != File(root, manifest.runtimeLibraryDir)) {
             return "payload is missing the Node runtime library directory ${manifest.runtimeLibraryDir}"
         }
         return null
@@ -593,7 +614,7 @@ class DshPayloadInstaller(
 
     private fun readMarker(): DshPayloadMarker? {
         val file = config.payloadMarkerFile
-        if (!file.isFile) return null
+        if (!file.isFile || file.length() !in 1..16384L) return null
         return try {
             DshPayloadMarker.parse(file.readText(Charsets.UTF_8))
         } catch (t: Throwable) {

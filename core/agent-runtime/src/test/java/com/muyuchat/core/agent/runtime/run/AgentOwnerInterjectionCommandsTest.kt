@@ -9,9 +9,11 @@ import com.muyuchat.core.agent.runtime.testing.AgentOwnerHarness
 import com.muyuchat.core.agent.runtime.testing.ScriptedRunExecutor
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
 /**
@@ -22,6 +24,16 @@ import org.junit.Test
  * the buffer's own contract by AgentInterjectionRetractionTest.
  */
 class AgentOwnerInterjectionCommandsTest {
+
+    @Before
+    fun resetGlobalQueuesBefore() {
+        AgentInterjectionQueues.global.resetForTest()
+    }
+
+    @After
+    fun resetGlobalQueuesAfter() {
+        AgentInterjectionQueues.global.resetForTest()
+    }
 
     private suspend fun AgentOwnerHarness.runningRunId(): String {
         val task = createTask()

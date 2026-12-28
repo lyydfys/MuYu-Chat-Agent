@@ -32,6 +32,11 @@
     <!-- 角色（参考图）输入行 -->
     <string name="image_input_parameter_fields_select_role">选择%1$s</string>
     <string name="image_input_parameter_fields_change_role">更换%1$s</string>
+    <string name="image_input_parameter_fields_action_select_short">选择</string>
+    <string name="image_input_parameter_fields_action_change_short">更换</string>
+    <string name="image_input_parameter_fields_action_crop_short">裁剪</string>
+    <string name="image_input_parameter_fields_action_sketch_short">涂鸦</string>
+    <string name="image_input_parameter_fields_action_blank_sketch_short">画板起稿</string>
     <string name="image_input_parameter_fields_crop_role">裁剪%1$s</string>
     <string name="image_input_parameter_fields_clear_role">清除%1$s</string>
     <string name="image_input_parameter_fields_not_selected">未选择</string>

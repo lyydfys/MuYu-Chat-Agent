@@ -15,6 +15,40 @@ internal const val IMAGE_GENERATE_REJECTED_FALLBACK = "无法开始图片生成�
 internal fun imageGenerationRejectionFallback(currentValidationError: String?): String? =
     if (currentValidationError == null) IMAGE_GENERATE_REJECTED_FALLBACK else null
 
+internal data class ScopedImageInputs(
+    val inputUri: String?,
+    val maskUri: String?,
+    val controlUri: String?,
+    val referenceUris: List<String>,
+    val increaseRefIndex: Boolean,
+)
+
+/** Strips stale inputs left behind when the user switches between task modes (e.g., Edit -> T2I). */
+internal fun scopedImageInputsForTaskMode(
+    taskMode: ImageGenerationUiTaskMode,
+    inputUri: String?,
+    maskUri: String?,
+    controlUri: String?,
+    referenceUris: List<String>,
+    supportsMultiReferenceEdit: Boolean,
+    increaseRefIndex: Boolean,
+): ScopedImageInputs {
+    val allowEditRefs = taskMode == ImageGenerationUiTaskMode.EDIT && supportsMultiReferenceEdit
+    return ScopedImageInputs(
+        inputUri = inputUri.takeIf {
+            taskMode in setOf(
+                ImageGenerationUiTaskMode.IMG2IMG,
+                ImageGenerationUiTaskMode.INPAINT,
+                ImageGenerationUiTaskMode.EDIT,
+            )
+        },
+        maskUri = maskUri.takeIf { taskMode == ImageGenerationUiTaskMode.INPAINT },
+        controlUri = controlUri.takeIf { taskMode == ImageGenerationUiTaskMode.CONTROL },
+        referenceUris = if (allowEditRefs) referenceUris else emptyList(),
+        increaseRefIndex = allowEditRefs && increaseRefIndex,
+    )
+}
+
 internal fun imagesWorkspaceEnqueueImagePrompt(
     bindings: ImagesWorkspaceOverlayBindings,
     prompt: String,
@@ -32,28 +66,44 @@ internal fun imagesWorkspaceEnqueueImagePrompt(
         if (imageTaskMode !in selectedImageTaskModes) {
             return reject("当前模型不支持此生成方式")
         }
-        val referenceUris = if (selectedImageModelChoice?.supportsImageMultiReferenceEdit == true) {
-            imageReferenceUrisFromJson(imageReferenceUrisJson)
-        } else {
-            emptyList()
-        }
+        val scopedInputs = scopedImageInputsForTaskMode(
+            taskMode = imageTaskMode,
+            inputUri = imageInputUri,
+            maskUri = imageMaskUri,
+            controlUri = imageControlUri,
+            referenceUris = imageReferenceUrisFromJson(imageReferenceUrisJson),
+            supportsMultiReferenceEdit = selectedImageModelChoice?.supportsImageMultiReferenceEdit == true,
+            increaseRefIndex = imageIncreaseRefIndex,
+        )
+        val effectiveInputUri = scopedInputs.inputUri
+        val effectiveMaskUri = scopedInputs.maskUri
+        val effectiveControlUri = scopedInputs.controlUri
+        val referenceUris = scopedInputs.referenceUris
         val requiredInputMissing = when (imageTaskMode) {
             ImageGenerationUiTaskMode.TEXT_TO_IMAGE -> false
-            ImageGenerationUiTaskMode.IMG2IMG -> imageInputUri == null
-            ImageGenerationUiTaskMode.EDIT -> imageInputUri == null && referenceUris.isEmpty()
-            ImageGenerationUiTaskMode.INPAINT -> imageInputUri == null || imageMaskUri == null
-            ImageGenerationUiTaskMode.CONTROL -> imageControlUri == null
+            ImageGenerationUiTaskMode.IMG2IMG -> effectiveInputUri == null
+            ImageGenerationUiTaskMode.EDIT -> effectiveInputUri == null && referenceUris.isEmpty()
+            ImageGenerationUiTaskMode.INPAINT -> effectiveInputUri == null || effectiveMaskUri == null
+            ImageGenerationUiTaskMode.CONTROL -> effectiveControlUri == null
         }
         if (requiredInputMissing) {
             return reject("请先选择当前模式需要的图片输入")
+        }
+        if (selectedImageModelChoice?.isQwenImage21Dmd2 == true &&
+            imageTaskMode == ImageGenerationUiTaskMode.EDIT
+        ) {
+            val totalEditInputs = (if (effectiveInputUri != null) 1 else 0) + referenceUris.size
+            if (totalEditInputs > 2) {
+                return reject("Qwen-Image-2.1 换装/编辑最多支持 2 张图片（图 1 人物/底图 + 图 2 服装/参考图）")
+            }
         }
         // 提交前体检：输入图可能已被删除/权限失效/损坏。必须在这里给出可操作原因并清掉失效引用，
         // 不能等 worker 打开文件时才以 `image_assets/... open failed: ENOENT` 收尾。
         val staleInputs = staleGenerationInputRoles(
             references = mapOf(
-                ImageInputRole.INPUT to imageInputUri,
-                ImageInputRole.MASK to imageMaskUri,
-                ImageInputRole.CONTROL to imageControlUri,
+                ImageInputRole.INPUT to effectiveInputUri,
+                ImageInputRole.MASK to effectiveMaskUri,
+                ImageInputRole.CONTROL to effectiveControlUri,
             ),
             reasonOf = { reference -> preflightGenerationImageReference(context, reference) },
         )
@@ -135,15 +185,11 @@ internal fun imagesWorkspaceEnqueueImagePrompt(
                     widthValue in localControls.imageMinWidth..localControls.imageMaxWidth &&
                     heightValue in localControls.imageMinHeight..localControls.imageMaxHeight &&
                     widthValue % localControls.imageWidthMultiple == 0 &&
-                    heightValue % localControls.imageHeightMultiple == 0 &&
-                    (!localControls.isQwenImage21Model() ||
-                        (widthValue to heightValue) in QWEN_IMAGE_21_VERIFIED_SIZE_PAIRS)
+                    heightValue % localControls.imageHeightMultiple == 0
                 )
         }
         if (!dimensionsValid) {
             val message = when {
-                localControls?.isQwenImage21Model() == true ->
-                    "Qwen-Image-2.1 当前 runtime 提供 21 个尺寸组合，请按比例/档位选择；本机结果以实际生成为准"
                 imageUltraFixEnabled && imageInputDimensionsProbing ->
                     "正在检查 UltraFix 源图尺寸，请稍后重试"
                 imageUltraFixEnabled && ultraFixSourceTarget == null ->
@@ -318,23 +364,18 @@ internal fun imagesWorkspaceEnqueueImagePrompt(
                     imageNegativePrompt.takeIf(String::isNotBlank)
                         ?: if (imageDisableModelNegativePrompt) "" else null
                 },
-                inputImageUri = imageInputUri,
-                maskImageUri = imageMaskUri,
-                controlImageUri = imageControlUri,
-                referenceImageUris = if (selectedImageModelChoice?.supportsImageMultiReferenceEdit == true) {
-                    referenceUris
-                } else {
-                    emptyList()
-                },
-                increaseRefIndex = if (selectedImageModelChoice?.supportsImageMultiReferenceEdit == true) {
-                    imageIncreaseRefIndex
-                } else {
-                    false
-                },
+                inputImageUri = effectiveInputUri,
+                maskImageUri = effectiveMaskUri,
+                controlImageUri = effectiveControlUri,
+                referenceImageUris = referenceUris,
+                increaseRefIndex = scopedInputs.increaseRefIndex,
                 useConvRotWeight = if (selectedImageModelChoice?.supportsImageConvRotWeight == true) {
                     imageUseConvRotWeight
                 } else {
                     null
+                },
+                qwenWeightVariant = imageQwenWeightVariant?.takeIf { variantId ->
+                    selectedImageModelChoice?.qwenWeightVariants?.any { it.id == variantId && it.installed } == true
                 },
                 strength = if (imageTaskMode in setOf(
                         ImageGenerationUiTaskMode.IMG2IMG,
@@ -368,6 +409,11 @@ internal fun imagesWorkspaceEnqueueImagePrompt(
                 cfgScale = cfgScaleValue,
                 seed = seedValue,
                 sampleMethod = sampleMethodValue,
+                backendMode = if (selectedImageModelChoice?.isQwenImage21Dmd2 == true) {
+                    imageQwenBackendMode.takeIf { it.isNotBlank() && it != "auto" }
+                } else {
+                    null
+                },
                 previewMode = previewRequest?.mode,
                 previewInterval = previewRequest?.interval,
                 textualInversionIds = textualInversionIds,
@@ -377,7 +423,7 @@ internal fun imagesWorkspaceEnqueueImagePrompt(
             pendingUltraFixSubmission = cleanPrompt to generationOptions
         } else {
             val admitted = submitTrackedImagePrompt(cleanPrompt, generationOptions)
-            android.util.Log.i("MCA-LocalImage", "workspace submit mode=$imageTaskMode input=${imageInputUri != null} admitted=$admitted")
+            android.util.Log.i("MCA-LocalImage", "workspace submit mode=$imageTaskMode input=${effectiveInputUri != null} refs=${referenceUris.size} admitted=$admitted")
             if (admitted) {
                 imageGenerationStartSignal++
             } else {

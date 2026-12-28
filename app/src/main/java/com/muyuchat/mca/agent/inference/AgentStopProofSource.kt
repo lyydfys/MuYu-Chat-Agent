@@ -43,6 +43,19 @@ internal sealed interface AgentStopProof {
     data class Unknown(val reason: String) : AgentStopProof
 }
 
+/** Stable non-PII classification label for `MCA-PAUSE-TIMING` diagnostics. */
+internal fun AgentStopProof.kindLabel(): String = when (this) {
+    is AgentStopProof.Confirmed -> when {
+        evidence.contains("terminal Done") -> "natural_done"
+        evidence.contains("before native dispatch") -> "not_dispatched"
+        evidence.contains("before engine entry") -> "pre_engine_entry"
+        evidence.contains("no loaded model") -> "session_ended"
+        else -> "confirmed"
+    }
+    is AgentStopProof.TimedOut -> "timed_out"
+    is AgentStopProof.Unknown -> "unknown"
+}
+
 /** Bounded stop-proof query; tests and the app composition inject the real engine surface. */
 internal interface AgentStopProofSource {
     suspend fun awaitStopped(

@@ -137,13 +137,26 @@ internal fun liteRtGenerationConfiguration(
 ): LiteRtGenerationConfiguration {
     params.requireFiniteSamplerValues()
     val enableThinking = params.reasoningMode != ReasoningMode.OFF && !params.hideReasoning
+    // LiteRT-LM 0.21.0 GPU_ARTISAN calls CompositeConstraint::ComputeBitmap when any
+    // RepetitionPenaltyConstraint is active, which fails with
+    // "Cannot convert non-bitmap LogitMask to Bitmap." (composite_constraint.cc:122) because
+    // kSparse masks are rejected. Keep all penalties neutral on GPU so generation works.
+    val isGpuBackend = backend.equals("gpu", ignoreCase = true)
     return LiteRtGenerationConfiguration(
         sampler = liteRtSamplerValuesFor(params, backend),
-        repetitionPenalty = RepetitionPenaltyConfig(
-            repetitionPenalty = params.repeatPenalty.coerceAtLeast(1.0f),
-            presencePenalty = params.presencePenalty,
-            frequencyPenalty = params.frequencyPenalty
-        ),
+        repetitionPenalty = if (isGpuBackend) {
+            RepetitionPenaltyConfig(
+                repetitionPenalty = 1.0f,
+                presencePenalty = 0.0f,
+                frequencyPenalty = 0.0f
+            )
+        } else {
+            RepetitionPenaltyConfig(
+                repetitionPenalty = params.repeatPenalty.coerceAtLeast(1.0f),
+                presencePenalty = params.presencePenalty,
+                frequencyPenalty = params.frequencyPenalty
+            )
+        },
         thinking = ThinkingConfig(
             enableThinking = enableThinking,
             thinkingTokenBudget = if (enableThinking) params.effectiveThinkingBudget() else 0
@@ -158,13 +171,22 @@ internal fun liteRtGenerationParameterApplication(
     config: LiteRtGenerationConfiguration
 ): JSONObject {
     val ignored = mutableMapOf("min_p" to "litertlm-0.21.0_has_no_min_p_configuration")
+    if (backend.equals("gpu", ignoreCase = true)) {
+        val reason = "litertlm-0.21.0_gpu_artisan_logit_mask_bug"
+        ignored["repeat_penalty"] = reason
+        ignored["presence_penalty"] = reason
+        ignored["frequency_penalty"] = reason
+    }
     val submitted = JSONObject()
         .put("n_predict", config.maxOutputTokens)
-        .put("repeat_penalty", config.repetitionPenalty.repetitionPenalty)
-        .put("presence_penalty", config.repetitionPenalty.presencePenalty)
-        .put("frequency_penalty", config.repetitionPenalty.frequencyPenalty)
         .put("enable_thinking", config.thinking.enableThinking)
         .put("thinking_budget", config.thinking.thinkingTokenBudget)
+    if (!backend.equals("gpu", ignoreCase = true)) {
+        submitted
+            .put("repeat_penalty", config.repetitionPenalty.repetitionPenalty)
+            .put("presence_penalty", config.repetitionPenalty.presencePenalty)
+            .put("frequency_penalty", config.repetitionPenalty.frequencyPenalty)
+    }
     config.sampler?.let { sampler ->
         submitted.put("temperature", sampler.temperature)
             .put("top_k", sampler.topK)

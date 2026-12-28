@@ -32,6 +32,8 @@ object AgentToolNormalizerRoutes {
             setOf(
                 AgentExtendedToolArgumentNormalizer.WORKSPACE_WRITE_TEXT,
                 AgentExtendedToolArgumentNormalizer.WORKSPACE_EDIT_TEXT,
+                AgentExtendedToolArgumentNormalizer.WORKSPACE_INDEX_SEARCH,
+                AgentExtendedToolArgumentNormalizer.WORKSPACE_EDIT_BATCH,
                 AgentExtendedToolArgumentNormalizer.HTTP_GET,
                 AgentExtendedToolArgumentNormalizer.WEB_FETCH,
                 AgentExtendedToolArgumentNormalizer.TERMINAL_EXEC

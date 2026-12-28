@@ -91,19 +91,11 @@ internal class DshHostBuildHolder {
     fun get(): String = revision
 }
 
-/** APK-asset source for the pinned, hash-verified payload archive and its manifest. */
+/** Resolve a fresh immutable selection per attempt, including after a component update. */
 internal class AssetDshPayloadSource(
-    private val context: Context,
-    private val config: DshRuntimeConfig
-) : DshPayloadSource {
-    override val description: String = "APK assets ${config.manifestAsset} + ${config.payloadAsset}"
-
-    override fun openManifest(): InputStream? =
-        runCatching { context.assets.open(config.manifestAsset) }.getOrNull()
-
-    override fun openArchive(): InputStream? =
-        runCatching { context.assets.open(config.payloadAsset) }.getOrNull()
-}
+    context: Context,
+    config: DshRuntimeConfig
+) : DshPayloadSource by com.muyuchat.core.dsh.runtime.payload.DshComponentStore(context).source()
 
 /**
  * Android implementation of the runtime owner's platform seams. All of these are the real
@@ -142,7 +134,10 @@ internal class DshAndroidRuntimeAssembly(
     private val clientComposer = DshClientComposerInstaller(config.homeDir)
 
     override val payload: DshPayloadProvisioner =
-        DshPayloadInstaller(config, AssetDshPayloadSource(context, config))
+        object : DshPayloadProvisioner {
+            override fun ensureInstalled() =
+                DshPayloadInstaller(config, AssetDshPayloadSource(context, config)).ensureInstalled()
+        }
 
     override val execStrategy: DshNodeExecStrategy =
         DshNodeExecStrategy(DefaultDshProcessRunner())

@@ -56,7 +56,10 @@ internal data class LocalImageUiCapabilitiesSnapshot(
     val defaultPreviewInterval: Int,
     val supportsLora: Boolean,
     val isQwenImage21Gguf: Boolean,
+    val isQwenImage21Dmd2: Boolean = false,
+    val hasQwenDmd2EditComponents: Boolean = false,
     val supportsConvRotWeight: Boolean = false,
+    val qwenWeightVariants: List<QwenImage21WeightOption> = emptyList(),
     val supportsMultiReferenceEdit: Boolean = false,
     val nativeMaxBatchCount: Int,
     val maxBatchCount: Int,
@@ -185,7 +188,7 @@ internal fun LocalImageModelRecord.imageCapabilitiesForUi(): LocalImageUiCapabil
         hasSharedQnnVaePreviewTopology = resolution
             ?.profile
             ?.hasSharedQnnVaePreviewTopology() == true,
-        hasStableDiffusionPreviewTopology = resolution?.profile?.profileId != "sdcpp.qwen-image-2.1",
+        hasStableDiffusionPreviewTopology = resolution?.profile?.profileId !in QWEN_IMAGE_21_SDCPP_PROFILE_IDS,
     )
     val supportsLora = resolvedCapabilities?.supportsLora
         ?: legacyStableDiffusionCpp
@@ -194,7 +197,24 @@ internal fun LocalImageModelRecord.imageCapabilitiesForUi(): LocalImageUiCapabil
         (File(path).name.contains("convrot", ignoreCase = true) ||
             File(path).name.contains("_w4a4", ignoreCase = true) ||
             bundleRootDir?.let { File(it, "dit-convrot.safetensors").isFile } == true)
-    val supportsMultiReferenceEdit = effectiveRuntime == LocalImageRuntime.STABLE_DIFFUSION_CPP &&
+    val qwenWeightVariants = if (effectiveRuntime == LocalImageRuntime.STABLE_DIFFUSION_CPP &&
+        resolution?.profile?.profileId in QWEN_IMAGE_21_SDCPP_PROFILE_IDS
+    ) {
+        QwenImage21WeightCatalog.optionsForBundle(bundleRootDir)
+    } else {
+        emptyList()
+    }
+    val isQwenImage21Dmd2 = resolution?.profile?.profileId in QWEN_IMAGE_21_DMD2_PROFILE_IDS
+    val hasQwenDmd2EditComponents = isQwenImage21Dmd2 && bundleRootDir?.let { root ->
+        val has8bEncoder = File(root, "text_encoder/llm.mnn.weight").isFile
+        val has4bEncoder = File(root, "text_encoder_4b/llm.mnn.weight").isFile &&
+            File(root, "text_encoder_4b/proj_4b_to_8b.bin").isFile
+        LocalImageBundleContract.inspectQwenImage21Dmd2EditComponents(
+            bundleRoot = root,
+            useTextEncoder4B = !has8bEncoder && has4bEncoder
+        ).isEmpty()
+    } == true
+    val supportsMultiReferenceEdit = (effectiveRuntime == LocalImageRuntime.STABLE_DIFFUSION_CPP || isQwenImage21Dmd2) &&
         ImageGenerationUiTaskMode.EDIT in supportedTaskModes
     val nativeMaxBatchCount = resolvedCapabilities?.maxBatchCount
         ?: if (legacyStableDiffusionCpp) 8 else 1
@@ -229,8 +249,14 @@ internal fun LocalImageModelRecord.imageCapabilitiesForUi(): LocalImageUiCapabil
         previewMode = previewTopology.previewMode,
         defaultPreviewInterval = previewTopology.defaultPreviewInterval,
         supportsLora = supportsLora,
-        isQwenImage21Gguf = resolution?.profile?.profileId == "sdcpp.qwen-image-2.1",
+        isQwenImage21Gguf = resolution?.profile?.profileId in setOf(
+            "sdcpp.qwen-image-2.1",
+            "sdcpp.qwen-image-2.1-fp8"
+        ),
+        isQwenImage21Dmd2 = isQwenImage21Dmd2,
+        hasQwenDmd2EditComponents = hasQwenDmd2EditComponents,
         supportsConvRotWeight = supportsConvRotWeight,
+        qwenWeightVariants = qwenWeightVariants,
         supportsMultiReferenceEdit = supportsMultiReferenceEdit,
         nativeMaxBatchCount = normalizedNativeMaxBatchCount,
         // QNN and MNN remain physically single-output. The app coordinator exposes a truthful

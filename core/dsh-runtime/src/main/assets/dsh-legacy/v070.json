@@ -1,0 +1,210 @@
+{
+  "manifestVersion": 1,
+  "payloadVersion": "dsh-0.3.0-rc.3+mca-android-tools",
+  "archive": {
+    "asset": "dsh/payload.zip",
+    "size": 219679791,
+    "sha256": "8de27f26d7cd24e46f55d0a4980e5714a91277a63bbb52573c7124626a9124f4"
+  },
+  "node": {
+    "jniLib": "libdshnode.so",
+    "size": 50436560,
+    "sha256": "d199042f82a7cc025bbf773f8269e88ea4db1d403995ac78de613194fa131c05"
+  },
+  "kernelEntry": "dshroot/lib/node_modules/@deepseek-ai/dsh/lib/bin.js",
+  "runtimeLibraryDir": "runtime/lib",
+  "fileCount": 42547,
+  "criticalFiles": [
+    {
+      "path": "dshroot/lib/node_modules/@deepseek-ai/dsh/lib/bin.js",
+      "sha256": "d35e3bd512c438ff509e4b0d0a39fc63d07076d340ea9d6a2a848c3a7c7e74ce",
+      "size": 1182
+    },
+    {
+      "path": "dshroot/lib/node_modules/@deepseek-ai/dsh/package.json",
+      "sha256": "6e012fc07d3433ef2855173c01c0fe83d5dd82a880a2ae54180f889817d90b80",
+      "size": 9000
+    },
+    {
+      "path": "dshhome/profiles/web/package.json",
+      "sha256": "b07f71cba5c341f6bd6ebf1316573588817e3a15629a86f11d34d4a01a82c94b",
+      "size": 236
+    },
+    {
+      "path": "runtime/lib/libz.so.1",
+      "sha256": "c47748ed4b6ca6a2ecd664bab04795f3493956ab1f5cddc4ba0efa737ef3b711",
+      "size": 72880
+    },
+    {
+      "path": "runtime/lib/libc++_shared.so",
+      "sha256": "05bef9d3901910c3ff8ab450b03bc8b28383d363a2290f2f7b9aed7331ea6ff7",
+      "size": 1423696
+    },
+    {
+      "path": "runtime/lib/libsqlite3.so",
+      "sha256": "2305d0c8f90757fef4be25314f69a7ad412a970a1ca4fba7ba85bbbf4a37708a",
+      "size": 1211232
+    },
+    {
+      "path": "runtime/lib/libcrypto.so.4",
+      "sha256": "27a9916ac89b8dc5c1971d77a79675089571c3376db468f99c031b55d0293c69",
+      "size": 5263800
+    },
+    {
+      "path": "runtime/lib/libssl.so.4",
+      "sha256": "a0ec81f7b318a2713c9fc6ea90e23e58e1d18c79423a6a9f70cfc0f1eacb2c7a",
+      "size": 991656
+    },
+    {
+      "path": "runtime/lib/libicudata.so.79",
+      "sha256": "2d400e6194396f33fef36e7e6f284b4b9cb70fbd87c027273415862bbb6bb2fe",
+      "size": 33559760
+    },
+    {
+      "path": "runtime/lib/libicui18n.so.79",
+      "sha256": "1fa0fa1585efd24270bb45acf6a21978c985c43cd240279df47ad869f636b0c7",
+      "size": 3374256
+    },
+    {
+      "path": "runtime/lib/libicuuc.so.79",
+      "sha256": "95c9532a159c1e1736ed84d7c075aa6edc447a39c231465c2d3c68fe83f1b10e",
+      "size": 2069072
+    }
+  ],
+  "source": {
+    "officialCommit": null,
+    "officialVersion": "0.3.0-rc.3",
+    "officialPackage": "@deepseek-ai/dsh@0.3.0-rc.3",
+    "androidTools": [
+      "@mca/dsh-tool-a11y@1.0.0",
+      "@mca/dsh-tool-android@1.0.0",
+      "@mca/dsh-tool-browser@1.0.0",
+      "@mca/dsh-tool-shizuku@1.0.0",
+      "@mca/dsh-tool-vscreen@1.0.0"
+    ],
+    "androidToolsNote": "The five @deepseek-ai/dsh-tool-* packages that used to be listed here are retired: the public registry never published them, so a payload rebuilt from the official closure cannot carry them. They are replaced by the @mca/dsh-tool-* packages listed above, installed into profiles/web/node_modules and declared by cordis overlay rows. Model-facing tool contracts are unchanged.",
+    "retiredAndroidTools": [
+      "@deepseek-ai/dsh-tool-android@0.1.0",
+      "@deepseek-ai/dsh-tool-shizuku@0.1.0",
+      "@deepseek-ai/dsh-tool-accessibility@0.1.0",
+      "@deepseek-ai/dsh-tool-vscreen@0.1.0"
+    ]
+  },
+  "licenses": [
+    {
+      "license": "MIT",
+      "name": "@deepseek-ai/dsh (DeepSeek Harness)",
+      "source": "https://github.com/deepseek-ai/deepseek-harness"
+    },
+    {
+      "license": "MIT",
+      "name": "Node.js v26 (Termux bionic build)",
+      "source": "https://nodejs.org"
+    },
+    {
+      "license": "MIT",
+      "name": "woaiys3/deepseek-harness-android-app payload assembly",
+      "source": "https://github.com/woaiys3/deepseek-harness-android-app"
+    },
+    {
+      "license": "Unicode-3.0",
+      "name": "ICU",
+      "source": "https://icu.unicode.org"
+    },
+    {
+      "license": "Apache-2.0",
+      "name": "OpenSSL 3",
+      "source": "https://www.openssl.org"
+    },
+    {
+      "license": "Zlib",
+      "name": "zlib",
+      "source": "https://zlib.net"
+    },
+    {
+      "license": "Public-Domain",
+      "name": "SQLite",
+      "source": "https://sqlite.org"
+    },
+    {
+      "license": "MIT",
+      "name": "c-ares",
+      "source": "https://c-ares.org"
+    },
+    {
+      "license": "MIT",
+      "name": "libffi",
+      "source": "https://github.com/libffi/libffi"
+    },
+    {
+      "license": "MIT",
+      "name": "nghttp2",
+      "source": "https://nghttp2.org"
+    },
+    {
+      "license": "MIT",
+      "name": "ngtcp2",
+      "source": "https://ngtcp2.org"
+    },
+    {
+      "license": "BSD-3-Clause",
+      "name": "PCRE2",
+      "source": "https://github.com/PCRE2Project/pcre2"
+    },
+    {
+      "license": "BSD-3-Clause",
+      "name": "libssh2",
+      "source": "https://libssh2.org"
+    },
+    {
+      "license": "BSD-3-Clause",
+      "name": "zstd",
+      "source": "https://facebook.github.io/zstd"
+    },
+    {
+      "license": "bzip2-1.0.6",
+      "name": "bzip2",
+      "source": "https://sourceware.org/bzip2"
+    },
+    {
+      "license": "MIT",
+      "name": "expat",
+      "source": "https://libexpat.github.io"
+    },
+    {
+      "license": "X11",
+      "name": "ncurses",
+      "source": "https://invisible-island.net/ncurses"
+    },
+    {
+      "license": "GPL-3.0 (review: redistribution obligations)",
+      "name": "readline",
+      "source": "https://tiswww.case.edu/php/chet/readline/rltop.html"
+    },
+    {
+      "license": "PSF-2.0",
+      "name": "Python 3.14",
+      "source": "https://python.org"
+    },
+    {
+      "license": "GPL-2.0 (review: redistribution obligations)",
+      "name": "git",
+      "source": "https://git-scm.com"
+    },
+    {
+      "license": "MIT OR Unlicense",
+      "name": "ripgrep",
+      "source": "https://github.com/BurntSushi/ripgrep"
+    },
+    {
+      "license": "curl",
+      "name": "curl",
+      "source": "https://curl.se"
+    },
+    {
+      "license": "MIT",
+      "name": "Android tool packages (dsh-tool-android/shizuku/accessibility/vscreen)",
+      "source": "carried over from the reference payload"
+    }
+  ]
+}

@@ -34,17 +34,30 @@ import com.muyuchat.core.chat.agent.surface.ChatAgentTraceUi
  */
 @Composable
 internal fun agentLiveRunStatusText(run: ChatAgentLiveRunUi): String = when {
+    run.awaitingUser && run.statusToken == "WAITING_APPROVAL" ->
+        stringResource(R.string.agent_live_run_status_waiting_approval)
+    run.awaitingUser && run.statusToken == "WAITING_TAKEOVER" ->
+        stringResource(R.string.agent_live_run_status_waiting_takeover)
     run.awaitingUser -> stringResource(R.string.agent_live_run_status_awaiting_user)
     else -> when (run.statusToken) {
         "QUEUED" -> stringResource(R.string.agent_live_run_status_queued)
+        "LOADING" -> stringResource(R.string.agent_live_run_status_loading)
+        "REASONING" -> stringResource(R.string.agent_live_run_status_reasoning)
+        "OBSERVING_SCREEN" -> stringResource(R.string.agent_live_run_status_observing_screen)
+        "EXECUTING_ACTION" -> stringResource(R.string.agent_live_run_status_executing_action)
+        "VERIFYING" -> stringResource(R.string.agent_live_run_status_verifying)
         "RUNNING" -> stringResource(R.string.agent_live_run_status_running)
         "WAITING_RESOURCE" -> stringResource(R.string.agent_live_run_status_waiting_resource)
         "PAUSING" -> stringResource(R.string.agent_live_run_status_pausing)
         "STOPPING" -> stringResource(R.string.agent_live_run_status_stopping)
         "PAUSED" -> stringResource(R.string.agent_live_run_status_paused)
         "NEEDS_REVIEW" -> stringResource(R.string.agent_live_run_status_needs_review)
-        "WAITING_APPROVAL", "WAITING_USER" ->
-            stringResource(R.string.agent_live_run_status_awaiting_user)
+        "WAITING_APPROVAL" -> stringResource(R.string.agent_live_run_status_waiting_approval)
+        "WAITING_TAKEOVER" -> stringResource(R.string.agent_live_run_status_waiting_takeover)
+        "WAITING_USER" -> stringResource(R.string.agent_live_run_status_awaiting_user)
+        "SUCCEEDED" -> stringResource(R.string.agent_live_run_status_succeeded)
+        "FAILED" -> stringResource(R.string.agent_live_run_status_failed)
+        "CANCELLED" -> stringResource(R.string.agent_live_run_status_cancelled)
         else -> run.statusToken
     }
 }
@@ -304,3 +317,38 @@ internal const val MAX_STEP_GAP_MILLIS: Long = 24L * 60L * 60L * 1000L
  * 会把一屏几十步淹掉；而长耗时正是"工具卡了 30 秒"这类问题的唯一可见证据。
  */
 internal const val MIN_STEP_GAP_FOR_LABEL_MILLIS: Long = 1_000L
+
+/** Localized short execution-surface badge label, or blank when the run has no screen surface. */
+@Composable
+internal fun agentSurfaceBadgeText(surfaceLabel: String): String = when (surfaceLabel.trim()) {
+    "virtual_screen", "虚拟屏", "后台虚拟屏" -> stringResource(R.string.chat_live_background)
+    "main_screen", "主屏", "当前主屏" -> stringResource(R.string.chat_live_surface_main_short)
+    else -> surfaceLabel.trim()
+}
+
+/** Localized receipt label for the latest steering command; never echoes private prompt text. */
+@Composable
+internal fun agentSteeringReceiptText(receipt: ChatAgentSteeringReceipt): String = when (receipt.status) {
+    "SUBMITTING" -> stringResource(R.string.agent_live_run_card_steering_submitting)
+    "ACCEPTED" -> stringResource(R.string.agent_live_run_card_steering_accepted)
+    "QUEUED" -> stringResource(R.string.agent_live_run_card_steering_queued)
+    "CLAIMED" -> stringResource(R.string.agent_live_run_card_steering_claimed)
+    "INCLUDED" -> stringResource(R.string.agent_live_run_card_steering_included)
+    "APPLIED" -> stringResource(R.string.agent_live_run_card_steering_applied)
+    "WITHDRAWN" -> stringResource(R.string.agent_live_run_card_steering_withdrawn)
+    "INEFFECTIVE" -> stringResource(R.string.agent_live_run_card_steering_ineffective)
+    "REJECTED" -> stringResource(R.string.agent_live_run_card_steering_rejected)
+    else -> ""
+}
+
+/** Honest unconfirmed message per action so a 5s timeout never masquerades as success. */
+@Composable
+internal fun agentPendingActionUnconfirmedText(action: AgentPendingRunAction): String = when (action) {
+    AgentPendingRunAction.STOP -> stringResource(R.string.agent_live_run_card_stop_unconfirmed)
+    AgentPendingRunAction.PAUSE -> stringResource(R.string.agent_live_run_card_pause_unconfirmed)
+    AgentPendingRunAction.CONTINUE -> stringResource(R.string.agent_live_run_card_continue_unconfirmed)
+    AgentPendingRunAction.SWITCH_MAIN -> stringResource(R.string.agent_live_run_card_action_unconfirmed)
+    AgentPendingRunAction.RETRY_VIRTUAL -> stringResource(R.string.agent_live_run_card_action_unconfirmed)
+    AgentPendingRunAction.RECOVER_INTERJECTION -> stringResource(R.string.agent_live_run_card_action_unconfirmed)
+    AgentPendingRunAction.SUBMIT_INTERACTION -> stringResource(R.string.agent_live_run_card_submit_unconfirmed)
+}

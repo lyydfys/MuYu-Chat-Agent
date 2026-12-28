@@ -76,24 +76,35 @@ interface AdbPairingTransport {
 }
 
 /**
- * Derives the AES-128-GCM key and nonce from the SPAKE2 key material.
+ * Derives the AES-128-GCM key from the SPAKE2 key material.
  *
- * AOSP's `Aes128Gcm` does this internally; the exact construction could not be read in this slice, so
- * the derivation is an injected seam ([UnverifiedDefault] documents what is assumed). The controller
- * refuses to run while [AdbPairingWireAssumptions.aesGcmDerivation] is false.
+ * Matches AOSP `packages/modules/adb/pairing_auth/aes_128_gcm.cpp`:
+ * RFC 5869 HKDF-SHA256 with empty/zero salt and info `"adb pairing_auth aes-128-gcm key"`
+ * (`sizeof(info) - 1 == 32` bytes, no trailing NUL), outputting a 16-byte AES-128 key.
  */
 fun interface AdbPairingKeySchedule {
-    /** Returns `key(16) to nonce(12)`. */
+    /** Returns `key(16) to initialNonce(12)`. Callers should still use [AdbPairingNonceCounter] per direction. */
     fun derive(keyMaterial: ByteArray): Pair<ByteArray, ByteArray>
 
     companion object {
-        /**
-         * **Assumption.** `SHA-256(keyMaterial)`, first 16 bytes as the AES-128 key, next 12 as the
-         * GCM nonce. Deterministic and testable, but not verified against `pairing_auth/aes_128_gcm.cpp`.
-         */
-        val UnverifiedDefault: AdbPairingKeySchedule = AdbPairingKeySchedule { keyMaterial ->
-            val digest = java.security.MessageDigest.getInstance("SHA-256").digest(keyMaterial)
-            digest.copyOfRange(0, 16) to digest.copyOfRange(16, 28)
+        private val HKDF_INFO: ByteArray =
+            "adb pairing_auth aes-128-gcm key".toByteArray(Charsets.US_ASCII)
+
+        /** Exact AOSP HKDF-SHA256 derivation (`aes_128_gcm.cpp`). */
+        val AospHkdfSha256: AdbPairingKeySchedule = AdbPairingKeySchedule { keyMaterial ->
+            val zeroSalt = ByteArray(32)
+            val prk = hmacSha256(zeroSalt, keyMaterial)
+            val t1 = hmacSha256(prk, HKDF_INFO + byteArrayOf(0x01))
+            t1.copyOfRange(0, AdbPairingCipher.KEY_BYTES) to ByteArray(AdbPairingCipher.NONCE_BYTES)
+        }
+
+        /** Alias kept for source compatibility with earlier tests. */
+        val UnverifiedDefault: AdbPairingKeySchedule = AospHkdfSha256
+
+        private fun hmacSha256(key: ByteArray, data: ByteArray): ByteArray {
+            val mac = javax.crypto.Mac.getInstance("HmacSHA256")
+            mac.init(javax.crypto.spec.SecretKeySpec(key, "HmacSHA256"))
+            return mac.doFinal(data)
         }
     }
 }
@@ -101,32 +112,31 @@ fun interface AdbPairingKeySchedule {
 /**
  * Drives one adb wireless-pairing attempt: TLS → SPAKE2 → encrypted peer info → device receipt.
  *
- * **Honesty contract.** [AdbPairingWireAssumptions] gates the whole flow: while any protocol decision
- * is unverified the controller returns [AdbPairingFailure.UNSUPPORTED] *before touching the network*.
- * Success requires a decrypted reply from the device; a written socket or a proud-looking log is never
- * enough.
- *
  * Concurrency: exactly one attempt at a time ([CONCURRENT_PAIRING]). The blocking [pair] call is meant
- * to be invoked from a background dispatcher; [cancel] flips a flag that is checked between steps and
- * closes the channel.
+ * to be invoked from a background dispatcher; [cancel] flips a flag and closes the active channel so a
+ * blocked socket read aborts immediately.
  */
 class AdbPairingController(
     private val transport: AdbPairingTransport,
     private val assumptions: AdbPairingWireAssumptions = AdbPairingWireAssumptions.UNVERIFIED,
-    private val keySchedule: AdbPairingKeySchedule = AdbPairingKeySchedule.UnverifiedDefault,
+    private val keySchedule: AdbPairingKeySchedule = AdbPairingKeySchedule.AospHkdfSha256,
     private val random: SecureRandom = SecureRandom(),
-    private val nowMillis: () -> Long = System::currentTimeMillis
+    private val nowMillis: () -> Long = System::currentTimeMillis,
+    private val publicKeyBase64Provider: () -> String = { legacyPublicKeyBase64() }
 ) {
 
     private val inFlight = AtomicBoolean(false)
     private val cancelled = AtomicBoolean(false)
+    @Volatile
+    private var activeChannel: AdbPairingChannel? = null
 
     /** True while an attempt holds the single-flight slot. */
     fun isPairing(): Boolean = inFlight.get()
 
-    /** Requests cancellation; checked between protocol steps. */
+    /** Requests cancellation and closes the active channel to unblock socket I/O immediately. */
     fun cancel() {
         cancelled.set(true)
+        runCatching { activeChannel?.close() }
     }
 
     /**
@@ -145,6 +155,14 @@ class AdbPairingController(
                 assumptions.missingVerifications()
             )
         }
+        val publicKeyBase64 = publicKeyBase64Provider().trim()
+        if (publicKeyBase64.isEmpty()) {
+            codeBytes.fill(0)
+            return AdbPairingResult.Failure(
+                AdbPairingFailure.INVALID_INPUT,
+                listOf("missing_adb_identity")
+            )
+        }
         if (!inFlight.compareAndSet(false, true)) {
             return AdbPairingResult.Failure(AdbPairingFailure.CONCURRENT_PAIRING)
         }
@@ -157,8 +175,11 @@ class AdbPairingController(
             channel = runCatching {
                 transport.connect(host, port, CONNECT_TIMEOUT_MS)
             }.getOrElse {
-                return AdbPairingResult.Failure(AdbPairingFailure.TLS_FAILED)
+                return AdbPairingResult.Failure(
+                    if (cancelled.get()) AdbPairingFailure.CANCELLED else AdbPairingFailure.TLS_FAILED
+                )
             }
+            activeChannel = channel
 
             val exporter = channel.exporterMaterial
             if (exporter.size != EXPORTER_BYTES) {
@@ -175,42 +196,53 @@ class AdbPairingController(
 
             abortReason(deadline)?.let { return AdbPairingResult.Failure(it) }
             val peerShare = exchangeShare(channel, alice.share)
-                ?: return AdbPairingResult.Failure(AdbPairingFailure.SPAKE2_FAILED)
+                ?: return AdbPairingResult.Failure(
+                    if (cancelled.get()) AdbPairingFailure.CANCELLED else AdbPairingFailure.SPAKE2_FAILED
+                )
             val keyMaterial = alice.keyMaterial(peerShare)
                 ?: return AdbPairingResult.Failure(AdbPairingFailure.SPAKE2_FAILED)
 
-            val (key, nonce) = keySchedule.derive(keyMaterial)
-            val cipher = AdbPairingCipher(key, nonce)
+            val (key, _) = keySchedule.derive(keyMaterial)
+            val encCounter = AdbPairingNonceCounter()
+            val decCounter = AdbPairingNonceCounter()
 
             abortReason(deadline)?.let { return AdbPairingResult.Failure(it) }
-            val peerInfo = AdbPeerInfo(
-                type = AdbPeerInfo.TYPE_ADB,
-                publicKey = ownPublicKeyWireFormat,
-                systemIdentity = SYSTEM_IDENTITY
-            ).toProtobufBytes()
-            val encrypted = cipher.encrypt(peerInfo)
+            val peerInfoBytes = AdbPeerInfo.encodeRsaPubKeyPacked(
+                publicKeyBase64 = publicKeyBase64,
+                systemIdentity = SYSTEM_IDENTITY,
+                type = AdbPeerInfo.TYPE_ADB
+            )
+            val encrypted = AdbPairingCipher(key, encCounter.next()).encrypt(peerInfoBytes)
             if (encrypted.size > AdbPairingLimits.MAX_ENCRYPTED_PEER_INFO_BYTES) {
                 return AdbPairingResult.Failure(AdbPairingFailure.PEER_INFO_REJECTED, listOf("peer_info_too_large"))
             }
             runCatching {
                 channel.writePacket(AdbPairingPacket.of(AdbPairingPacketType.PEER_INFO, encrypted))
             }.getOrElse {
-                return AdbPairingResult.Failure(AdbPairingFailure.PEER_INFO_REJECTED)
+                return AdbPairingResult.Failure(
+                    if (cancelled.get()) AdbPairingFailure.CANCELLED else AdbPairingFailure.PEER_INFO_REJECTED
+                )
             }
 
             abortReason(deadline)?.let { return AdbPairingResult.Failure(it) }
             val reply = runCatching { channel.readPacket() }.getOrNull()
-                ?: return AdbPairingResult.Failure(AdbPairingFailure.PEER_INFO_REJECTED)
+                ?: return AdbPairingResult.Failure(
+                    if (cancelled.get()) AdbPairingFailure.CANCELLED else AdbPairingFailure.PEER_INFO_REJECTED
+                )
             if (reply.header.type != AdbPairingPacketType.PEER_INFO) {
                 return AdbPairingResult.Failure(AdbPairingFailure.PEER_INFO_REJECTED)
             }
-            val decrypted = cipher.decrypt(reply.payload)
+            val decrypted = AdbPairingCipher(key, decCounter.next()).decrypt(reply.payload)
                 ?: return AdbPairingResult.Failure(AdbPairingFailure.PEER_INFO_REJECTED)
+            if (AdbPeerInfo.decodePacked(decrypted) == null) {
+                return AdbPairingResult.Failure(AdbPairingFailure.PEER_INFO_REJECTED, listOf("invalid_peer_info"))
+            }
             return AdbPairingResult.Success(decrypted)
         } catch (cancelledError: InterruptedException) {
             Thread.currentThread().interrupt()
             return AdbPairingResult.Failure(AdbPairingFailure.CANCELLED)
         } finally {
+            activeChannel = null
             runCatching { channel?.close() }
             codeBytes.fill(0)
             inFlight.set(false)
@@ -277,5 +309,12 @@ class AdbPairingController(
 
         internal val ownPublicKeyWireFormat: ByteArray
             get() = injectedPublicKey.copyOf()
+
+        internal fun legacyPublicKeyBase64(): String =
+            if (injectedPublicKey.isEmpty()) {
+                ""
+            } else {
+                java.util.Base64.getEncoder().encodeToString(injectedPublicKey)
+            }
     }
 }

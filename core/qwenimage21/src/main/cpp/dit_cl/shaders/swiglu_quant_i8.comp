@@ -1,0 +1,50 @@
+#version 450
+#extension GL_EXT_shader_16bit_storage : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+
+// Fused SwiGLU(gate_up[M, 2*MLP]) + per-32 even/odd dynamic INT8 quantization!
+// Eliminates writing/reading buf_mlp_act_ (201 MB/layer = 12.9 GB/img saved at 1024x1024!).
+layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+
+layout(set = 0, binding = 0) readonly buffer GUBuf { f16vec4 GU4[]; };
+layout(set = 0, binding = 1) writeonly buffer XqBuf { int Xq[]; };
+layout(set = 0, binding = 2) writeonly buffer XsBuf { f16vec2 Xs[]; };
+
+layout(push_constant) uniform PC { int M; int MLP; } pc;
+
+void main() {
+    const uint kb = gl_GlobalInvocationID.x;
+    const uint m = gl_GlobalInvocationID.y;
+    const uint nblocks = uint(pc.MLP) >> 5;
+    if (kb >= nblocks || m >= uint(pc.M)) return;
+
+    const uint mlp4 = uint(pc.MLP) >> 2;
+    const uint gu_row4 = m * (mlp4 * 2u) + (kb << 3);
+    const uint out_row4 = m * mlp4 + (kb << 3);
+    const float kLog2e = 1.4426950408889634;
+
+    vec4 v[8];
+    float amax = 0.0;
+    for (int i = 0; i < 8; ++i) {
+        vec4 g = vec4(GU4[gu_row4 + uint(i)]);
+        vec4 p = vec4(GU4[gu_row4 + mlp4 + uint(i)]);
+        vec4 y = (g / (vec4(1.0) + exp2(-g * kLog2e))) * p;
+        v[i] = y;
+        amax = max(amax, max(max(abs(y.x), abs(y.y)), max(abs(y.z), abs(y.w))));
+    }
+    const float sc = (amax > 0.0) ? (amax / 127.0) : 1.0;
+    const float inv = (amax > 0.0) ? (127.0 / amax) : 0.0;
+    int s_xq = 0;
+    for (int j = 0; j < 4; ++j) {
+        ivec4 lo = clamp(ivec4(round(v[j * 2 + 0] * inv)), ivec4(-127), ivec4(127));
+        ivec4 hi = clamp(ivec4(round(v[j * 2 + 1] * inv)), ivec4(-127), ivec4(127));
+        s_xq += (lo.x + lo.y + lo.z + lo.w) + (hi.x + hi.y + hi.z + hi.w);
+        uint pe = (uint(lo.x) & 0xFFu) | ((uint(lo.z) & 0xFFu) << 8) |
+                  ((uint(hi.x) & 0xFFu) << 16) | ((uint(hi.z) & 0xFFu) << 24);
+        uint po = (uint(lo.y) & 0xFFu) | ((uint(lo.w) & 0xFFu) << 8) |
+                  ((uint(hi.y) & 0xFFu) << 16) | ((uint(hi.w) & 0xFFu) << 24);
+        Xq[out_row4 + uint(j * 2 + 0)] = int(pe);
+        Xq[out_row4 + uint(j * 2 + 1)] = int(po);
+    }
+    Xs[m * nblocks + kb] = f16vec2(float16_t(sc), float16_t(float(s_xq)));
+}

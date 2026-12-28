@@ -131,14 +131,16 @@ class DshDeviceAccessViewModelTest {
     }
 
     @Test
-    fun `grant hints name the real grant path and the missing pairing`() {
+    fun `grant hints name the real grant path and experimental pairing`() {
         val root = dshDeviceGrantHint(DshDeviceChannelKind.ROOT)
         val adb = dshDeviceGrantHint(DshDeviceChannelKind.ADB)
 
         assertTrue(root.contains("Magisk"))
         assertTrue(root.contains("KernelSU"))
-        assertTrue(adb.contains("配对"))
-        assertTrue(adb.contains("未接入"))
+        assertTrue(adb.contains("无线配对"))
+        assertTrue(adb.contains("STLS TLS 1.3"))
+        assertTrue(adb.contains("连接端口"))
+        assertFalse(adb.contains("尚未接入"))
     }
 
     // endregion

@@ -36,6 +36,42 @@ internal object LocalImageBundleContract {
         "vae_decoder.mnn"
     )
 
+    val qwenImage21Dmd2TextEncoder8bPaths: List<String> = listOf(
+        "text_encoder/llm.mnn",
+        "text_encoder/llm.mnn.weight",
+        "text_encoder/embeddings_int4.bin",
+        "text_encoder/tokenizer.txt",
+        "text_encoder/te_config.json",
+        "text_encoder/te_llm_config.json",
+        "text_encoder/llm_config.json"
+    )
+
+    val qwenImage21Dmd2TextEncoder4bPaths: List<String> = listOf(
+        "text_encoder_4b/llm.mnn",
+        "text_encoder_4b/llm.mnn.weight",
+        "text_encoder_4b/proj_4b_to_8b.bin",
+        "text_encoder_4b/tokenizer.txt",
+        "text_encoder_4b/te_config.json",
+        "text_encoder_4b/te_llm_config.json",
+        "text_encoder_4b/llm_config.json"
+    )
+
+    val qwenImage21Dmd2EditComponentPaths: List<String> = listOf(
+        "vae_encoder_tiny.mnn",
+        "text_encoder/visual.mnn",
+        "text_encoder/visual.mnn.weight",
+        "text_encoder/te_vl_config.json",
+        "text_encoder/te_vl_llm_config.json"
+    )
+
+    val qwenImage21Dmd2EditComponentPaths4b: List<String> = listOf(
+        "vae_encoder_tiny.mnn",
+        "text_encoder_4b/visual.mnn",
+        "text_encoder_4b/visual.mnn.weight",
+        "text_encoder_4b/te_vl_config.json",
+        "text_encoder_4b/te_vl_llm_config.json"
+    )
+
     val sanaRequiredComponentPaths: List<String> = listOf(
         "config.json",
         "llm/config.json",
@@ -145,6 +181,71 @@ internal object LocalImageBundleContract {
                 root = null,
                 missingComponents = qwenImage21RequiredComponentPaths
             )
+    }
+
+    fun inspectQwenImage21Dmd2Bundle(
+        bundleRoot: File?,
+        primaryFile: File,
+        forceFullIntegrityRecheck: Boolean = false
+    ): QwenImage21BundleContractCheck {
+        val candidates = buildList {
+            primaryFile.parentFile?.takeIf { it.isDirectory }?.let(::add)
+            bundleRoot?.takeIf { it.isDirectory }?.let(::add)
+        }.distinctBy { root ->
+            runCatching { root.canonicalPath }.getOrDefault(root.absolutePath)
+        }
+        val fallbackRequired = listOf(primaryFile.name.ifBlank { "dit_dmd2_2step.qi21" }) +
+            qwenImage21Dmd2TextEncoder8bPaths + listOf("vae_decoder_tiny.mnn")
+        if (candidates.isEmpty()) {
+            return QwenImage21BundleContractCheck(root = null, missingComponents = fallbackRequired)
+        }
+        val checks = candidates.map { root ->
+            val canonicalRoot = runCatching { root.canonicalFile }.getOrNull()
+            fun hasReadable(rel: String): Boolean {
+                val f = canonicalRoot?.safeQwenDescendant(rel)
+                return f != null && f.isFile && f.canRead() && f.length() > 0L
+            }
+            val missing = buildList {
+                val hasQ4 = hasReadable("dit_dmd2_2step.qi21")
+                val hasQ8 = hasReadable("dit_dmd2_2step_q8.qi21")
+                if (!hasQ4 && !hasQ8) add(primaryFile.name.ifBlank { "dit_dmd2_2step.qi21" })
+                val has8b = qwenImage21Dmd2TextEncoder8bPaths.all(::hasReadable)
+                val has4b = qwenImage21Dmd2TextEncoder4bPaths.all(::hasReadable)
+                if (!has8b && !has4b) {
+                    addAll(qwenImage21Dmd2TextEncoder8bPaths.filterNot(::hasReadable))
+                }
+                if (!hasReadable("vae_decoder_tiny.mnn") && !hasReadable("vae_decoder.mnn")) {
+                    add("vae_decoder_tiny.mnn")
+                }
+            }
+            val verification = qwenImage21AuditVerifier.verify(
+                bundleRoot = root,
+                forceFullRecheck = forceFullIntegrityRecheck
+            ).verification
+            val integrity = if (verification.auditFile.isFile) integrityMessage(verification) else null
+            QwenImage21BundleContractCheck(root = root, missingComponents = missing, integrityMessage = integrity)
+        }
+        return checks.firstOrNull { it.missingComponents.isEmpty() && it.integrityMessage == null }
+            ?: checks.minWithOrNull(compareBy<QwenImage21BundleContractCheck> { it.missingComponents.size }
+                .thenBy { if (it.integrityMessage == null) 0 else 1 })
+            ?: QwenImage21BundleContractCheck(root = null, missingComponents = fallbackRequired)
+    }
+
+    fun inspectQwenImage21Dmd2EditComponents(
+        bundleRoot: File?,
+        useTextEncoder4B: Boolean = false
+    ): List<String> {
+        val required = if (useTextEncoder4B) {
+            qwenImage21Dmd2EditComponentPaths4b
+        } else {
+            qwenImage21Dmd2EditComponentPaths
+        }
+        val canonicalRoot = bundleRoot?.let { runCatching { it.canonicalFile }.getOrNull() }
+            ?: return required
+        return required.filter { relativePath ->
+            val component = canonicalRoot.safeQwenDescendant(relativePath)
+            component == null || !component.isFile || !component.canRead() || component.length() <= 0L
+        }
     }
 
     private fun qwenImage21IntegrityMessage(root: File, forceFullIntegrityRecheck: Boolean): String? {

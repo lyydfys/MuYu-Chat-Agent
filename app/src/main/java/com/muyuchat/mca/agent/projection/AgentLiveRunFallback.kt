@@ -46,25 +46,19 @@ internal object AgentLiveRunFallback {
         taskToSession: Map<String, String>,
         chatSessionId: String,
         nowMillis: Long = 0L,
-        staleAfterMillis: Long = AgentRunStaleness.STALE_AFTER_MILLIS
+        staleAfterMillis: Long = AgentRunStaleness.STALE_AFTER_MILLIS,
+        preferredRunId: String? = null
     ): String? {
         if (chatSessionId.isBlank()) return null
-        return nonTerminalRuns
+        val candidates = nonTerminalRuns
             .asSequence()
-            .filter { run -> taskToSession[run.taskId] == chatSessionId }
-            // 排除"早已没有写入者"的孤儿 run。
-            //
-            // 2026-11-12 真机：修好回退之后，界面又显示出一张 `Agent 待确认 · 已 18 小时没有新动静`
-            // 的卡——那是一条 18 小时前就没有写入者的旧 run，而当时用户刚发的新一轮早已 SUCCEEDED。
-            // 也就是说，回退把**历史孤儿**当成了"当前在跑的那条"。
-            //
-            // 这与运行卡自己的陈旧判定是同一件事（`AgentRunStaleness`），所以复用同一口径：
-            // 超过阈值没有 journal 提交的 run 不再被认领。nowMillis <= 0 表示调用方没给时钟，
-            // 此时不做排除（保守：宁可显示，也不凭不可信的时间把一条活着的 run 藏掉）。
+            .filter { run ->
+                run.runId.isNotBlank() &&
+                    run.taskId.isNotBlank() &&
+                    taskToSession[run.taskId] == chatSessionId
+            }
+            // 排除"早已没有写入者"的孤儿 run；停在等人的 run 不参与陈旧判定。
             .filterNot { run ->
-                // 停在等人的 run 不参与陈旧判定：它们不是在跑，是在等用户。
-                // 否则应用重启 + 审批过期超过阈值之后，这条 run 会从界面上消失，
-                // 而恢复器又刻意不终结它 —— 用户既批准不了也取消不了。
                 !run.awaitingUser &&
                     nowMillis > 0L &&
                     AgentRunStaleness.isStale(
@@ -74,8 +68,21 @@ internal object AgentLiveRunFallback {
                         staleAfterMillis = staleAfterMillis
                     )
             }
-            .maxByOrNull { it.updatedAtMillis }
-            ?.runId
+            .toList()
+        if (candidates.isEmpty()) return null
+        // S01 优先级：用户明确选中的有效任务 > 待用户处理 > 运行中 > 可恢复 > 排队；
+        // 组内按最近更新时间降序，再按 runId 字典序升序固定平局规则。
+        if (!preferredRunId.isNullOrBlank()) {
+            candidates.firstOrNull { it.runId == preferredRunId }?.let { return it.runId }
+        }
+        return candidates
+            .sortedWith(
+                compareBy<NonTerminalRun> { if (it.awaitingUser) 0 else it.priorityBucket }
+                    .thenByDescending { it.updatedAtMillis }
+                    .thenBy { it.runId }
+            )
+            .first()
+            .runId
     }
 
     /**
@@ -134,6 +141,23 @@ internal object AgentLiveRunFallback {
          *
          * 所以停在等人的 run **不参与陈旧过滤**：它们不是在跑，是在等你。
          */
-        val awaitingUser: Boolean = false
-    )
+        val awaitingUser: Boolean = false,
+        /**
+         * S01 优先级分组：越小越优先。
+         * 0 = 待用户处理（等待审批/问答）
+         * 1 = 运行中（RUNNING / PAUSING / STOPPING）
+         * 2 = 可恢复（PAUSED / NEEDS_REVIEW / INTERRUPTED）
+         * 3 = 排队中（QUEUED / WAITING_RESOURCE）
+         */
+        val priorityBucket: Int = if (awaitingUser) 0 else 1
+    ) {
+        companion object {
+            fun priorityFor(stateName: String, awaitingUser: Boolean): Int = when {
+                awaitingUser || stateName == "WAITING_APPROVAL" || stateName == "WAITING_USER" -> 0
+                stateName == "RUNNING" || stateName == "PAUSING" || stateName == "STOPPING" -> 1
+                stateName == "PAUSED" || stateName == "NEEDS_REVIEW" || stateName == "INTERRUPTED" -> 2
+                else -> 3
+            }
+        }
+    }
 }

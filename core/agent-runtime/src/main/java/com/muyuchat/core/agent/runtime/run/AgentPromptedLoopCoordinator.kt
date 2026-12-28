@@ -77,7 +77,7 @@ class AgentPromptedLoopCoordinator(
     /** Bounded read-only batch dispatcher (N06); null keeps the caller's context. */
     internal val parallelDispatcher: kotlinx.coroutines.CoroutineDispatcher? = null,
     /** Interjections typed mid-run, drained at the next step boundary; shared with the owner. */
-    private val interjectionQueues: AgentInterjectionQueues = AgentInterjectionQueues.global,
+    internal val interjectionQueues: AgentInterjectionQueues = AgentInterjectionQueues.global,
     /** Optional operation knowledge; [AgentKnowledgePort.NONE] keeps prompts byte-identical. */
     private val knowledgePort: com.muyuchat.core.agent.contract.AgentKnowledgePort =
         com.muyuchat.core.agent.contract.AgentKnowledgePort.NONE,
@@ -86,10 +86,31 @@ class AgentPromptedLoopCoordinator(
         com.muyuchat.core.agent.contract.AgentPreferencePort.NONE,
     /** Per-step watchdog; the loop's calls live in `AgentLoopWatchdogCalls.kt`. */
     internal val stepWatchdog: AgentStepWatchdog = AgentStepWatchdog(),
-    private val localClockAnswer: ((AgentTask, AgentRun) -> String?)? = null
+    private val localClockAnswer: ((AgentTask, AgentRun) -> String?)? = null,
+    /** Optional attempt-level steering preemption callback; never cancels the whole run. */
+    internal val interruptActiveModelAttempt: ((String) -> Boolean)? = null,
+    /** Optional attempt-scoped steering callback; preferred exclusively over the legacy callback. */
+    internal val interruptActiveModelAttemptTarget: ((SteeringInterruptTarget) -> Boolean)? = null,
+    /** Optional hook invoked outside locks when claimed interjections enter a successful model call. */
+    internal val onInterjectionsApplied: ((runId: String, commandIds: List<String>, detail: String) -> Unit)? = null,
+    /** Optional L0/L1 direct-execution hook invoked on fresh runs before any model request. */
+    internal val directExecutionHook: (suspend (AgentDirectExecutionContext) -> AgentLoopResult?)? = null,
+    /** Optional typed L0/L1/L2 outcome hook carrying [AgentExecutionHandoff] on escalation. */
+    internal val directExecutionOutcomeHook: (suspend (AgentDirectExecutionContext) -> AgentDirectExecutionOutcome)? = null,
+    /** Optional pure tool-selection seam (e.g. `AgentDynamicToolSelector`); null uses default. */
+    internal val toolSelector: AgentToolSelector? = null,
+    /** Optional shared dispatch guard across model loop and workflow tool gateway. */
+    sharedDispatchGuard: AgentUnifiedDispatchGuard? = null,
+    /** Optional 3-tier tool discloser; preferred over [toolSelector] when non-null. */
+    internal val toolDiscloser: AgentToolDiscloser? = null,
+    /** Optional L3 final-turn goal verifier gating `Final` and protocol fallback completion. */
+    internal val finalGoalVerifier: AgentFinalGoalVerifier? = null
 ) : AgentRunExecutor {
 
     internal val codec: StrictJsonCodec = StrictAgentJsonCodec()
+    internal val guiGuard: AgentLoopGuiGuard = sharedDispatchGuard?.guiGuard ?: AgentLoopGuiGuard(codec)
+    internal val dispatchGuard: AgentUnifiedDispatchGuard =
+        sharedDispatchGuard ?: AgentUnifiedDispatchGuard(interjectionQueues, guiGuard, codec)
 
     /** One audit-event writer shared with the workflow graph strategy. */
     internal val eventWriter: AgentRunEventSink = AgentRunEventWriter(journal, clock, ids, wallClockMillis)
@@ -108,6 +129,7 @@ class AgentPromptedLoopCoordinator(
             return executeInternal(run, task, resume, progress)
         } finally {
             releaseRunCatalog(catalogProvider, run)
+            dispatchGuard.clear(run.runId)
             // One watchdog serves every run this coordinator executes, and a run can exit leaving
             // steps registered (pause, cancel, exception). Stale entries from a finished run then
             // make the next run look overdue before it does any work: on device that was a single
@@ -204,22 +226,17 @@ class AgentPromptedLoopCoordinator(
                 )
             }
         }
-        val decoder = decoderFactory(
-            catalog.snapshot().map { it.toolKey }.toSet()
-        )
-        val entries = ArrayList<AgentTranscriptEntry>()
-        var modelRetries: Int = 0
-    var stepIndex: Int
-        var repairs: Int
-        var spent = run.spentBudget
-        if (resume == null) {
-            stepIndex = 0
-            repairs = 0
-        } else {
-            entries += resume.transcript.entries
-            stepIndex = resume.transcript.nextStepIndex
-            repairs = resume.transcript.repairsUsed
-        }
+        val seed = resolveDirectOrResumeSeed(currentRun, task, catalog, run.spentBudget, resume, progress, catalogOverride)
+        if (seed is DirectOrResumeSeed.Terminal) return seed.result
+        val active = seed as DirectOrResumeSeed.Continue
+        currentRun = active.run
+        val handoffSummaryBlock = active.handoff?.formatVerifiedSummaryForModel()
+        val decoder = decoderFactory(catalog.snapshot().map { it.toolKey }.toSet())
+        val entries = active.entries
+        var modelRetries = 0
+        var stepIndex = active.stepIndex
+        var repairs = active.repairs
+        var spent = active.spent
         resume?.let { resumeState ->
             resumeState.userAnswer?.let { answer ->
                 entries += AgentTranscriptEntry.UserAnswer(
@@ -229,36 +246,27 @@ class AgentPromptedLoopCoordinator(
             }
             val decision = resumeState.toolDecision
             if (decision != null) {
-                spent = budgetPolicy.chargeToolInvocation(spent)
                 when (decision) {
                     is AgentResumeToolDecision.Authorized -> {
-                        val outcome = AgentToolExecutionPipeline(
-                            toolLedger = toolLedger,
-                            clock = clock,
-                            codec = codec,
-                            catalog = catalog,
-                            deviceResourceKeys = deviceResourceKeys
-                        ).execute(
-                            authorization = decision.authorization,
-                            run = currentRun,
-                            task = task,
-                            stepIndex = stepIndex,
-                            emit = { eventRun, type, summary, invocationId ->
-                                appendEvent(eventRun, type, summary, invocationId)
-                            },
-                            readRun = { runId -> journal.readRun(runId)?.run }
-                        )
-                        currentRun = outcome.run.copy(spentBudget = spent)
-                        val providerCallId = decision.authorization.command.providerCallId
-                        entries += AgentTranscriptEntry.ToolResult(
-                            invocationId = decision.authorization.command.invocationId,
-                            callHash = decision.callHash,
-                            toolKey = decision.authorization.command.toolKey,
-                            result = providerCallId?.let { callId ->
-                                nativeResultObservation(callId, toObservation(outcome.result))
-                            } ?: toObservation(outcome.result),
-                            providerCallId = providerCallId
-                        )
+                        when (
+                            val resumed = executeAuthorizedApprovalResume(
+                                decision = decision,
+                                catalog = catalog,
+                                initialRun = currentRun,
+                                task = task,
+                                entries = entries,
+                                stepIndex = stepIndex,
+                                repairs = repairs,
+                                initialSpent = spent
+                            )
+                        ) {
+                            is ApprovalResumeOutcome.Continue -> {
+                                currentRun = resumed.run
+                                spent = resumed.spent
+                                stepIndex = resumed.nextStepIndex
+                            }
+                            is ApprovalResumeOutcome.Terminal -> return resumed.result
+                        }
                     }
                     is AgentResumeToolDecision.NotExecuted -> {
                         currentRun = appendEvent(
@@ -300,49 +308,65 @@ class AgentPromptedLoopCoordinator(
         }
 
         val activeSince = clock.nowMillis()
+        val interjections = LoopInterjectionTracker(interjectionQueues, currentRun.runId)
+        // Checkpoint (e): surface post-approval-resume steering immediately on re-entry.
+        var stepBarrierPrefix = if (resume?.toolDecision != null) "post-approval-resume" else "step"
         try {
             modelLoop@ while (true) {
-                watchdogBeginStep(currentRun, entries, stepIndex, repairs, spent)?.let { return it }
+                watchdogBeginStep(currentRun, entries, stepIndex, repairs, spent)?.let {
+                    interjections.releaseUnapplied(entries)
+                    return it
+                }
                 budgetPolicy.checkRunActiveTime(activeSince, currentRun.budget)
                     .exceededOrNull()?.let { exceeded ->
+                        interjections.releaseUnapplied(entries)
                         return pause(currentRun, entries, stepIndex, repairs, spent, exceeded)
                     }
                 budgetPolicy.checkNextModelAttempt(spent, currentRun.budget)
                     .exceededOrNull()?.let { exceeded ->
+                        interjections.releaseUnapplied(entries)
                         return pause(currentRun, entries, stepIndex, repairs, spent, exceeded)
                     }
                 budgetPolicy.checkGeneratedTokens(spent, currentRun.budget)
                     .exceededOrNull()?.let { exceeded ->
+                        interjections.releaseUnapplied(entries)
                         return pause(currentRun, entries, stepIndex, repairs, spent, exceeded)
                     }
-                // Step boundary: everything typed while the previous step ran is delivered once, in
-                // arrival order, as user text before the model sees this step.
-                val drained = interjectionQueues.drainAsEntries(currentRun.runId, clock.nowMillis())
-                if (drained.isNotEmpty()) entries.addAll(drained)
+                // Step boundary (a) / post-approval-resume (e): claim queued interjections.
+                val claimedAtBarrier = interjections.claimAtBarrier(entries, clock.nowMillis(), stepBarrierPrefix)
+                stepBarrierPrefix = "step"
                 if (resume == null && catalogOverride == null && entries.isEmpty() && stepIndex == 0) {
                     localClockAnswer?.invoke(task, currentRun)?.let { answer ->
-                        return completed(currentRun, spent, transcript(entries, stepIndex, repairs),
-                            answer, emptyList())
+                        if (!interjections.claimAtBarrier(entries, clock.nowMillis(), "pre-final")) {
+                            return completed(currentRun, spent, transcript(entries, stepIndex, repairs),
+                                answer, emptyList())
+                        }
                     }
                 }
                 // Operation knowledge is resolved once per step from the run's own goal, so a
                 // retry inside the step cannot see a different fragment than the first attempt.
                 val operationKnowledge = knowledgePort.relevantKnowledgeSafely(task.goal)
                 val userPreferences = preferencePort.preferenceTextSafely()
-                val stepTools = selectAgentTools(currentRun.modelBinding, task.goal, entries, catalog.snapshot())
-                val systemPrompt = withBudgetAdvisory(
-                    systemPromptBuilder.build(
-                        stepTools,
-                        currentRun.policy.policyVersion,
-                        budgetSummaryJson(currentRun.budget),
-                        currentRun.modelBinding.protocolMode,
-                        operationKnowledge,
-                        userPreferences
-                    ),
-                    // Appended, never prepended: a prefix change would invalidate the prompt cache
-                    // the provider already holds for this run.
-                    budgetPressureOf(spent, currentRun, stepIndex)
+                val stepPrompt = resolveStepPromptAndTools(
+                    binding = currentRun.modelBinding,
+                    goal = task.goal,
+                    entries = entries,
+                    catalog = catalog.snapshot(),
+                    repairs = repairs,
+                    interjectionClaimed = claimedAtBarrier || entries.any { it is AgentTranscriptEntry.UserInterjection },
+                    toolDiscloser = toolDiscloser,
+                    toolSelector = toolSelector,
+                    buildStaticPrompt = { tools ->
+                        systemPromptBuilder.build(
+                            tools, currentRun.policy.policyVersion, budgetSummaryJson(currentRun.budget),
+                            currentRun.modelBinding.protocolMode, operationKnowledge, userPreferences
+                        )
+                    },
+                    budgetPressure = budgetPressureOf(spent, currentRun, stepIndex),
+                    handoffSummaryBlock = handoffSummaryBlock
                 )
+                val stepTools = stepPrompt.tools
+                val systemPrompt = stepPrompt.systemPrompt
                 val assembly = contextAssembler.assemble(
                     AgentContextAssemblyRequest(
                         systemPrompt = systemPrompt,
@@ -352,26 +376,37 @@ class AgentPromptedLoopCoordinator(
                         contextWindowTokens = currentRun.modelBinding.contextWindowTokens,
                         reservedOutputTokens = currentRun.budget.textOutputTokens,
                         toolResultToModelBytes = currentRun.budget.toolResultToModelBytes,
-                        protocolMode = currentRun.modelBinding.protocolMode
+                        protocolMode = currentRun.modelBinding.protocolMode,
+                        modelId = currentRun.modelBinding.modelId,
+                        tokenizerId = "${currentRun.modelBinding.runtime}:${currentRun.modelBinding.assetFingerprint}",
+                        scope = currentRun.runId,
+                        generation = currentRun.epoch.toString()
                     )
                 )
                 when (assembly) {
-                    is AgentContextAssemblyResult.Overflow -> return AgentLoopResult.Paused(
-                        run = currentRun.copy(spentBudget = spent),
-                        transcript = transcript(entries, stepIndex, repairs),
-                        reason = AgentPauseReason.CONTEXT_LIMIT,
-                        error = assembly.error
-                    )
-                    is AgentContextAssemblyResult.InvalidHistory -> return AgentLoopResult.Failed(
-                        run = currentRun.copy(spentBudget = spent),
-                        transcript = transcript(entries, stepIndex, repairs),
-                        error = assembly.error
-                    )
+                    is AgentContextAssemblyResult.Overflow -> {
+                        interjections.releaseUnapplied(entries)
+                        return AgentLoopResult.Paused(
+                            run = currentRun.copy(spentBudget = spent),
+                            transcript = transcript(entries, stepIndex, repairs),
+                            reason = AgentPauseReason.CONTEXT_LIMIT,
+                            error = assembly.error
+                        )
+                    }
+                    is AgentContextAssemblyResult.InvalidHistory -> {
+                        interjections.releaseUnapplied(entries)
+                        return AgentLoopResult.Failed(
+                            run = currentRun.copy(spentBudget = spent),
+                            transcript = transcript(entries, stepIndex, repairs),
+                            error = assembly.error
+                        )
+                    }
                     is AgentContextAssemblyResult.Ready -> Unit
                 }
-                val ready = assembly as AgentContextAssemblyResult.Ready
+                val ready = assembly
                 val maxOutputTokens = budgetPolicy.maxOutputTokens(spent, currentRun.budget)
                 if (maxOutputTokens <= 0) {
+                    interjections.releaseUnapplied(entries)
                     val exceeded = budgetPolicy.checkGeneratedTokens(
                         spent,
                         currentRun.budget,
@@ -379,8 +414,14 @@ class AgentPromptedLoopCoordinator(
                     ) as AgentBudgetDecision.Exceeded
                     return pause(currentRun, entries, stepIndex, repairs, spent, exceeded)
                 }
+                // Checkpoint (a.2): re-check right before model attempt starts so late arrivals steer first.
+                if (interjections.claimAtBarrier(entries, clock.nowMillis(), "pre-model")) {
+                    stepIndex += 1
+                    continue@modelLoop
+                }
                 val attemptOrdinal = spent.modelAttempts + 1
                 val attemptId = ids.nextId("attempt")
+                val preAttemptArrival = interjectionQueues.arrivalGeneration(currentRun.runId)
                 val identity = AgentAttemptIdentity(
                     runId = currentRun.runId,
                     epoch = currentRun.epoch,
@@ -424,26 +465,14 @@ class AgentPromptedLoopCoordinator(
                 val modelResult = try {
                     withTimeout(modelTimeoutMillis) { modelPort.infer(request, progress) }
                 } catch (timeout: TimeoutCancellationException) {
-                    return pause(
-                        currentRun,
-                        entries,
-                        stepIndex,
-                        repairs,
-                        spent,
-                        AgentBudgetDecision.Exceeded(
-                            kind = AgentBudgetKind.MODEL_WALL_TIME,
-                            error = AgentError(
-                                code = AgentErrorCodes.BUDGET_TIME_LIMIT,
-                                category = AgentErrorCategory.RESOURCE,
-                                retryability = AgentRetryability.AFTER_USER_ACTION,
-                                safeMessage = "模型超过 ${modelTimeoutMillis}ms 没有响应，任务已暂停。",
-                                correlationId = currentRun.runId,
-                                causeRef = "model_wall_timeout",
-                                possibleSideEffects = false
-                            ),
-                            pauseReason = AgentPauseReason.BUDGET_LIMIT
-                        )
-                    )
+                    interjections.releaseUnapplied(entries)
+                    return modelTimeoutPause(currentRun, entries, stepIndex, repairs, spent, modelTimeoutMillis)
+                } catch (cancelled: CancellationException) {
+                    if (isSteeringAttemptCancellation(currentRun.runId, attemptId)) {
+                        AgentModelResult.Cancelled(error = null)
+                    } else {
+                        throw cancelled
+                    }
                 } finally {
                     attemptRegistry.clear(currentRun.runId)
                 }
@@ -455,10 +484,12 @@ class AgentPromptedLoopCoordinator(
                 currentRun = currentRun.copy(spentBudget = spent)
                 budgetPolicy.checkModelWallTime(modelStartedAt, currentRun.budget)
                     .exceededOrNull()?.let { exceeded ->
+                        interjections.releaseUnapplied(entries)
                         return pause(currentRun, entries, stepIndex, repairs, spent, exceeded)
                     }
                 budgetPolicy.checkGeneratedTokens(spent, currentRun.budget)
                     .exceededOrNull()?.let { exceeded ->
+                        interjections.releaseUnapplied(entries)
                         return pause(currentRun, entries, stepIndex, repairs, spent, exceeded)
                     }
                 currentRun = appendEvent(
@@ -467,12 +498,20 @@ class AgentPromptedLoopCoordinator(
                     "terminal=${terminalLabel(modelResult)}"
                 )
                 when (modelResult) {
-                    is AgentModelResult.Cancelled -> return AgentLoopResult.Cancelled(
-                        run = currentRun.copy(spentBudget = spent),
-                        transcript = transcript(entries, stepIndex, repairs),
-                        error = modelResult.error
-                    )
+                    is AgentModelResult.Cancelled -> {
+                        if (shouldRecoverSteeringCancel(currentRun.runId, attemptId, preAttemptArrival, modelResult)) {
+                            stepIndex = replanAfterSteeringInterrupt(interjections, entries, clock.nowMillis(), stepIndex)
+                            continue@modelLoop
+                        }
+                        interjections.releaseUnapplied(entries)
+                        return AgentLoopResult.Cancelled(
+                            run = currentRun.copy(spentBudget = spent),
+                            transcript = transcript(entries, stepIndex, repairs),
+                            error = modelResult.error
+                        )
+                    }
                     is AgentModelResult.Failure -> {
+                        interjections.releaseUnapplied(entries)
                         val error = modelResult.error
                         // A terminal-unverified provider failure is safe to retry within the frozen
                         // budget: the model produced no durable turn, so no tool/result pairing can
@@ -485,39 +524,15 @@ class AgentPromptedLoopCoordinator(
                             modelRetries += 1
                             continue@modelLoop
                         }
-                        return when (error.code) {
-                            AgentErrorCodes.RESOURCE_BUSY -> AgentLoopResult.Paused(
-                                currentRun.copy(spentBudget = spent),
-                                transcript(entries, stepIndex, repairs),
-                                AgentPauseReason.RESOURCE_BUSY,
-                                error
-                            )
-                            AgentErrorCodes.MODEL_CONTEXT_LIMIT -> AgentLoopResult.Paused(
-                                currentRun.copy(spentBudget = spent),
-                                transcript(entries, stepIndex, repairs),
-                                AgentPauseReason.CONTEXT_LIMIT,
-                                error
-                            )
-                            AgentErrorCodes.MODEL_PROTOCOL_ERROR,
-                            AgentErrorCodes.MODEL_TERMINAL_UNVERIFIED -> AgentLoopResult.Paused(
-                                currentRun.copy(spentBudget = spent),
-                                transcript(entries, stepIndex, repairs),
-                                AgentPauseReason.MODEL_PROTOCOL_ERROR,
-                                error
-                            )
-                            else -> AgentLoopResult.Failed(
-                                currentRun.copy(spentBudget = spent),
-                                transcript(entries, stepIndex, repairs),
-                                error
-                            )
-                        }
+                        return mapModelFailureResult(currentRun, entries, stepIndex, repairs, spent, error)
                     }
                     is AgentModelResult.Success -> {
-                        // N05b/N05c: every provider round becomes one canonical AgentModelTurn; the
-                        // execution strategy derives its control message from that turn. A native
-                        // adapter supplies the reconstructed turn; prompted adapters leave it null
-                        // and the configured decoder (V1) produces it from visible text. An
-                        // unsupported turn shape uses the same bounded protocol-repair path.
+                        interjections.acknowledgeAndNotify(onInterjectionsApplied)
+                        // Post-model barrier (b): discard stale candidate if new steering arrived.
+                        if (interjections.claimAtBarrier(entries, clock.nowMillis(), "post-model")) {
+                            stepIndex += 1
+                            continue@modelLoop
+                        }
                         val decodedTurn: AgentTurnDecodeResult = modelResult.turn
                             ?.let { turn -> AgentTurnDecodeResult.Accepted(turn) }
                             ?: decoder.decode(modelResult.visibleText)
@@ -539,40 +554,18 @@ class AgentPromptedLoopCoordinator(
                             batchProblem(batchTurn, catalog) == null
                         ) {
                             when (
-                                val batch = executeToolBatch(
-                                    turn = batchTurn,
-                                    run = currentRun,
-                                    task = task,
-                                    stepIndex = stepIndex,
-                                    catalog = catalog,
-                                    spentStart = spent,
-                                    entries = entries
+                                val dispatch = runBatchTurnWithBarrier(
+                                    batchTurn, currentRun, task, stepIndex, repairs,
+                                    catalog, spent, entries, interjections
                                 )
                             ) {
-                                is AgentToolBatchOutcome.Continue -> {
-                                    spent = batch.spent
-                                    currentRun = batch.run.copy(spentBudget = batch.spent)
-                                    stepIndex = batch.nextStepIndex
+                                is BatchTurnDispatchOutcome.ReenterLoop -> {
+                                    currentRun = dispatch.run
+                                    spent = dispatch.spent
+                                    stepIndex = dispatch.nextStepIndex
                                     continue
                                 }
-                                is AgentToolBatchOutcome.Paused -> return AgentLoopResult.Paused(
-                                    run = batch.run.copy(spentBudget = batch.spent),
-                                    transcript = transcript(entries, stepIndex, repairs),
-                                    reason = batch.reason,
-                                    error = batch.error
-                                )
-                                is AgentToolBatchOutcome.NeedsReview -> return AgentLoopResult.NeedsReview(
-                                    run = batch.run.copy(spentBudget = batch.spent),
-                                    transcript = transcript(entries, stepIndex, repairs),
-                                    error = batch.error
-                                )
-                                is AgentToolBatchOutcome.Waiting -> return AgentLoopResult.WaitingApproval(
-                                    run = batch.run.copy(spentBudget = spent),
-                                    transcript = transcript(entries, stepIndex, repairs),
-                                    invocationId = batch.invocationId,
-                                    callHash = batch.callHash,
-                                    approval = batch.approval
-                                )
+                                is BatchTurnDispatchOutcome.Stop -> return dispatch.result
                             }
                         }
                         var executable: AgentTurnExecution.Executable? = null
@@ -615,10 +608,14 @@ class AgentPromptedLoopCoordinator(
                                 failure.errorCode
                             )
                             if (repairs >= currentRun.budget.protocolRepairs) {
-                                protocolFallbackCompletion(
-                                    currentRun.copy(spentBudget = spent),
-                                    transcript(entries, stepIndex, repairs),
-                                    modelResult.visibleText
+                                if (interjections.claimAtBarrier(entries, clock.nowMillis(), "pre-final")) {
+                                    stepIndex += 1
+                                    continue@modelLoop
+                                }
+                                guardedProtocolFallbackCompletion(
+                                    currentRun.copy(spentBudget = spent), task, entries,
+                                    transcript(entries, stepIndex, repairs), modelResult.visibleText,
+                                    active.handoff, interjections
                                 )?.let { return it }
                                 return AgentLoopResult.Paused(
                                     run = currentRun.copy(spentBudget = spent),
@@ -634,11 +631,11 @@ class AgentPromptedLoopCoordinator(
                         }
                         when (val message = requireNotNull(executable).message) {
                             is AgentControlMessage.ToolCall -> {
-                                // A native provider call has no prompted envelope: the run journals
-                                // the canonical transcript v2 call record (callId + tool + arguments),
-                                // so the hash/invocation pairing is stable and the native serializer
-                                // can rebuild the exact provider item. A legacy V1 bridge envelope is
-                                // still readable through the codec's upcast path.
+                                // Pre-tool barrier (c): do not dispatch stale action after new steering.
+                                if (interjections.claimAtBarrier(entries, clock.nowMillis(), "pre-tool")) {
+                                    stepIndex += 1
+                                    continue@modelLoop
+                                }
                                 val nativeTurn = modelResult.turn
                                 val nativeCall = nativeTurn?.calls?.singleOrNull()
                                 val rawEnvelope = if (nativeCall != null) {
@@ -699,6 +696,10 @@ class AgentPromptedLoopCoordinator(
                                 }
                             }
                             is AgentControlMessage.AskUser -> {
+                                if (interjections.claimAtBarrier(entries, clock.nowMillis(), "pre-ask")) {
+                                    stepIndex += 1
+                                    continue@modelLoop
+                                }
                                 entries += AgentTranscriptEntry.AssistantEnvelope(modelResult.visibleText)
                                 currentRun = appendEvent(
                                     currentRun,
@@ -714,54 +715,41 @@ class AgentPromptedLoopCoordinator(
                                 )
                             }
                             is AgentControlMessage.Final -> {
-                                val unknown = try {
-                                    artifactVerifier.verify(task.taskId, message.artifactIds)
-                                } catch (failure: Throwable) {
-                                    if (failure is CancellationException) throw failure
-                                    return AgentLoopResult.Failed(
-                                        currentRun.copy(spentBudget = spent),
-                                        transcript(entries, stepIndex, repairs),
-                                        internalError("The artifact verifier failed.")
+                                when (
+                                    val finalOutcome = evaluateFinalTurn(
+                                        message, modelResult.visibleText, currentRun, task,
+                                        entries, stepIndex, repairs, spent, artifactVerifier, interjections,
+                                        active.handoff
                                     )
-                                }
-                                if (unknown.isNotEmpty()) {
-                                    entries += AgentTranscriptEntry.ProtocolError(
-                                        errorCode = AgentProtocolErrorCodes.FINAL_ARTIFACT_UNKNOWN,
-                                        schemaHintJson = ""
-                                    )
-                                    currentRun = appendEvent(
-                                        currentRun,
-                                        AgentEventTypes.PROTOCOL_ERROR,
-                                        AgentProtocolErrorCodes.FINAL_ARTIFACT_UNKNOWN
-                                    )
-                                    if (repairs >= currentRun.budget.protocolRepairs) {
-                                        return AgentLoopResult.Paused(
-                                            currentRun.copy(spentBudget = spent),
-                                            transcript(entries, stepIndex, repairs),
-                                            AgentPauseReason.MODEL_PROTOCOL_ERROR,
-                                            protocolError("The final answer cited unregistered artifacts.")
-                                        )
+                                ) {
+                                    is FinalTurnOutcome.Completed -> return finalOutcome.result
+                                    is FinalTurnOutcome.ReenterLoop -> {
+                                        currentRun = finalOutcome.run
+                                        stepIndex = finalOutcome.nextStepIndex
+                                        continue@modelLoop
                                     }
-                                    repairs += 1
-                                    spent = budgetPolicy.chargeProtocolRepair(spent)
-                                    stepIndex += 1
-                                    continue
+                                    is FinalTurnOutcome.Repair -> {
+                                        currentRun = finalOutcome.run
+                                        stepIndex = finalOutcome.nextStepIndex
+                                        repairs = finalOutcome.nextRepairs
+                                        spent = finalOutcome.nextSpent
+                                        continue@modelLoop
+                                    }
+                                    is FinalTurnOutcome.Stop -> return finalOutcome.result
                                 }
-                                entries += AgentTranscriptEntry.AssistantEnvelope(modelResult.visibleText)
-                                stepIndex += 1
-                                return completed(currentRun, spent, transcript(entries, stepIndex, repairs),
-                                    message.text, message.artifactIds)
                             }
                         }
                     }
                 }
             }
         } catch (cancelled: CancellationException) {
+            interjections.releaseUnapplied(entries)
             attemptRegistry.clear(currentRun.runId)
             throw cancelled
         } catch (lost: AgentJournalRejectedException) {
+            interjections.releaseUnapplied(entries)
             val latest = journal.readRun(currentRun.runId)?.run
-            val runNow = latest ?: currentRun
+            val runNow = (latest ?: currentRun).copy(spentBudget = spent)
             return if (runNow.state == com.muyuchat.core.agent.contract.AgentRunState.STOPPING ||
                 runNow.state == com.muyuchat.core.agent.contract.AgentRunState.PAUSING
             ) {
@@ -779,6 +767,16 @@ class AgentPromptedLoopCoordinator(
             }
         }
     }
+
+    /** Best-effort attempt-level steering trigger using the coordinator's active attempt. */
+    fun notifySteeringInterjection(run: AgentRun): Boolean =
+        dispatchSteeringInterruptIfActive(
+            run = run,
+            attemptRegistry = attemptRegistry,
+            interruptCallback = interruptActiveModelAttempt,
+            interruptTargetCallback = interruptActiveModelAttemptTarget,
+            taskId = run.taskId
+        )
 
     companion object {
         private const val MAX_SAFE_MODEL_RETRIES: Int = 2

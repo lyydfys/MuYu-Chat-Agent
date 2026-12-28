@@ -229,6 +229,12 @@ private fun LocalImageModelRecord.qnnImageBundleReadinessMessage(): String? {
 }
 
 private fun LocalImageModelRecord.mnnDiffusionReadinessMessage(): String? {
+    if (isQwenImage21Dmd2Model()) {
+        return LocalImageBundleContract.inspectQwenImage21Dmd2Bundle(
+            bundleRoot = bundleRoot?.let(::File),
+            primaryFile = File(path)
+        ).readinessMessage()
+    }
     if (isQwenImage21MnnModel()) {
         val primary = File(path)
         return LocalImageBundleContract.inspectQwenImage21Bundle(
@@ -244,9 +250,25 @@ private fun LocalImageModelRecord.mnnDiffusionReadinessMessage(): String? {
     ).readinessMessage(effectiveFamily)
 }
 
+internal fun LocalImageModelRecord.isQwenImage21Dmd2Model(): Boolean {
+    if (runtime != LocalImageRuntime.MNN_DIFFUSION || family != LocalImageModelFamily.QWEN_IMAGE) return false
+    if (recommendationId in QWEN_IMAGE_21_DMD2_RECOMMENDATION_IDS) return true
+    if (File(path).name.lowercase().endsWith(".qi21")) return true
+    val roots = listOfNotNull(bundleRoot?.takeIf(String::isNotBlank)?.let(::File), File(path).parentFile)
+        .distinctBy { root -> runCatching { root.canonicalPath }.getOrDefault(root.absolutePath) }
+    return roots.any { root ->
+        runCatching { localImageBundleManifestFromRoot(root) }
+            .getOrNull()
+            ?.let { manifest ->
+                manifest.id in QWEN_IMAGE_21_DMD2_RECOMMENDATION_IDS ||
+                    manifest.recommendationId in QWEN_IMAGE_21_DMD2_RECOMMENDATION_IDS
+            } == true
+    }
+}
+
 internal fun LocalImageModelRecord.isQwenImage21MnnModel(): Boolean {
     if (runtime != LocalImageRuntime.MNN_DIFFUSION || family != LocalImageModelFamily.QWEN_IMAGE) return false
-    if (recommendationId == QWEN_IMAGE_21_RECOMMENDATION_ID) return true
+    if (recommendationId == QWEN_IMAGE_21_RECOMMENDATION_ID || isQwenImage21Dmd2Model()) return true
     val roots = listOfNotNull(bundleRoot?.takeIf(String::isNotBlank)?.let(::File), File(path).parentFile)
         .distinctBy { root -> runCatching { root.canonicalPath }.getOrDefault(root.absolutePath) }
     return roots.any { root ->
@@ -295,7 +317,10 @@ internal fun inferLocalImageRuntimeForBundle(root: File, primary: File, discover
             )
         } -> LocalImageRuntime.QNN_HTP
         primary.extension.equals("mnn", ignoreCase = true) -> LocalImageRuntime.MNN_DIFFUSION
-        (if (discovery) imageDiscoveryWalk(root) else root.walkTopDown()).any { it.isFile && it.extension.equals("mnn", ignoreCase = true) } -> LocalImageRuntime.MNN_DIFFUSION
+        primary.extension.equals("qi21", ignoreCase = true) -> LocalImageRuntime.MNN_DIFFUSION
+        (if (discovery) imageDiscoveryWalk(root) else root.walkTopDown()).any {
+            it.isFile && (it.extension.equals("mnn", ignoreCase = true) || it.extension.equals("qi21", ignoreCase = true))
+        } -> LocalImageRuntime.MNN_DIFFUSION
         else -> LocalImageRuntime.infer(primary.name)
     }
 
@@ -376,7 +401,7 @@ private val SDXL_QNN_CONDITIONING_ASSET_NAMES = setOf(
 internal const val SDXL_QNN_CONDITIONING_GRAPH_EVIDENCE = "clip.mnn+clip_2.mnn"
 
 // P5/S48: read by the remaining LocalImageModelStore class body (read-only set).
-internal val READINESS_MODEL_EXTENSIONS = setOf("gguf", "safetensors", "ckpt", "pth", "pt", "onnx", "sft", "mnn", "bin", "ctx", "qnn")
+internal val READINESS_MODEL_EXTENSIONS = setOf("gguf", "safetensors", "ckpt", "pth", "pt", "onnx", "sft", "mnn", "bin", "ctx", "qnn", "qi21")
 
 private fun LocalImageModelFamily.requiresCompanionComponents(): Boolean =
     when (this) {
@@ -463,8 +488,9 @@ private fun File.isTextEncoderComponentFile(): Boolean {
 internal fun String.isPrimaryImageModelName(): Boolean {
     val lower = lowercase()
     val extension = substringAfterLast('.', missingDelimiterValue = "").lowercase()
-    return extension in setOf("gguf", "safetensors", "sft", "ckpt", "pth", "pt", "onnx", "mnn", "bin", "ctx", "qnn") &&
+    return extension in setOf("gguf", "safetensors", "sft", "ckpt", "pth", "pt", "onnx", "mnn", "bin", "ctx", "qnn", "qi21") &&
         (
+        extension == "qi21" ||
         lower == "unet.mnn" ||
                 lower == "unet.ctx" ||
                 lower == "unet.qnn" ||
@@ -508,6 +534,9 @@ internal fun String.isPrimaryImageModelName(): Boolean {
                 "convrot" in lower ||
                 lower == "dit.safetensors" ||
                 lower == "dit-convrot.safetensors" ||
+                lower == "dit-turbo-convrot.safetensors" ||
+                lower == "dit-base-convrot.safetensors" ||
+                lower == "dit-base-q4_0.gguf" ||
                 "sd-turbo" in lower ||
                 "sd_turbo" in lower
             ) &&
@@ -521,6 +550,12 @@ internal fun String.isPrimaryImageModelName(): Boolean {
         "llm-vision" !in lower
 }
 internal const val QWEN_IMAGE_21_RECOMMENDATION_ID = "qwen_image_21_mnn_opencl"
+internal const val QWEN_IMAGE_21_DMD2_Q4_RECOMMENDATION_ID = "qwen_image_21_dmd2_2step_q4"
+internal const val QWEN_IMAGE_21_DMD2_Q8_RECOMMENDATION_ID = "qwen_image_21_dmd2_2step_q8"
+internal val QWEN_IMAGE_21_DMD2_RECOMMENDATION_IDS = setOf(
+    QWEN_IMAGE_21_DMD2_Q4_RECOMMENDATION_ID,
+    QWEN_IMAGE_21_DMD2_Q8_RECOMMENDATION_ID
+)
 
 internal fun settleAndApplyLocalImageModelCatalogUpdate(
     store: UiStateWriter<ImageModelSelectionFields>,

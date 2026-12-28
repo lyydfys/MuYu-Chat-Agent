@@ -39,6 +39,8 @@
 
     <!-- Clear filters. %1$d is the number of active filter conditions. -->
     <string name="image_library_toolbar_clear_filters">Clear filters (%1$d)</string>
+    <string name="image_library_toolbar_advanced_filters">More filters</string>
+    <string name="image_library_toolbar_advanced_filters_count">More filters (%1$d)</string>
 
     <!-- Batch selection -->
     <string name="image_library_toolbar_finish_selection">Finish selecting</string>

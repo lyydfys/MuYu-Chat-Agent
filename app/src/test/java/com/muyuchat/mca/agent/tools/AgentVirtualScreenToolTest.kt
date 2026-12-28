@@ -122,7 +122,7 @@ class AgentVirtualScreenToolTest {
     @Test
     fun mainScreenStillAllowsVirtualStatusAndCleanup() = runBlocking {
         val port = FakePort()
-        val tool = AgentVirtualScreenTool(port) { false }
+        val tool = AgentVirtualScreenTool(port, preferVirtual = { false })
         suspend fun call(action: String) = tool.execute(
             toolCommand(AgentVirtualScreenTool.DESCRIPTOR, """{"action":"$action"}"""), toolContext()
         )
@@ -428,6 +428,134 @@ class AgentVirtualScreenToolTest {
         assertTrue(
             scope.effects.contains(com.muyuchat.core.agent.contract.AgentEffectKind.DEVICE_ACTION)
         )
+    }
+
+    @Test
+    fun `guiOutcome is honest across open see blind input failed and unavailable`() = runBlocking {
+        val hosted = run(
+            FakePort(openOutcome = AgentVirtualScreenOutcome.Opened(1, 720, 1280, "com.example", hostsTasks = true)),
+            """{"action":"open","pkg":"com.example"}"""
+        )
+        assertEquals("SATISFIED", resultData(hosted).getString("guiOutcome"))
+
+        val unhosted = run(
+            FakePort(openOutcome = AgentVirtualScreenOutcome.Opened(1, 720, 1280, "com.example", hostsTasks = false)),
+            """{"action":"open","pkg":"com.example"}"""
+        )
+        assertEquals("UNSATISFIED", resultData(unhosted).getString("guiOutcome"))
+
+        val seen = run(
+            FakePort(seeOutcome = AgentVirtualScreenOutcome.Seen("Settings", null, 720, 1280)),
+            """{"action":"see"}"""
+        )
+        assertEquals("SATISFIED", resultData(seen).getString("guiOutcome"))
+
+        val stale = run(
+            FakePort(seeOutcome = AgentVirtualScreenOutcome.Seen("", null, 720, 1280)),
+            """{"action":"see"}"""
+        )
+        assertEquals("STALE_SCREEN", resultData(stale).getString("guiOutcome"))
+
+        val blindTap = run(FakePort(), """{"action":"tap","x":10,"y":20}""")
+        assertEquals("REPLAN_REQUIRED", resultData(blindTap).getString("guiOutcome"))
+        assertTrue(resultData(blindTap).getBoolean("requiresObservation"))
+
+        val blindSwipe = run(FakePort(), """{"action":"swipe","x":1,"y":2,"x2":3,"y2":4}""")
+        assertEquals("REPLAN_REQUIRED", resultData(blindSwipe).getString("guiOutcome"))
+
+        val blindKey = run(FakePort(), """{"action":"key","key":"BACK"}""")
+        assertEquals("REPLAN_REQUIRED", resultData(blindKey).getString("guiOutcome"))
+
+        val failedPort = object : AgentVirtualScreenPort {
+            override suspend fun status(sessionKey: String) = AgentVirtualScreenOutcome.Unavailable("offline")
+            override suspend fun open(
+                sessionKey: String,
+                packageName: String?,
+                width: Int?,
+                height: Int?,
+                dpi: Int?,
+                orientation: String?
+            ) = AgentVirtualScreenOutcome.Failed("OPEN_FAIL", "boom")
+            override suspend fun see(sessionKey: String, waitMs: Long) =
+                AgentVirtualScreenOutcome.Failed("SEE_FAIL", "boom")
+            override suspend fun tap(sessionKey: String, x: Int, y: Int) =
+                AgentVirtualScreenOutcome.Failed("TAP_FAIL", "boom")
+            override suspend fun swipe(
+                sessionKey: String,
+                x1: Int,
+                y1: Int,
+                x2: Int,
+                y2: Int,
+                durationMs: Int
+            ) = AgentVirtualScreenOutcome.Failed("SWIPE_FAIL", "boom")
+            override suspend fun key(sessionKey: String, keyName: String) =
+                AgentVirtualScreenOutcome.Failed("KEY_FAIL", "boom")
+            override suspend fun close(sessionKey: String) = AgentVirtualScreenOutcome.Done("closed")
+        }
+        val failedTap = AgentVirtualScreenTool(failedPort).execute(
+            toolCommand(AgentVirtualScreenTool.DESCRIPTOR, """{"action":"tap","x":1,"y":2}"""),
+            toolContext()
+        )
+        assertEquals("UNSATISFIED", resultData(failedTap).getString("guiOutcome"))
+
+        val unavailableStatus = AgentVirtualScreenTool(failedPort).execute(
+            toolCommand(AgentVirtualScreenTool.DESCRIPTOR, """{"action":"status"}"""),
+            toolContext()
+        )
+        assertEquals("TAKEOVER_REQUIRED", resultData(unavailableStatus).getString("guiOutcome"))
+    }
+
+    @Test
+    fun `onSurfaceMismatch fires when virtual screen is unavailable under frozen virtual policy`() = runBlocking {
+        var callbackPayload: Triple<String, String, Boolean>? = null
+        val virtualPolicy = com.muyuchat.mca.agent.live.AgentTaskExecutionPolicy(
+            fastGuiEnabled = true,
+            surfacePreference = com.muyuchat.mca.agent.live.AgentExecutionSurfacePreference.VIRTUAL_SCREEN,
+            surfaceSource = com.muyuchat.mca.agent.live.AgentSurfaceSource.EXPLICIT_USER_CHOICE,
+            frozenAtMillis = 1L
+        )
+        val unavailablePort = object : AgentVirtualScreenPort {
+            override suspend fun status(sessionKey: String) = AgentVirtualScreenOutcome.Unavailable("daemon stopped")
+            override suspend fun open(
+                sessionKey: String,
+                packageName: String?,
+                width: Int?,
+                height: Int?,
+                dpi: Int?,
+                orientation: String?
+            ) = AgentVirtualScreenOutcome.Unavailable("daemon stopped")
+            override suspend fun see(sessionKey: String, waitMs: Long) =
+                AgentVirtualScreenOutcome.Unavailable("daemon stopped")
+            override suspend fun tap(sessionKey: String, x: Int, y: Int) =
+                AgentVirtualScreenOutcome.Unavailable("daemon stopped")
+            override suspend fun swipe(
+                sessionKey: String,
+                x1: Int,
+                y1: Int,
+                x2: Int,
+                y2: Int,
+                durationMs: Int
+            ) = AgentVirtualScreenOutcome.Unavailable("daemon stopped")
+            override suspend fun key(sessionKey: String, keyName: String) =
+                AgentVirtualScreenOutcome.Unavailable("daemon stopped")
+            override suspend fun close(sessionKey: String) = AgentVirtualScreenOutcome.Done("closed")
+        }
+        val tool = AgentVirtualScreenTool(
+            port = unavailablePort,
+            taskPolicyForRun = { virtualPolicy },
+            mainScreenReady = { true },
+            onSurfaceMismatch = { runId, requestedSurface, _, canOfferSwitch ->
+                callbackPayload = Triple(runId, requestedSurface, canOfferSwitch)
+            }
+        )
+        val ctx = toolContext()
+        val result = tool.execute(
+            toolCommand(AgentVirtualScreenTool.DESCRIPTOR, """{"action":"status"}"""),
+            ctx
+        )
+        assertEquals("EXECUTION_SURFACE_MISMATCH", result.errorCode)
+        assertEquals("TAKEOVER_REQUIRED", resultData(result).getString("guiOutcome"))
+        assertEquals(Triple(ctx.runId, "virtual_screen", true), callbackPayload)
     }
 
 }

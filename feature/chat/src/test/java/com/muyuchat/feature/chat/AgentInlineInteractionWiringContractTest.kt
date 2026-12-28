@@ -62,14 +62,16 @@ class AgentInlineInteractionWiringContractTest {
     @Test
     fun `the live card is wired to those controls`() {
         val overlay = source(OVERLAY)
-        assertTrue(
-            "the overlay must route pause through the conversation actions",
-            overlay.contains("onPause = { conversation.onPauseAgentRun(run.runId) }")
-        )
-        assertTrue(
-            "the overlay must route continue through the conversation actions",
-            overlay.contains("onContinue = { conversation.onContinueAgentRun(run.runId) }")
-        )
+        val compact = overlay.filterNot { it.isWhitespace() }
+        listOf("Pause", "Continue", "Stop").forEach { action ->
+            assertTrue(
+                "the overlay must route $action only to the displayed run",
+                compact.contains(
+                    "on$action={resolveStrictDisplayedActionRunId(displayedRunId,run.runId)" +
+                        "?.let(conversation.on${action}AgentRun)}"
+                )
+            )
+        }
     }
 
     @Test

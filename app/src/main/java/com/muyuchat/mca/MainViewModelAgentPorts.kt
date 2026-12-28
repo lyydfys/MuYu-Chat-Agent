@@ -18,6 +18,31 @@ internal class MainViewModelAgentPorts(
     state: StateFlow<MainUiState>
 ) {
     val runtime by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { host.runtime() }
+
+    /** Latest validated task template id bound from the composer (read at turn submission). */
+    fun selectedTemplateId(): String? = host.lastSelectedTemplateId
+
+    fun updateSelectedTemplateId(templateId: String?) {
+        host.lastSelectedTemplateId = templateId
+    }
+
+    suspend fun switchRunToMainScreen(runId: String): Boolean = host.switchRunToMainScreen(runId)
+    suspend fun retryVirtualScreen(runId: String) = host.retryVirtualScreen(runId)
+    suspend fun endRunFromMismatch(runId: String) = host.endRunFromMismatch(runId)
+    suspend fun recoverRun(runId: String): Boolean = host.recoverRun(runId)
+    suspend fun recoverUnappliedInterjection(runId: String, commandId: String): Boolean =
+        host.recoverUnappliedInterjection(runId, commandId)
+    suspend fun editQueuedInterjection(
+        runId: String,
+        expectedRunRevision: Long,
+        interjectionId: String,
+        text: String
+    ): String? = host.editQueuedInterjection(runId, expectedRunRevision, interjectionId, text)
+    suspend fun retractQueuedInterjection(
+        runId: String,
+        expectedRunRevision: Long,
+        interjectionId: String
+    ): String? = host.retractQueuedInterjection(runId, expectedRunRevision, interjectionId)
     val packageActions by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { host.packageService() }
     val skillAdmin by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { host.skillAdminService() }
     val mcpAdmin by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { host.mcpAdminService() }

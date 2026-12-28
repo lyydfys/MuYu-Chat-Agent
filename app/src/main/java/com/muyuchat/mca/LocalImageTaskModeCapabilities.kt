@@ -32,7 +32,23 @@ internal fun LocalImageModelRecord.taskModesFromResolvedProfileForUi(
     ImageTask.IMAGE_EDIT -> setOf(ImageGenerationUiTaskMode.EDIT)
     ImageTask.TEXT_TO_IMAGE -> buildSet {
         add(ImageGenerationUiTaskMode.TEXT_TO_IMAGE)
-        if (runtime == LocalImageRuntime.STABLE_DIFFUSION_CPP && profile.profileId != "sdcpp.qwen-image-2.1") {
+        if (runtime == LocalImageRuntime.STABLE_DIFFUSION_CPP &&
+            profile.profileId in QWEN_IMAGE_21_SDCPP_PROFILE_IDS
+        ) {
+            val hasVisionProjector = runCatching {
+                resolveStableDiffusionComponentSelection(this@taskModesFromResolvedProfileForUi)
+                    .llmVisionPath
+                    ?.let(::File)
+                    ?.isFile == true
+            }.getOrDefault(false) ||
+                installedImageBundleRootForUi()?.let { File(it, "llm_vision.gguf").isFile } == true
+            if (hasVisionProjector) {
+                add(ImageGenerationUiTaskMode.EDIT)
+            }
+        }
+        if (runtime == LocalImageRuntime.STABLE_DIFFUSION_CPP &&
+            profile.profileId !in QWEN_IMAGE_21_SDCPP_PROFILE_IDS
+        ) {
             // The public stable-diffusion.cpp generation API consumes init images and masks through
             // the same loaded image context. A package need not expose a separate VAE-encoder file:
             // monolithic checkpoints carry that capability internally, while split packages resolve
@@ -52,6 +68,13 @@ internal fun LocalImageModelRecord.taskModesFromResolvedProfileForUi(
             ) {
                 add(ImageGenerationUiTaskMode.EDIT)
             }
+        }
+        if (runtime == LocalImageRuntime.MNN_DIFFUSION &&
+            profile.profileId in QWEN_IMAGE_21_DMD2_PROFILE_IDS
+        ) {
+            // Optional ~343 MB VL/VAE-encoder edit components are checked at execution time
+            // with an actionable missing-file error rather than hiding the capability.
+            add(ImageGenerationUiTaskMode.EDIT)
         }
         if (profile.exposesQnnImg2ImgForUi()) {
             // Availability follows the executable graph topology only. Device/profile discovery

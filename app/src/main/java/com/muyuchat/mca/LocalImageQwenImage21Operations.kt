@@ -51,13 +51,23 @@ internal suspend fun runQwenImage21Generation(
         ?: File(model.path).canonicalFile.parentFile
         ?: error("Qwen-Image-2.1 requires its complete MNN model bundle directory.")
     val primary = File(model.path).canonicalFile
-    val expectedPrimary = File(bundleRoot, "dit.mnn").canonicalFile
-    require(primary == expectedPrimary) {
-        "Qwen-Image-2.1 primary model must be dit.mnn directly inside its installed bundle."
+    val isDmd2Streaming = model.isQwenImage21Dmd2Model()
+    if (isDmd2Streaming) {
+        require(primary.parentFile == bundleRoot && primary.name.lowercase().endsWith(".qi21")) {
+            "Qwen-Image-2.1 DMD2 primary model must be a .qi21 file directly inside its installed bundle."
+        }
+        LocalImageBundleContract.inspectQwenImage21Dmd2Bundle(bundleRoot, primary)
+            .readinessMessage()
+            ?.let(::error)
+    } else {
+        val expectedPrimary = File(bundleRoot, "dit.mnn").canonicalFile
+        require(primary == expectedPrimary) {
+            "Qwen-Image-2.1 primary model must be dit.mnn directly inside its installed bundle."
+        }
+        LocalImageBundleContract.inspectQwenImage21Bundle(bundleRoot, primary)
+            .readinessMessage()
+            ?.let(::error)
     }
-    LocalImageBundleContract.inspectQwenImage21Bundle(bundleRoot, primary)
-        .readinessMessage()
-        ?.let(::error)
 
     val seed = options.seed ?: (System.currentTimeMillis() and Int.MAX_VALUE.toLong()).toInt()
     val effectiveOptions = options.copy(seed = seed)
@@ -67,20 +77,47 @@ internal suspend fun runQwenImage21Generation(
         bundleRoot = bundleRoot
     )
     val profile = profileResolution.profile
+    val expectedProfileIds = if (isDmd2Streaming) {
+        QWEN_IMAGE_21_DMD2_PROFILE_IDS
+    } else {
+        setOf("mnn.qwen-image-2.1.opencl")
+    }
     require(profile.variant == ImageModelVariant.QWEN_IMAGE_21 &&
-        profile.profileId == "mnn.qwen-image-2.1.opencl"
-    ) { "The selected bundle did not resolve to the Qwen-Image-2.1 MNN profile." }
+        profile.profileId in expectedProfileIds
+    ) { "The selected bundle did not resolve to a matching Qwen-Image-2.1 profile." }
     validateLocalImageProfileProductOptions(profile, effectiveOptions)
-    require(options.taskMode == LocalImageTaskMode.TEXT_TO_IMAGE &&
-        options.inputImage == null && options.maskImage == null && options.controlImage == null
-    ) { "Qwen-Image-2.1 currently supports text-to-image requests only." }
+    val isEditTask = options.taskMode == LocalImageTaskMode.EDIT
+    val editInputs = if (isEditTask) {
+        listOfNotNull(options.inputImage) + options.referenceImages
+    } else {
+        emptyList()
+    }
+    if (isDmd2Streaming) {
+        require((options.taskMode == LocalImageTaskMode.TEXT_TO_IMAGE || isEditTask) &&
+            options.maskImage == null && options.controlImage == null
+        ) { "Qwen-Image-2.1 DMD2 supports text-to-image and image edit (1-2 images) only." }
+        if (options.taskMode == LocalImageTaskMode.TEXT_TO_IMAGE) {
+            require(options.inputImage == null && options.referenceImages.isEmpty()) {
+                "Text-to-image requests must not include input or reference images."
+            }
+        } else {
+            require(editInputs.size in 1..2) {
+                "Qwen-Image-2.1 DMD2 换装/编辑需要 1 到 2 张输入图片（图 1 人物/底图，图 2 服装/参考图）。"
+            }
+        }
+    } else {
+        require(options.taskMode == LocalImageTaskMode.TEXT_TO_IMAGE &&
+            options.inputImage == null && options.maskImage == null &&
+            options.controlImage == null && options.referenceImages.isEmpty()
+        ) { "Qwen-Image-2.1 MNN currently supports text-to-image requests only." }
+    }
     require(options.negativePrompt.isNullOrBlank()) {
         "Qwen-Image-2.1 does not support a separate negative prompt. Clear it and retry."
     }
     require(options.batchCount == 1 && options.loras.isEmpty() &&
         options.textualInversionIds.isEmpty() && options.vaeTiling == null &&
         options.ultraFix == null && options.preview == null
-    ) { "Qwen-Image-2.1 currently supports one image per request without LoRA or editing controls." }
+    ) { "Qwen-Image-2.1 currently supports one image per request without LoRA, tiling, UltraFix, or preview controls." }
     require(options.cfgScale == null || kotlin.math.abs(options.cfgScale - 1.0) <= 1e-9) {
         "Qwen-Image-2.1 uses its model-native guidance value; reset CFG to 1.0 and retry."
     }
@@ -109,16 +146,64 @@ internal suspend fun runQwenImage21Generation(
     )
 
     val requestedBackend = options.backendMode?.trim()?.lowercase().orEmpty()
-    val backend = when (requestedBackend) {
-        "", "auto", "fastest", "gpu", "opencl", "mnn_opencl" -> QwenImage21Backend.OPENCL
-        "cpu", "mnn_cpu" -> QwenImage21Backend.CPU
-        // QNN is an explicit opt-in for the experimental MNN DiT path. The
-        // text encoder and VAE remain CPU, matching the native contract.
-        "qnn", "mnn_qnn", "qnn_htp", "npu", "htp" -> QwenImage21Backend.QNN
-        else -> error(
-            "Qwen-Image-2.1 supports MNN OpenCL, MNN QNN/HTP, or CPU fallback."
+    val streamingDitQ8 = isDmd2Streaming && (
+        profile.profileId == "qi21.qwen-image-2.1.dmd2.q8" ||
+            primary.name.lowercase().contains("_q8.qi21")
         )
+    val backend = if (isDmd2Streaming) {
+        when (requestedBackend) {
+            "", "auto", "fastest" ->
+                if (streamingDitQ8) QwenImage21Backend.VULKAN_STREAMING else QwenImage21Backend.HTP_STREAMING
+            "htp", "npu", "htp_streaming", "qi21_htp" ->
+                QwenImage21Backend.HTP_STREAMING
+            "gpu", "vulkan", "vulkan_streaming", "qi21_vulkan" ->
+                QwenImage21Backend.VULKAN_STREAMING
+            "opencl", "mnn_opencl", "opencl_streaming", "qi21_opencl" ->
+                QwenImage21Backend.OPENCL_STREAMING
+            else -> error(
+                "Qwen-Image-2.1 DMD2 streaming supports HTP Streaming, Vulkan Streaming, or OpenCL Streaming."
+            )
+        }
+    } else {
+        when (requestedBackend) {
+            "", "auto", "fastest", "gpu", "opencl", "mnn_opencl" -> QwenImage21Backend.OPENCL
+            "cpu", "mnn_cpu" -> QwenImage21Backend.CPU
+            // QNN is an explicit opt-in for the experimental MNN DiT path. The
+            // text encoder and VAE remain CPU, matching the native contract.
+            "qnn", "mnn_qnn", "qnn_htp", "npu", "htp" -> QwenImage21Backend.QNN
+            else -> error(
+                "Qwen-Image-2.1 supports MNN OpenCL, MNN QNN/HTP, or CPU fallback."
+            )
+        }
     }
+    val has8bEncoder = File(bundleRoot, "text_encoder/llm.mnn.weight").isFile
+    val has4bEncoder = File(bundleRoot, "text_encoder_4b/llm.mnn.weight").isFile &&
+        File(bundleRoot, "text_encoder_4b/proj_4b_to_8b.bin").isFile
+    val useTextEncoder4B = isDmd2Streaming && !has8bEncoder && has4bEncoder
+    val joinedEditInputPaths = if (isEditTask) {
+        val missingEditComponents = LocalImageBundleContract.inspectQwenImage21Dmd2EditComponents(
+            bundleRoot = bundleRoot,
+            useTextEncoder4B = useTextEncoder4B
+        )
+        require(missingEditComponents.isEmpty()) {
+            "Qwen-Image-2.1 换装/编辑缺少可选编辑组件（约 343 MB）：" +
+                "${missingEditComponents.joinToString(", ")}。请先在模型中心下载编辑组件后重试。"
+        }
+        val resolvedPaths = editInputs.mapIndexed { idx, input ->
+            val file = File(input.path).canonicalFile
+            require(file.isFile && file.canRead() && file.length() > 0L) {
+                "第 ${idx + 1} 张编辑输入图片不可读或已失效，请重新选择。"
+            }
+            require(!file.absolutePath.contains('|')) {
+                "编辑输入图片路径包含非法分隔符。"
+            }
+            file.absolutePath
+        }
+        resolvedPaths.joinToString("|")
+    } else {
+        null
+    }
+    val preferTinyVae = File(bundleRoot, "vae_decoder_tiny.mnn").isFile
     val useGpu = backend.useGpu
     val qnnRuntimePath = if (backend == QwenImage21Backend.QNN) {
         qwenImage21QnnRuntimeDirectory(appContext, bundleRoot)
@@ -128,11 +213,15 @@ internal suspend fun runQwenImage21Generation(
     val threads = options.threads
         ?: Runtime.getRuntime().availableProcessors().coerceIn(2, 8)
     require(threads in 1..16) { "Qwen-Image-2.1 CPU thread count must be between 1 and 16." }
-    val backendLabel = when (backend) {
+    fun labelForBackend(b: QwenImage21Backend): String = when (b) {
         QwenImage21Backend.CPU -> "MNN CPU"
         QwenImage21Backend.OPENCL -> "MNN OpenCL"
         QwenImage21Backend.QNN -> "MNN QNN/HTP"
+        QwenImage21Backend.OPENCL_STREAMING -> "DMD2 OpenCL Streaming"
+        QwenImage21Backend.VULKAN_STREAMING -> "DMD2 Vulkan Streaming"
+        QwenImage21Backend.HTP_STREAMING -> "DMD2 Hexagon HTP Streaming"
     }
+    val backendLabel = labelForBackend(backend)
     val operationStartedAt = SystemRuntimeMonotonicClock.nowMs()
     fun publishProgress(phase: String, message: String, step: Int) {
         val elapsed = (SystemRuntimeMonotonicClock.nowMs() - operationStartedAt).coerceAtLeast(0L)
@@ -178,6 +267,8 @@ internal suspend fun runQwenImage21Generation(
             threads = threads,
             bundleFingerprint = profile.bindingFingerprint,
             requestId = loadRequestId,
+            streamingDitQ8 = streamingDitQ8,
+            useTextEncoder4B = useTextEncoder4B,
             onProgress = { progress ->
                 val percent = progress.progressPercent ?: 0
                 publishProgress(
@@ -190,7 +281,15 @@ internal suspend fun runQwenImage21Generation(
         require(loaded.loaded && loaded.state == "READY") {
             "Qwen-Image-2.1 worker did not confirm that the model is ready."
         }
-        require(loaded.backendConfigured == backend.nativeAuditName) {
+        val effectiveBackend = if (backend == QwenImage21Backend.HTP_STREAMING &&
+            loaded.backendConfigured == QwenImage21Backend.VULKAN_STREAMING.nativeAuditName
+        ) {
+            QwenImage21Backend.VULKAN_STREAMING
+        } else {
+            backend
+        }
+        val effectiveBackendLabel = labelForBackend(effectiveBackend)
+        require(loaded.backendConfigured == effectiveBackend.nativeAuditName) {
             "Qwen-Image-2.1 worker did not configure the requested ${backendLabel} backend."
         }
         require(loaded.textEncoderOnCpu && loaded.vaeOnCpu) {
@@ -203,12 +302,20 @@ internal suspend fun runQwenImage21Generation(
         val generationRequestId = UUID.randomUUID().toString()
         activeRequestId = generationRequestId
         activeQwenImage21RequestId.set(generationRequestId)
-        publishProgress("denoising", "正在生成图片（0%）", 0)
+        publishProgress(
+            "denoising",
+            if (isEditTask) {
+                "正在进行多图视觉编码与换装/编辑（${effectiveBackendLabel}，0%）"
+            } else {
+                "正在生成图片（${effectiveBackendLabel}，0%）"
+            },
+            0
+        )
         val generated = qwenImage21Worker.generate(
             requestId = generationRequestId,
             bundleRoot = bundleRoot.absolutePath,
             prompt = prompt.trim(),
-            inputImagePath = null,
+            inputImagePath = joinedEditInputPaths,
             outputPath = outputFile.absolutePath,
             width = width,
             height = height,
@@ -216,17 +323,30 @@ internal suspend fun runQwenImage21Generation(
             seed = seed,
             threads = threads,
             useGpu = useGpu,
-            backend = backend,
+            backend = effectiveBackend,
             qnnRuntimePath = qnnRuntimePath,
             onProgress = { percent ->
                 publishProgress(
                     "denoising",
-                    "正在生成图片（${percent}%）",
+                    if (isEditTask) {
+                        "正在换装/编辑（${percent}%）"
+                    } else {
+                        "正在生成图片（${percent}%）"
+                    },
                     (steps * percent / 100.0).toInt()
                 )
             },
             negativePrompt = "",
-            bundleFingerprint = profile.bindingFingerprint
+            bundleFingerprint = profile.bindingFingerprint,
+            streamingDitQ8 = streamingDitQ8,
+            useTextEncoder4B = useTextEncoder4B,
+            tinyVae = preferTinyVae,
+            modeCode = if (isDmd2Streaming) 1 else 0,
+            teCacheDir = if (isDmd2Streaming && !isEditTask) {
+                File(appContext.cacheDir, "qwen_image_21_te_cache").canonicalPath
+            } else {
+                null
+            }
         )
         generationContext.ensureActive()
         if (cancellationRequested.get()) throw LocalImageWorkerCancelledException()
@@ -257,7 +377,11 @@ internal suspend fun runQwenImage21Generation(
         )
         val executionMetadata = bindQwenImage21ExecutionEvidence(
             execution = JSONObject(generated.executionAudit.toString())
-            .put("bundleId", model.recommendationId ?: QWEN_IMAGE_21_RECOMMENDATION_ID)
+            .put(
+                "bundleId",
+                model.recommendationId
+                    ?: if (model.isQwenImage21Dmd2Model()) model.id else QWEN_IMAGE_21_RECOMMENDATION_ID
+            )
             .put("profileId", profile.profileId)
             .put("profileBindingFingerprint", profile.bindingFingerprint)
             .put("backendConfigured", loaded.backendConfigured)
@@ -284,7 +408,8 @@ internal suspend fun runQwenImage21Generation(
             steps = steps,
             seed = seed,
             outputBytes = verifiedOutput.outputBytes,
-            outputSha256 = outputSha256
+            outputSha256 = outputSha256,
+            taskMode = if (isEditTask) "edit" else "text_to_image"
         ).toString()
         verifyQwenNativeBackendExecutionEvidence(
             audit = generated.executionAudit,
@@ -295,7 +420,15 @@ internal suspend fun runQwenImage21Generation(
             ?: error("Qwen-Image-2.1 execution evidence could not be sanitized.")
         generationContext.ensureActive()
         if (cancellationRequested.get()) throw LocalImageWorkerCancelledException()
-        publishProgress("complete", "图片生成完成（${backendLabel}）", steps)
+        publishProgress(
+            "complete",
+            if (isEditTask) {
+                "换装/编辑完成（${effectiveBackendLabel}）"
+            } else {
+                "图片生成完成（${effectiveBackendLabel}）"
+            },
+            steps
+        )
         return LocalImageResult(
             bytes = verifiedOutput.bytes,
             mimeType = verifiedOutput.mimeType,

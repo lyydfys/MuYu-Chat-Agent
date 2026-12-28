@@ -3,9 +3,13 @@ package com.muyuchat.mca
 import android.app.Application
 import android.net.Uri
 import com.muyuchat.feature.chat.ImageAdapterNoticeKind
+import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 /**
  * Result of settling the active local image model selection against installed models.
@@ -111,6 +115,141 @@ internal class LocalImageLibraryAndModelCoordinator(
 
     fun downloadOfficialViggleLora() =
         downloadOfficialViggleLoraFor(adapterStore, scope, localImageLoraStore)
+
+    fun downloadOfficialLightX2vLora(variantId: String) =
+        downloadOfficialLightX2vLoraFor(adapterStore, scope, localImageLoraStore, variantId)
+
+    private val qwenEditPackDownloading = AtomicBoolean(false)
+
+    fun downloadQwenImage21EditPack(modelIdOrChoiceId: String) {
+        if (!qwenEditPackDownloading.compareAndSet(false, true)) {
+            showStatus("编辑组件正在下载中，请稍候…")
+            return
+        }
+        val cleanId = modelIdOrChoiceId.removePrefix(MainViewModel.LOCAL_IMAGE_MODEL_CHOICE_PREFIX)
+        showStatus("正在准备下载 Qwen-Image-2.1 可选编辑组件（约 343 MB）…")
+        scope.launch(Dispatchers.IO) {
+            try {
+                val model = localImageModelStore.loadModels()
+                    .firstOrNull { it.matchesCatalogId(cleanId) }
+                    ?: error("未找到对应的本地 Qwen-Image-2.1 模型记录。")
+                require(model.isQwenImage21Dmd2Model()) {
+                    "当前所选模型不是 Qwen-Image-2.1 DMD2 模型。"
+                }
+                val bundleRoot = model.bundleRoot
+                    ?.takeIf(String::isNotBlank)
+                    ?.let(::File)
+                    ?.takeIf(File::isDirectory)
+                    ?: File(model.path).parentFile?.takeIf(File::isDirectory)
+                    ?: error("未找到 Qwen-Image-2.1 模型目录。")
+                var lastPct = -1
+                val downloaded = QwenImage21EditPackDownloader.downloadMissing(
+                    bundleRoot = bundleRoot,
+                    onProgress = { progress ->
+                        val pct = ((progress.downloadedBytes * 100L) / progress.totalBytes).toInt().coerceIn(0, 100)
+                        if (pct != lastPct) {
+                            lastPct = pct
+                            showStatus(
+                                "正在下载编辑组件 ${progress.fileIndex}/${progress.fileCount}（$pct%）"
+                            )
+                        }
+                    }
+                )
+                localImageModelStore.updateModel(model.copy(updatedAt = System.currentTimeMillis()))
+                settleAndApplyLocalImageModelCatalogUpdate(
+                    store = modelSelectionStore,
+                    localImageModelStore = localImageModelStore,
+                    context = application,
+                    managedRuntimeReadinessRefreshGate = managedRuntimeReadinessRefreshGate,
+                    statusMessage = if (downloaded > 0) {
+                        "编辑组件下载并校验完成（共补齐 $downloaded 个文件），已解锁 AI 换装/编辑。"
+                    } else {
+                        "编辑组件已完整且通过 SHA-256 校验，可直接使用 AI 换装/编辑。"
+                    }
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Throwable) {
+                showStatus("编辑组件下载失败：${error.message ?: "网络或校验错误"}")
+            } finally {
+                qwenEditPackDownloading.set(false)
+            }
+        }
+    }
+
+    private val qwenWeightDownloading = AtomicBoolean(false)
+
+    fun downloadQwenImage21WeightVariant(modelIdOrChoiceId: String, variantId: String) {
+        val spec = QwenImage21WeightCatalog.findById(variantId)
+        if (spec == null) {
+            showStatus("未知的 Qwen-Image-2.1 权重版本：$variantId")
+            return
+        }
+        if (!qwenWeightDownloading.compareAndSet(false, true)) {
+            showStatus("权重正在下载中，请稍候…")
+            return
+        }
+        val cleanId = modelIdOrChoiceId.removePrefix(MainViewModel.LOCAL_IMAGE_MODEL_CHOICE_PREFIX)
+        val sizeGb = "%.2f".format(spec.expectedSizeBytes / 1_000_000_000.0)
+        showStatus("正在准备下载单文件权重「${spec.shortLabel}」（约 $sizeGb GB，免重下 VAE/文本编码器）…")
+        scope.launch(Dispatchers.IO) {
+            try {
+                val allModels = localImageModelStore.loadModels()
+                val model = allModels.firstOrNull { it.matchesCatalogId(cleanId) }
+                    ?: error("未找到对应的本地 Qwen-Image-2.1 模型记录。")
+                require(model.runtime == LocalImageRuntime.STABLE_DIFFUSION_CPP &&
+                    model.family == LocalImageModelFamily.QWEN_IMAGE
+                ) {
+                    "单文件 DiT 权重切换仅支持 Qwen-Image-2.1 stable-diffusion.cpp 模型包。"
+                }
+                val bundleRoot = model.bundleRoot
+                    ?.takeIf(String::isNotBlank)
+                    ?.let(::File)
+                    ?.takeIf(File::isDirectory)
+                    ?: File(model.path).parentFile?.takeIf(File::isDirectory)
+                    ?: error("未找到 Qwen-Image-2.1 模型包目录。")
+                val reuseRoots = ManagedImageComponentReuse.collectCandidateBundleRoots(
+                    models = allModels,
+                    excludeRoots = setOf(bundleRoot)
+                )
+                var lastPct = -1
+                val result = QwenImage21WeightDownloader.ensureInstalled(
+                    bundleRoot = bundleRoot,
+                    spec = spec,
+                    reuseCandidateRoots = reuseRoots,
+                    onProgress = { progress ->
+                        val pct = ((progress.downloadedBytes * 100L) / progress.totalBytes.coerceAtLeast(1L))
+                            .toInt().coerceIn(0, 100)
+                        if (pct != lastPct || progress.downloadedBytes == progress.totalBytes) {
+                            lastPct = pct
+                            showStatus("${progress.statusMessage}（$pct%）")
+                        }
+                    }
+                )
+                localImageModelStore.updateModel(model.copy(updatedAt = System.currentTimeMillis()))
+                settleAndApplyLocalImageModelCatalogUpdate(
+                    store = modelSelectionStore,
+                    localImageModelStore = localImageModelStore,
+                    context = application,
+                    managedRuntimeReadinessRefreshGate = managedRuntimeReadinessRefreshGate,
+                    statusMessage = when {
+                        result.reusedFromLocal ->
+                            "已通过硬链接秒级复用「${spec.shortLabel}」（零额外占用空间），现在可直接切换使用。"
+                        result.alreadyInstalled ->
+                            "「${spec.shortLabel}」已安装并通过 SHA-256 校验，可直接切换使用。"
+                        else ->
+                            "「${spec.shortLabel}」下载并校验完成（免重下 VAE/文本编码器），现在可直接切换使用。"
+                    }
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Throwable) {
+                showStatus("权重下载失败：${error.message ?: "网络或校验错误"}")
+            } finally {
+                qwenWeightDownloading.set(false)
+            }
+        }
+    }
 
     fun reportMissingLocalImageTextualInversionSelection() {
         store.update {

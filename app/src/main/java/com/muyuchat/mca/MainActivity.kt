@@ -131,7 +131,15 @@ class MainActivity : ComponentActivity() {
                             // 沉淀为技能：实现在 app 层（要读运行事件 + 装技能），
                             // 通过 CompositionLocal 注入，气泡侧自行取用。
                             ChatSkillDistillationHost(
-                                distillation = viewModel.agentWorkspacePorts.skillDistillation
+                                distillation = viewModel.agentWorkspacePorts.skillDistillation,
+                                onSelectedTemplateChanged = viewModel.agentWorkspacePorts::updateSelectedTemplateId,
+                                onSwitchRunToMainScreen = viewModel.agentWorkspacePorts::switchRunToMainScreen,
+                                onRetryVirtualScreen = viewModel.agentWorkspacePorts::retryVirtualScreen,
+                                onEndRunFromMismatch = viewModel.agentWorkspacePorts::endRunFromMismatch,
+                                onRecoverRun = viewModel.agentWorkspacePorts::recoverRun,
+                                onRecoverUnappliedInterjection = viewModel.agentWorkspacePorts::recoverUnappliedInterjection,
+                                onEditQueuedInterjection = viewModel.agentWorkspacePorts::editQueuedInterjection,
+                                onRetractQueuedInterjection = viewModel.agentWorkspacePorts::retractQueuedInterjection
                             ) {
                             McaApp(
                                 state = state,
@@ -315,15 +323,10 @@ private fun McaApp(
         }
     )
 
-    val preparedImageUi by produceState<Map<String, PreparedLocalImageUi>>(
-        initialValue = emptyMap(), state.localImageModels, state.qnnImageVerificationCurrentByModelId
-    ) {
-        value = withContext(Dispatchers.IO) {
-            state.localImageModels.associate { model ->
-                model.path to prepareLocalImageUi(model, state.qnnImageVerificationCurrentByModelId[model.id])
-            }
-        }
-    }
+    var imageUiRefreshNonce by remember { mutableStateOf(0) }
+    val preparedImageUi by rememberPreparedLocalImageUi(
+        state.localImageModels, state.qnnImageVerificationCurrentByModelId, imageUiRefreshNonce
+    )
     val imageGenerationHistoryById = remember(state.images) {
         state.images.associate { it.id to ImageGenerationHistoryMetadata.fromJsonOrNull(it.generationMetadataJson) }
     }
@@ -441,6 +444,7 @@ private fun McaApp(
                     onImportAssistantCardFile = onImportAssistantCardFile,
                     onImportKnowledgeDocument = onImportKnowledgeDocument,
                     onImportLocalImageModel = onImportLocalImageModel,
+                    onRefreshLocalImageCapabilities = { imageUiRefreshNonce += 1 },
                     onImportWorldBookFile = onImportWorldBookFile,
                     requestModelImport = { modelImportDialogOpen = true },
                     onTab = onTab,
@@ -502,32 +506,36 @@ private fun McaApp(
             ) { pageModifier, closePage ->
                 // The overlay host is a process singleton keyed by application context.
                 val overlayContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
-                DshWorkspaceRoute(
-                    client = viewModel.dshRuntimeClient,
-                    typeSharedText = com.muyuchat.core.dsh.a11y.android.DshA11yTextGate::type,
-                    firstFrameReporter = viewModel.dshFirstFrameReporter,
-                    consolePort = viewModel.dshConsolePort,
-                    pluginAdminPort = viewModel.dshPluginAdminPort,
-                    terminalPort = viewModel.dshTerminalUiPort,
-                    emergencyRecovery = viewModel.dshEmergencyRecovery,
-                    maintenanceConsolePort = viewModel.dshMaintenanceConsolePort,
-                    externalBrowserPort = viewModel.dshExternalBrowserPort,
-                    accountAuthUrlMatcher = viewModel.dshAccountAuthUrlMatcher,
-                    accountLogin = viewModel.dshAccountLoginPort,
-                    modelSwitch = viewModel.dshModelSwitch,
-                    overlayPort = viewModel.dshOverlayPort,
-                    // Account-direct conversations never pass through the MCA gateway, so the page
-                    // text observer is the only signal that a reply finished. The gateway path keeps
-                    // priority: a DOM hit within one second of a gateway reply is dropped by the
-                    // de-duplicator inside the route.
-                    onAccountReply = { text ->
-                        DshOverlayHost.of(overlayContext).publishAccountReply(text)
-                    },
-                    accountReplyProbeEnabled = true,
-                    lastGatewayReplyAtMillis = { DshOverlayHost.of(overlayContext).lastGatewayReplyAtMillis },
-                    modifier = pageModifier,
-                    onExit = closePage
-                )
+                com.muyuchat.mca.dsh.DshComponentGate(viewModel.dshComponents, pageModifier, closePage) { manage ->
+                    DshWorkspaceRoute(
+                        client = viewModel.dshRuntimeClient,
+                        onManageComponent = manage,
+                        consumeComponentRestart = viewModel.dshComponents::consumeRestart,
+                        typeSharedText = com.muyuchat.core.dsh.a11y.android.DshA11yTextGate::type,
+                        firstFrameReporter = viewModel.dshFirstFrameReporter,
+                        consolePort = viewModel.dshConsolePort,
+                        pluginAdminPort = viewModel.dshPluginAdminPort,
+                        terminalPort = viewModel.dshTerminalUiPort,
+                        emergencyRecovery = viewModel.dshEmergencyRecovery,
+                        maintenanceConsolePort = viewModel.dshMaintenanceConsolePort,
+                        externalBrowserPort = viewModel.dshExternalBrowserPort,
+                        accountAuthUrlMatcher = viewModel.dshAccountAuthUrlMatcher,
+                        accountLogin = viewModel.dshAccountLoginPort,
+                        modelSwitch = viewModel.dshModelSwitch,
+                        overlayPort = viewModel.dshOverlayPort,
+                        // Account-direct conversations never pass through the MCA gateway, so the page
+                        // text observer is the only signal that a reply finished. The gateway path keeps
+                        // priority: a DOM hit within one second of a gateway reply is dropped by the
+                        // de-duplicator inside the route.
+                        onAccountReply = { text ->
+                            DshOverlayHost.of(overlayContext).publishAccountReply(text)
+                        },
+                        accountReplyProbeEnabled = true,
+                        lastGatewayReplyAtMillis = { DshOverlayHost.of(overlayContext).lastGatewayReplyAtMillis },
+                        modifier = pageModifier,
+                        onExit = closePage
+                    )
+                }
             }
 
             // Native video workflow workspace (proposal mca-native-video-workflow-v1). The page

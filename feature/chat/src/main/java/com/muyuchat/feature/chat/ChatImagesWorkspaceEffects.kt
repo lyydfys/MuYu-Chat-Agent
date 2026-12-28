@@ -243,21 +243,42 @@ internal fun ImagesWorkspaceEffectsSection(bindings: ImagesWorkspaceOverlayBindi
         selectedImageModelChoice?.isQwenImage21Gguf,
         selectedImageModelChoice?.imageDefaultSteps,
         selectedImageModelChoice?.imageDefaultCfgScale,
+        imageQwenWeightVariant,
         imageLoraDraftJson,
         imageViggleSelected,
         imageViggleAutoSteps,
         imageViggleAutoCfg,
-        state.imageLoras.map { it.id to it.isQwenImage21ViggleV021 }
+        state.imageLoras.map { Triple(it.id, it.isQwenImage21ViggleV021, it.isQwenImage21LightX2v) }
     ) {
         val model = selectedImageModelChoice ?: return@LaunchedEffect
         if (restoredImageParameterModelId != model.id) return@LaunchedEffect
         val drafts = imageLoraDraftsFromJson(imageLoraDraftJson)
-        val selectedViggle = model.isQwenImage21Gguf && drafts.size == 1 &&
-            drafts.single().multiplierText.toDoubleOrNull() == 1.0 &&
-            state.imageLoras.any { it.id == drafts.single().id && it.isQwenImage21ViggleV021 }
-        if (selectedViggle == imageViggleSelected &&
-            (selectedViggle || (!imageViggleAutoSteps && !imageViggleAutoCfg))
+        val singleAtUnitStrength = model.isQwenImage21Gguf && drafts.size == 1 &&
+            drafts.single().multiplierText.toDoubleOrNull() == 1.0
+        val selectedAdapter = if (singleAtUnitStrength) {
+            state.imageLoras.firstOrNull { it.id == drafts.single().id }
+        } else {
+            null
+        }
+        val selectedViggle = selectedAdapter?.isQwenImage21ViggleV021 == true
+        val selectedLightning = selectedAdapter?.isQwenImage21LightX2v == true
+        val selectedDistilled = selectedViggle || selectedLightning
+        val recommendedSteps = if (selectedLightning) 4 else 6
+        if (selectedDistilled == imageViggleSelected &&
+            (!selectedDistilled || !imageViggleAutoSteps || imageStepsText == recommendedSteps.toString()) &&
+            (selectedDistilled || (!imageViggleAutoSteps && !imageViggleAutoCfg))
         ) return@LaunchedEffect
+        val activeWeightSpec = imageQwenWeightVariant?.let { variantId ->
+            model.qwenWeightVariants.firstOrNull { it.id == variantId && it.installed }
+        }
+        val effectiveDefaultModel = if (!selectedDistilled && activeWeightSpec != null) {
+            model.copy(
+                imageDefaultSteps = activeWeightSpec.defaultSteps,
+                imageDefaultCfgScale = activeWeightSpec.defaultCfgScale
+            )
+        } else {
+            model
+        }
         val next = imageViggleUiControlsForSelection(
             current = ImageViggleUiControls(
                 stepsText = imageStepsText,
@@ -267,14 +288,17 @@ internal fun ImagesWorkspaceEffectsSection(bindings: ImagesWorkspaceOverlayBindi
                 stepsEditedByUser = imageStepsEditedByUser,
                 cfgEditedByUser = imageCfgEditedByUser
             ),
-            model = model,
-            selected = selectedViggle
+            model = effectiveDefaultModel,
+            selected = selectedDistilled,
+            recommendedSteps = recommendedSteps
         )
         imageStepsText = next.stepsText
         imageCfgScaleText = next.cfgScaleText
         imageViggleAutoSteps = next.autoSteps
         imageViggleAutoCfg = next.autoCfg
-        imageViggleSelected = selectedViggle
+        imageStepsEditedByUser = next.stepsEditedByUser
+        imageCfgEditedByUser = next.cfgEditedByUser
+        imageViggleSelected = selectedDistilled
     }
     LaunchedEffect(
         state.selectedImageModelId,
@@ -453,6 +477,12 @@ internal fun ImagesWorkspaceEffectsSection(bindings: ImagesWorkspaceOverlayBindi
         }
         if (selectedImageModelChoice?.supportsImageConvRotWeight != true) {
             imageUseConvRotWeight = null
+        }
+        val activeQwenWeight = imageQwenWeightVariant
+        if (activeQwenWeight != null &&
+            selectedImageModelChoice?.qwenWeightVariants?.none { it.id == activeQwenWeight && it.installed } != false
+        ) {
+            imageQwenWeightVariant = null
         }
         if ((!supportsImageUltraFix || imageTaskMode != ImageGenerationUiTaskMode.IMG2IMG) &&
             imageUltraFixEnabled

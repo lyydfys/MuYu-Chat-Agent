@@ -54,11 +54,14 @@ class BootstrapLoadIsolationContractTest {
             "probeKind = TuningProbeWorkerProtocol.ProbeKind.BOOTSTRAP_LOAD"
         )
         val workerGate = loadModel.indexOf("workerResult.passed &&")
-        val formalLoad = loadModel.indexOf("val nativeLoad = engine.loadModel(")
+        val attempt = loadModel.indexOf("suspend fun attempt(profile: ModelExecutionProfile) = engine.loadModel(")
+        val formalLoad = loadModel.indexOf("var nativeLoad = attempt(bootstrapProfile)")
 
         assertTrue(worker >= 0)
         assertTrue(workerGate > worker)
-        assertTrue(formalLoad > workerGate)
+        assertTrue(attempt > workerGate)
+        assertTrue(formalLoad > attempt)
+        assertTrue(loadModel.substring(attempt, formalLoad).contains("executionProfile = profile"))
         assertTrue(loadModel.contains("if (needsBootstrapCommit && ordinaryBootstrapRuntime)"))
         assertTrue(loadModel.contains("activeProfile.resolvedLoadSignature =="))
         assertTrue(loadModel.contains("activeProfile.committedExecutionSignature =="))
@@ -76,7 +79,16 @@ class BootstrapLoadIsolationContractTest {
         assertTrue(worker.contains("model.loadParamsForExecutionProfile(candidateProfile)"))
         assertTrue(main.contains("model.loadParamsForExecutionProfile(bootstrapProfile)"))
         assertTrue(worker.contains("profile.matchesExactParameterSignatures(snapshot)"))
-        assertTrue(main.contains("bootstrapProfile.matchesExactParameterSignatures(formalSignatures)"))
+        val load = SourceTextFixtures.sourceOf("internal suspend fun CoroutineScope.runLoadModelBody(")
+        val bootstrap = load.indexOf("var attemptedProfile = bootstrapProfile")
+        val initialAttempt = load.indexOf("var nativeLoad = attempt(bootstrapProfile)")
+        val retry = load.indexOf("nativeLoad = attempt(attemptedProfile)")
+        val checkId = load.indexOf("require(formalProfile.profileId == attemptedProfile.profileId)")
+        val signatures = load.indexOf("require(attemptedProfile.matchesExactParameterSignatures(formalSignatures))")
+        assertTrue(bootstrap >= 0 && initialAttempt > bootstrap && retry > initialAttempt)
+        assertTrue(load.substring(initialAttempt, retry).contains("stagedBootstrapTransactionId == null"))
+        assertTrue(checkId > retry && signatures > checkId)
+        assertTrue(load.indexOf("runtimeProfileStore.commitCandidate(", signatures) > signatures)
     }
 
     @Test

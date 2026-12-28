@@ -38,11 +38,24 @@ internal object AgentRunElapsed {
      * 优先级与既有实现一致：先看运行时实测的 [AgentSpentBudget.runActiveTimeMillis]（语义最清楚，
      * 不含排队与等待用户），再退回运行行自身的时间跨度——但**只有跨度可信时**才退回。
      */
-    fun of(runCreatedAtMillis: Long, runUpdatedAtMillis: Long, spent: AgentSpentBudget): Long? {
+    fun of(
+        runCreatedAtMillis: Long,
+        runUpdatedAtMillis: Long,
+        spent: AgentSpentBudget,
+        liveNowMillis: Long? = null,
+        interruptedByRestart: Boolean = false
+    ): Long? {
         if (spent.runActiveTimeMillis > 0L) return spent.runActiveTimeMillis
+        if (interruptedByRestart) return null
         if (runCreatedAtMillis <= 0L || runUpdatedAtMillis <= 0L) return null
         if (runUpdatedAtMillis < runCreatedAtMillis) return null
-        return (runUpdatedAtMillis - runCreatedAtMillis)
-            .takeIf { it in 1..MAX_PLAUSIBLE_SPAN_MILLIS }
+        val committedSpan = (runUpdatedAtMillis - runCreatedAtMillis)
+            .takeIf { it in 0..MAX_PLAUSIBLE_SPAN_MILLIS }
+            ?: return null
+        if (liveNowMillis != null && liveNowMillis >= runUpdatedAtMillis) {
+            val liveSpan = liveNowMillis - runCreatedAtMillis
+            if (liveSpan in 1..MAX_PLAUSIBLE_SPAN_MILLIS) return liveSpan
+        }
+        return committedSpan.takeIf { it > 0L }
     }
 }

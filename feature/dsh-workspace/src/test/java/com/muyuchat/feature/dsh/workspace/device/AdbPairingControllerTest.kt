@@ -57,8 +57,10 @@ class AdbPairingControllerTest {
         assertTrue(success.peerInfo.isNotEmpty())
         // The device decrypted our peer info: proof that the GCM/key path actually worked.
         val deviceSaw = assertNotNull(device.decryptedClientPeerInfo).let { device.decryptedClientPeerInfo!! }
-        assertTrue(deviceSaw.isNotEmpty())
-        assertTrue(deviceSaw.toHexString().contains(PUBLIC_KEY.toHexString()))
+        assertEquals(AdbPeerInfo.PACKED_SIZE, deviceSaw.size)
+        val decoded = requireNotNull(AdbPeerInfo.decodePacked(deviceSaw))
+        assertEquals(AdbPeerInfo.TYPE_ADB, decoded.first)
+        assertTrue(decoded.second.startsWith(java.util.Base64.getEncoder().encodeToString(PUBLIC_KEY)))
         assertTrue(device.closed)
         assertFalse(controller.isPairing())
     }
@@ -217,6 +219,7 @@ class AdbPairingControllerTest {
         private val password = code.toByteArray(Charsets.US_ASCII) + exporter
         private val bob = Spake2Curve25519.startForAdb(Spake2Curve25519Role.BOB, password)
         private var clientShare: ByteArray? = null
+        private var keyMaterialBytes: ByteArray? = null
         private var cipher: AdbPairingCipher? = null
         private var exchangedShare = false
         private var repliedPeerInfo = false
@@ -246,23 +249,25 @@ class AdbPairingControllerTest {
             if (!exchangedShare) {
                 val share = requireNotNull(clientShare) { "host has not sent its share" }
                 val keyMaterial = requireNotNull(bob.keyMaterial(share)) { "bad host share" }
-                val (key, nonce) = AdbPairingKeySchedule.UnverifiedDefault.derive(keyMaterial)
-                cipher = AdbPairingCipher(key, nonce)
+                keyMaterialBytes = keyMaterial
+                val (key, _) = AdbPairingKeySchedule.AospHkdfSha256.derive(keyMaterial)
+                cipher = AdbPairingCipher(key, AdbPairingNonceCounter().next())
                 exchangedShare = true
                 val reply = if (mode == Mode.BAD_SHARE) ByteArray(32) { 0xFF.toByte() } else bob.share
                 return AdbPairingPacket.of(AdbPairingPacketType.SPAKE2_MSG, reply)
             }
             require(repliedPeerInfo) { "host has not sent peer info" }
-            val active = requireNotNull(cipher)
+            val (key, _) = AdbPairingKeySchedule.AospHkdfSha256.derive(requireNotNull(keyMaterialBytes))
+            val replyCipher = AdbPairingCipher(key, AdbPairingNonceCounter().next())
             val ourPeerInfo = AdbPeerInfo(
                 type = AdbPeerInfo.TYPE_ADB,
                 publicKey = DEVICE_PUBLIC_KEY,
                 systemIdentity = "fake-adbd"
-            ).toProtobufBytes()
+            ).toPackedBytes()
             val encrypted = if (mode == Mode.BAD_REPLY) {
                 ByteArray(ourPeerInfo.size + AdbPairingCipher.TAG_BYTES) { 0x7F.toByte() }
             } else {
-                active.encrypt(ourPeerInfo)
+                replyCipher.encrypt(ourPeerInfo)
             }
             return AdbPairingPacket.of(AdbPairingPacketType.PEER_INFO, encrypted)
         }

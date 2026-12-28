@@ -145,7 +145,19 @@ data class A11yNode(
     val scrollable: Boolean,
     val password: Boolean,
     val redacted: Boolean,
-    val ref: A11yNodeRef
+    val ref: A11yNodeRef,
+    val resourceId: String? = null,
+    val parentIndex: Int = -1,
+    val displayId: Int = 0,
+    val visible: Boolean? = null,
+    val enabled: Boolean? = null,
+    val checkable: Boolean? = null,
+    val stateDescription: String? = null,
+    val role: String? = null,
+    val actions: List<String> = emptyList(),
+    val rangeMin: Float? = null,
+    val rangeMax: Float? = null,
+    val rangeCurrent: Float? = null
 )
 
 /**
@@ -177,5 +189,17 @@ data class A11yNodeDraft(
     val checked: Boolean,
     val selected: Boolean,
     val scrollable: Boolean,
-    val password: Boolean
+    val password: Boolean,
+    val resourceId: String? = null,
+    val parentIndex: Int = -1,
+    val displayId: Int = 0,
+    val visible: Boolean? = null,
+    val enabled: Boolean? = null,
+    val checkable: Boolean? = null,
+    val stateDescription: String? = null,
+    val role: String? = null,
+    val actions: List<String> = emptyList(),
+    val rangeMin: Float? = null,
+    val rangeMax: Float? = null,
+    val rangeCurrent: Float? = null
 )

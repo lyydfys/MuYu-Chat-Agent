@@ -50,7 +50,6 @@ internal suspend fun resolveLoadModelProfileFor(
     identity: ModelRuntimeIdentity,
     qairtAdmissionPassed: Boolean,
     device: DeviceProfile,
-    admission: RuntimeAdmissionState,
     engine: McaInferenceService,
     runtimeProfileStore: ModelRuntimeProfileStore,
     params: GenerationParams,
@@ -71,7 +70,7 @@ internal suspend fun resolveLoadModelProfileFor(
         // A temporary failure must not permanently pin the next launch to CPU.
         if (persisted.profileId.startsWith(MAIN_ONLY_PREFIX)) return@takeIf false
         val preferred = capabilities.preferredBackend
-        preferred == null || "backend" in admission.runtimeUserOverrideFields ||
+        preferred == null || "backend" in overrideFields ||
             persisted.resolvedLoadBoundValues.value("backend")?.toString()
                 ?.trim()?.lowercase()?.replace('-', '_') == preferred
     }

@@ -369,6 +369,32 @@ class LocalImageInputContractTest {
             )
         )
 
+        listOf("qwen_image_21_q4_k_m", "qwen_image_21_turbo", "qwen_image_21_fp8").forEach { recommendationId ->
+            val qwenProfile = resolvedProfile(
+                recommendationId = recommendationId,
+                runtime = LocalImageRuntime.STABLE_DIFFUSION_CPP,
+                family = LocalImageModelFamily.QWEN_IMAGE
+            )
+            assertProductRejected("unsupported_preview") {
+                validateLocalImageProfileProductOptions(
+                    qwenProfile,
+                    LocalImageGenerationOptions(
+                        preview = LocalImagePreviewOptions(1, LocalImagePreviewMode.PROJECTION)
+                    )
+                )
+            }
+            validateLocalImageProfileProductOptions(
+                qwenProfile,
+                LocalImageGenerationOptions(taskMode = LocalImageTaskMode.EDIT)
+            )
+            assertProductRejected("task_mode_execution_unsupported") {
+                validateLocalImageProfileProductOptions(
+                    qwenProfile,
+                    LocalImageGenerationOptions(taskMode = LocalImageTaskMode.IMG2IMG)
+                )
+            }
+        }
+
         val stableFlow = resolvedProfile(
             recommendationId = "z_image_turbo_q4",
             runtime = LocalImageRuntime.STABLE_DIFFUSION_CPP,
@@ -1160,6 +1186,29 @@ class LocalImageInputContractTest {
         assertInvalid {
             verifyAndSanitizeStableDiffusionProductInput(shortDecode, options)
         }
+    }
+
+    @Test
+    fun `qwen21 default VAE tiling aligns native params and verification options`() {
+        val baseOptions = LocalImageGenerationOptions(batchCount = 1)
+        val params = JSONObject()
+        val verificationOptions = applyDefaultQwen21VaeTilingIfAbsent(
+            options = baseOptions,
+            params = params,
+            variant = ImageModelVariant.QWEN_IMAGE_21
+        )
+
+        val injected = params.getJSONObject("vaeTiling")
+        assertEquals(256, injected.getInt("tileSize"))
+        assertEquals(0.25, injected.getDouble("overlap"), 1.0e-9)
+        assertEquals(QWEN_IMAGE_21_DEFAULT_VAE_TILING, verificationOptions.vaeTiling)
+
+        val nativeEffective = nativeInputEvidence(verificationOptions)
+        val result = JSONObject(nativeEffective.toString())
+            .put("nativeEffective", nativeEffective)
+        val audit = verifyAndSanitizeStableDiffusionProductInput(result, verificationOptions)
+        assertTrue(audit.getJSONObject("vaeTiling").getBoolean("enabled"))
+        assertInvalid { verifyAndSanitizeStableDiffusionProductInput(result, baseOptions) }
     }
 
     @Test

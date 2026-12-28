@@ -37,6 +37,10 @@ internal class ImagesWorkspaceOverlayBindings(
     val onDeleteImageTextualInversion: (String) -> Unit,
     val onSelectImageUpscaler: (String) -> Unit,
     val onDownloadRecommendedUpscaler: (String) -> Unit = {},
+    val onDownloadOfficialViggleLora: () -> Unit = {},
+    val onDownloadOfficialLightX2vLora: (String) -> Unit = {},
+    val onDownloadQwenEditPack: (String) -> Unit = {},
+    val onDownloadQwenWeightVariant: (String, String) -> Unit = { _, _ -> },
     val onDeleteImageUpscaler: (String) -> Unit,
     val onUpscaleImageAsset: (String, Int) -> Unit,
     val onUpscaleExternalPhoto: (String, Int) -> Unit = { _, _ -> },
@@ -92,6 +96,8 @@ internal class ImagesWorkspaceOverlayBindings(
     imageReferenceUrisJsonVar: ImagesWorkspaceBoundVar<String>,
     imageIncreaseRefIndexVar: ImagesWorkspaceBoundVar<Boolean>,
     imageUseConvRotWeightVar: ImagesWorkspaceBoundVar<Boolean?>,
+    imageQwenWeightVariantVar: ImagesWorkspaceBoundVar<String?>,
+    imageQwenBackendModeVar: ImagesWorkspaceBoundVar<String>,
     imageInputDimensionsUriVar: ImagesWorkspaceBoundVar<String?>,
     imageInputSourceWidthVar: ImagesWorkspaceBoundVar<Int>,
     imageInputSourceHeightVar: ImagesWorkspaceBoundVar<Int>,
@@ -171,6 +177,8 @@ internal class ImagesWorkspaceOverlayBindings(
     var imageReferenceUrisJson by imageReferenceUrisJsonVar
     var imageIncreaseRefIndex by imageIncreaseRefIndexVar
     var imageUseConvRotWeight by imageUseConvRotWeightVar
+    var imageQwenWeightVariant by imageQwenWeightVariantVar
+    var imageQwenBackendMode by imageQwenBackendModeVar
     var imageInputDimensionsUri by imageInputDimensionsUriVar
     var imageInputSourceWidth by imageInputSourceWidthVar
     var imageInputSourceHeight by imageInputSourceHeightVar

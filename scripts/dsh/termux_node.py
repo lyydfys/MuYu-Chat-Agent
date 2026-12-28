@@ -78,7 +78,19 @@ def build(base, debs, out):
 def verify(apk):
     lock = json.loads((ROOT / "payload-lock.json").read_text(encoding="utf-8-sig"))
     with zipfile.ZipFile(apk) as app:
-        raw = app.read("assets/dsh/payload.zip")
+        if "assets/dsh/payload.zip" in app.namelist():
+            raw = app.read("assets/dsh/payload.zip")
+        else:
+            # Verify the exact sidecar against BOTH the APK manifest and the existing payload lock.
+            assets = ROOT.parents[1] / "core/dsh-runtime/src/main/assets"
+            if app.read("assets/dsh-release.der") != (assets / "dsh-release.der").read_bytes():
+                raise ValueError("Component trust anchor mismatch")
+            legacy = app.read("assets/dsh-legacy/v070.json")
+            if sha(legacy) != "fdd9369e57af09942bad9f68d014e8da1b53222b70092e6235ec7ea6889421cc":
+                raise ValueError("Unexpected v0.7.0 migration manifest")
+            if json.loads(legacy)["node"]["sha256"] != sha(app.read("lib/arm64-v8a/libdshnode.so")):
+                raise ValueError("Revalidate DSH migration before replacing Node")
+            raw = (assets / "dsh/payload.zip").read_bytes()
         manifest = json.loads(app.read("assets/dsh/MANIFEST.json"))
         node = app.read("lib/arm64-v8a/libdshnode.so")
     if sha(raw) != lock["payloadSha256"] or sha(raw) != manifest["archive"]["sha256"]:

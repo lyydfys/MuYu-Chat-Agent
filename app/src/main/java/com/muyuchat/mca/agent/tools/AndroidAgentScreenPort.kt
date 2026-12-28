@@ -120,27 +120,402 @@ class AndroidAgentScreenPort internal constructor(
      *
      * 只读动作（`read` / `screenshot`）永远不受影响：看屏幕不会和用户抢操作。
      */
-    private val userTakeoverActive: () -> Boolean = { false }
+    private val userTakeoverActive: () -> Boolean = { false },
+    /**
+     * Optional injected candidate resolver seam (e.g. wired to `AgentKernelOperators` by the
+     * composition root) so this port never depends directly on `agent/kernel`.
+     * Defaults to [AgentScreenTargetResolver.disambiguate].
+     */
+    private val guiCandidatesResolver: ((
+        generation: Long,
+        target: ScreenTarget,
+        nodes: List<com.muyuchat.core.dsh.a11y.policy.A11yNode>
+    ) -> List<ScreenCandidate>)? = null,
+    /**
+     * Optional injected page-diff verifier seam (e.g. wired to `AgentKernelOperators` by the
+     * composition root). Defaults to [AgentScreenPageTracker.verifyAction].
+     */
+    private val pageDiffVerifier: ((
+        before: ScreenPageSnapshot,
+        after: ScreenPageSnapshot,
+        condition: ScreenActionCondition,
+        preserveTimeAndNumbers: Boolean
+    ) -> ActionVerification)? = null,
+    /** Provides the display id recorded in per-session [ScreenPageSnapshot] instances. */
+    private val displayIdProvider: () -> Int = { 0 },
+    /** Per-session tracker factory; never shared globally across unrelated tasks. */
+    private val trackerFactory: () -> AgentScreenPageTracker = { AgentScreenPageTracker() },
+    /**
+     * When true, legacy [act] calls also capture before/after snapshots and run the page tracker.
+     * Defaults to false so bare [act] callers (and existing hit-without-dump tests) do not pay
+     * for an extra tree dump; [actInSession] always tracks transitions.
+     */
+    private val trackPageTransitions: Boolean = false,
+    /**
+     * Optional injected page-differ seam used for duplicate-observation compression and page
+     * transition diffing. Defaults to [AgentScreenPageTracker.diff].
+     */
+    private val pageDiffer: ((
+        before: ScreenPageSnapshot,
+        after: ScreenPageSnapshot,
+        preserveTimeAndNumbers: Boolean
+    ) -> ScreenPageDiffResult)? = null,
+    /**
+     * Optional bounded post-action poll policy for transition settling. Defaults to [PostActionWaitPolicy.NONE]
+     * so deterministic unit tests do not trigger extra tree dumps; production hosts can enable
+     * [PostActionWaitPolicy.BOUNDED_DEFAULT].
+     */
+    private val postActionWaitPolicy: PostActionWaitPolicy = PostActionWaitPolicy.NONE,
+    /**
+     * Optional event-driven page-change waiter (wired to `DshA11yController.awaitPageChange` in
+     * production). When supplied, [captureAfterSnapshot] waits for real accessibility events
+     * before falling back to bounded polling.
+     */
+    private val pageChangeWaiter: (suspend (
+        afterPackage: String,
+        afterWindowId: Int,
+        timeoutMillis: Long
+    ) -> Boolean)? = null
 ) : AgentScreenPort {
 
-    override suspend fun act(action: AgentScreenAction): AgentScreenOutcome {
-        // 只读动作永远放行；改屏动作在用户自己操作时拒绝。
-        // 这是**拒绝**而非暂停：把"现在不能动手"告诉模型，由它决定等待/改用只读/提问。
+    private val sessionTrackers = java.util.concurrent.ConcurrentHashMap<String, AgentScreenPageTracker>()
+    private val sessionSnapshots = java.util.concurrent.ConcurrentHashMap<String, ArrayDeque<ScreenPageSnapshot>>()
+    private val lastGuiResults = java.util.concurrent.ConcurrentHashMap<String, GuiOutcomeMeta>()
+
+    /** Returns the most recent structured GUI outcome recorded for [sessionKey], if any. */
+    fun lastGuiResult(sessionKey: String): GuiOutcomeMeta? = lastGuiResults[sessionKey]
+
+    /** Returns the latest captured [ScreenPageSnapshot] for [sessionKey], if any. */
+    internal fun latestGuiSnapshot(sessionKey: String): ScreenPageSnapshot? = latestSnapshot(sessionKey)
+
+    internal fun snapshotHistorySize(sessionKey: String): Int {
+        val history = sessionSnapshots[sessionKey] ?: return 0
+        return synchronized(history) { history.size }
+    }
+
+    override fun closeSession(sessionKey: String) {
+        sessionTrackers.remove(sessionKey)?.clear()
+        sessionSnapshots.remove(sessionKey)
+        lastGuiResults.remove(sessionKey)
+    }
+
+    fun close() {
+        val keys = (sessionTrackers.keys + sessionSnapshots.keys + lastGuiResults.keys).distinct()
+        keys.forEach(::closeSession)
+    }
+
+    private fun pushSnapshot(sessionKey: String, snapshot: ScreenPageSnapshot) {
+        val history = sessionSnapshots.computeIfAbsent(sessionKey) { ArrayDeque() }
+        synchronized(history) {
+            while (history.size >= MAX_SESSION_SNAPSHOT_HISTORY) {
+                history.removeFirst()
+            }
+            history.addLast(snapshot)
+        }
+    }
+
+    private fun latestSnapshot(sessionKey: String): ScreenPageSnapshot? {
+        val history = sessionSnapshots[sessionKey] ?: return null
+        return synchronized(history) { history.lastOrNull() }
+    }
+
+    override suspend fun act(action: AgentScreenAction): AgentScreenOutcome =
+        executeAction(
+            sessionKey = DEFAULT_LOCAL_SESSION_KEY,
+            action = action,
+            trackTransition = trackPageTransitions,
+            expectedCondition = null,
+            isSideEffecting = false,
+            goal = ""
+        )
+
+    override suspend fun actInSession(
+        sessionKey: String,
+        action: AgentScreenAction,
+        expectedCondition: ScreenActionCondition?,
+        isSideEffecting: Boolean,
+        goal: String
+    ): AgentScreenOutcome = executeAction(
+        sessionKey = sessionKey.ifBlank { DEFAULT_LOCAL_SESSION_KEY },
+        action = action,
+        trackTransition = true,
+        expectedCondition = expectedCondition,
+        isSideEffecting = isSideEffecting,
+        goal = goal
+    )
+
+    private suspend fun executeAction(
+        sessionKey: String,
+        action: AgentScreenAction,
+        trackTransition: Boolean,
+        expectedCondition: ScreenActionCondition?,
+        isSideEffecting: Boolean,
+        goal: String
+    ): AgentScreenOutcome {
+        // Read-only actions and explicit app launches always proceed: sending "open settings" in
+        // chat produces content-change events right before LaunchApp runs, so blocking LaunchApp
+        // on the takeover heuristic would falsely reject user-requested launches.
         if (action.changesScreen() && userTakeoverActive()) {
-            return AgentScreenOutcome.Failed(USER_TAKEOVER_REFUSAL)
+            if (action !is AgentScreenAction.LaunchApp) {
+                if (trackTransition) {
+                    val sig = latestSnapshot(sessionKey)
+                        ?.let { AgentScreenPageTracker.pageSignature(it, preserveTimeAndNumbers = false) }
+                        .orEmpty()
+                    lastGuiResults[sessionKey] = GuiOutcomeMeta(
+                        outcome = GuiActionOutcome.TAKEOVER_REQUIRED,
+                        directive = RecoveryDirective.USER_TAKEOVER,
+                        noProgressCount = 0,
+                        cycleDetected = false,
+                        pageChanged = false,
+                        pageSignature = sig,
+                        evidenceIndices = emptyList(),
+                        reason = "user_takeover_active"
+                    )
+                }
+                return AgentScreenOutcome.Failed(USER_TAKEOVER_REFUSAL)
+            }
         }
         val engine = engineProvider()
-        return when (action) {
-            AgentScreenAction.ReadScreen -> readScreen(engine, withImage = false)
-            AgentScreenAction.ReadScreenshot -> readScreen(engine, withImage = true)
-            is AgentScreenAction.Tap -> tap(engine, action)
+        val beforeSnapshot = if (trackTransition && action.changesScreen()) {
+            latestSnapshot(sessionKey) ?: captureSnapshot(engine, sessionKey)?.also {
+                pushSnapshot(sessionKey, it)
+            }
+        } else {
+            null
+        }
+        val outcome = when (action) {
+            AgentScreenAction.ReadScreen -> readScreen(
+                engine,
+                withImage = false,
+                sessionKey = sessionKey,
+                recordSnapshot = trackTransition,
+                goal = goal
+            )
+            AgentScreenAction.ReadScreenshot -> readScreen(
+                engine,
+                withImage = true,
+                sessionKey = sessionKey,
+                recordSnapshot = trackTransition,
+                goal = goal
+            )
+            is AgentScreenAction.Tap -> tap(engine, action, sessionKey = sessionKey, recordSnapshot = trackTransition)
             is AgentScreenAction.InputText -> inputText(engine, action.text)
-            is AgentScreenAction.Scroll -> scroll(engine, action)
+            is AgentScreenAction.Scroll -> scroll(engine, action, beforeSnapshot ?: latestSnapshot(sessionKey))
             AgentScreenAction.GlobalBack -> globalAction(engine, A11yCommand.Back, "back")
             AgentScreenAction.GlobalHome -> globalAction(engine, A11yCommand.Home, "home")
             is AgentScreenAction.LaunchApp -> launchApp(action.target)
             is AgentScreenAction.Rejected -> AgentScreenOutcome.Failed(action.reason)
         }
+        if (!trackTransition || !action.changesScreen() || outcome !is AgentScreenOutcome.Observed) {
+            return outcome
+        }
+        if (beforeSnapshot == null || outcome.skipTransitionTracking) {
+            return outcome
+        }
+        val afterSnapshot = captureAfterSnapshot(
+            engine = engine,
+            sessionKey = sessionKey,
+            beforeSnapshot = beforeSnapshot,
+            action = action,
+            expectedCondition = expectedCondition,
+            goal = goal
+        )
+        if (afterSnapshot != null) {
+            pushSnapshot(sessionKey, afterSnapshot)
+        } else if (!isSideEffecting) {
+            val staleSig = AgentScreenPageTracker.pageSignature(
+                beforeSnapshot,
+                AgentScreenPageTracker.goalReferencesTimeOrNumber(goal)
+            )
+            val staleMeta = GuiOutcomeMeta(
+                outcome = GuiActionOutcome.STALE_SCREEN,
+                directive = RecoveryDirective.CONTINUE,
+                noProgressCount = 0,
+                cycleDetected = false,
+                pageChanged = false,
+                pageSignature = staleSig,
+                evidenceIndices = emptyList(),
+                reason = "after_snapshot_unavailable"
+            )
+            lastGuiResults[sessionKey] = staleMeta
+            return outcome.copy(guiMeta = staleMeta)
+        }
+        val effectiveAfter = afterSnapshot ?: ScreenPageSnapshot(
+            displayId = beforeSnapshot.displayId,
+            sessionKey = sessionKey,
+            packageName = "",
+            generation = beforeSnapshot.generation + 1L,
+            nodes = emptyList()
+        )
+        val condition = expectedCondition ?: defaultConditionFor(action)
+        val preserve = AgentScreenPageTracker.goalReferencesTimeOrNumber(goal)
+        val customDiff = pageDiffer?.invoke(beforeSnapshot, effectiveAfter, preserve)
+        val launchNameUnchanged = action is AgentScreenAction.LaunchApp &&
+            condition is ScreenActionCondition.PageChanged &&
+            condition.targetText.isNullOrBlank() &&
+            beforeSnapshot.packageName.isNotBlank() &&
+            effectiveAfter.packageName.isNotBlank() &&
+            effectiveAfter.packageName == beforeSnapshot.packageName &&
+            !AgentScreenPageTracker.containsTargetText(effectiveAfter.nodes, action.target)
+        val customPageDiffVerifier: ((
+            ScreenPageSnapshot,
+            ScreenPageSnapshot,
+            ScreenActionCondition,
+            Boolean
+        ) -> ActionVerification)? = if (launchNameUnchanged) {
+            { _, _, _, _ ->
+                ActionVerification(
+                    status = ActionVerificationStatus.NOT_SATISFIED,
+                    evidenceIndices = emptyList(),
+                    reason = "launch_did_not_change_foreground",
+                    pageChanged = (customDiff as? ScreenPageDiffResult.Diff)?.pageChanged ?: false
+                )
+            }
+        } else if (
+            customDiff != null &&
+            condition is ScreenActionCondition.PageChanged &&
+            condition.targetText.isNullOrBlank()
+        ) {
+            { _, after, _, _ ->
+                when (customDiff) {
+                    is ScreenPageDiffResult.SessionMismatch -> ActionVerification(
+                        status = ActionVerificationStatus.UNKNOWN,
+                        evidenceIndices = emptyList(),
+                        reason = "session_mismatch",
+                        pageChanged = false
+                    )
+                    is ScreenPageDiffResult.Diff -> when {
+                        after.nodes.isEmpty() -> ActionVerification(
+                            status = ActionVerificationStatus.UNKNOWN,
+                            evidenceIndices = emptyList(),
+                            reason = "empty_after_snapshot",
+                            pageChanged = customDiff.pageChanged
+                        )
+                        customDiff.pageChanged -> ActionVerification(
+                            status = ActionVerificationStatus.SATISFIED,
+                            evidenceIndices = (customDiff.changedIndices + customDiff.addedIndices)
+                                .distinct()
+                                .sorted()
+                                .take(AgentScreenTargetResolver.MAX_CANDIDATES),
+                            reason = "page_changed",
+                            pageChanged = true
+                        )
+                        else -> ActionVerification(
+                            status = ActionVerificationStatus.NOT_SATISFIED,
+                            evidenceIndices = emptyList(),
+                            reason = "page_unchanged",
+                            pageChanged = false
+                        )
+                    }
+                }
+            }
+        } else {
+            null
+        }
+        val effectiveVerifier = pageDiffVerifier ?: customPageDiffVerifier
+        val recorded = trackerFor(sessionKey).recordStep(
+            targetKey = targetKeyFor(action),
+            actionKey = actionKeyFor(action),
+            before = beforeSnapshot,
+            after = effectiveAfter,
+            condition = condition,
+            goal = goal,
+            isSideEffecting = isSideEffecting,
+            verifyActionFn = effectiveVerifier
+        )
+        val effectivePageSig = (customDiff as? ScreenPageDiffResult.Diff)?.afterSignature ?: recorded.afterSignature
+        val meta = GuiOutcomeMeta(
+            outcome = classifyOutcome(recorded, isSideEffecting),
+            directive = recorded.directive,
+            noProgressCount = recorded.noProgressCount,
+            cycleDetected = recorded.cycleDetected,
+            pageChanged = recorded.verification.pageChanged,
+            pageSignature = effectivePageSig,
+            evidenceIndices = recorded.verification.evidenceIndices,
+            reason = recorded.verification.reason
+        )
+        lastGuiResults[sessionKey] = meta
+        return outcome.copy(
+            text = outcome.text + formatStepOutcomeNote(recorded),
+            guiMeta = meta
+        )
+    }
+
+    private fun trackerFor(sessionKey: String): AgentScreenPageTracker =
+        sessionTrackers.computeIfAbsent(sessionKey) { trackerFactory() }
+
+    private suspend fun captureAfterSnapshot(
+        engine: AgentScreenEngine,
+        sessionKey: String,
+        beforeSnapshot: ScreenPageSnapshot,
+        action: AgentScreenAction,
+        expectedCondition: ScreenActionCondition?,
+        goal: String
+    ): ScreenPageSnapshot? {
+        if (pageChangeWaiter != null) {
+            pageChangeWaiter.invoke(beforeSnapshot.packageName, beforeSnapshot.windowId, 900L)
+        }
+        val intervals = postActionWaitPolicy.pollIntervalsMillis
+        val effectiveIntervals = when {
+            intervals.isEmpty() -> emptyList()
+            action is AgentScreenAction.LaunchApp -> listOf(200L, 350L, 500L, 700L)
+            pageChangeWaiter != null -> intervals.take(2)
+            else -> intervals
+        }
+        var first = captureSnapshot(engine, sessionKey)
+        if (first == null) {
+            for (waitMs in effectiveIntervals) {
+                kotlinx.coroutines.delay(waitMs)
+                first = captureSnapshot(engine, sessionKey)
+                if (first != null) break
+            }
+        }
+        var latest: ScreenPageSnapshot = first ?: return null
+        if (intervals.isEmpty()) return latest
+        val preserve = AgentScreenPageTracker.goalReferencesTimeOrNumber(goal)
+        val condition = expectedCondition ?: defaultConditionFor(action)
+        val beforeSig = AgentScreenPageTracker.pageSignature(beforeSnapshot, preserve)
+        for (waitMs in effectiveIntervals) {
+            val settled = when (condition) {
+                is ScreenActionCondition.AppForeground ->
+                    latest.packageName == condition.packageName.trim()
+                else ->
+                    latest.packageName != beforeSnapshot.packageName ||
+                        AgentScreenPageTracker.pageSignature(latest, preserve) != beforeSig
+            }
+            if (settled) return latest
+            kotlinx.coroutines.delay(waitMs)
+            latest = captureSnapshot(engine, sessionKey) ?: return latest
+        }
+        return latest
+    }
+
+    private suspend fun captureSnapshot(
+        engine: AgentScreenEngine,
+        sessionKey: String
+    ): ScreenPageSnapshot? {
+        val dump = engine.execute(A11yCommand.Dump) as? A11yOutcome.Dump ?: return null
+        return toPageSnapshot(dump.snapshot, sessionKey)
+    }
+
+    private fun toPageSnapshot(
+        snapshot: A11yTreeSnapshot,
+        sessionKey: String
+    ): ScreenPageSnapshot {
+        val providerDisplayId = displayIdProvider()
+        val resolvedDisplayId = if (providerDisplayId != 0) {
+            providerDisplayId
+        } else {
+            snapshot.nodes.firstOrNull { it.displayId > 0 }?.displayId ?: 0
+        }
+        return ScreenPageSnapshot(
+            displayId = resolvedDisplayId,
+            sessionKey = sessionKey,
+            packageName = snapshot.packageName,
+            generation = snapshot.generation,
+            nodes = snapshot.nodes,
+            windowId = snapshot.windowId
+        )
     }
 
     /**
@@ -156,12 +531,71 @@ class AndroidAgentScreenPort internal constructor(
      */
     private suspend fun readScreen(
         engine: AgentScreenEngine,
-        withImage: Boolean
+        withImage: Boolean,
+        sessionKey: String = DEFAULT_LOCAL_SESSION_KEY,
+        recordSnapshot: Boolean = false,
+        goal: String = ""
     ): AgentScreenOutcome {
         var text: String? = null
         var treeFailure: String? = null
+        var readMeta: GuiOutcomeMeta? = null
+        var duplicateUnchanged = false
+        var capturedSnapshot: ScreenPageSnapshot? = null
         when (val outcome = engine.execute(A11yCommand.Dump)) {
-            is A11yOutcome.Dump -> text = snapshotParser(outcome.snapshot.nodes)
+            is A11yOutcome.Dump -> {
+                if (recordSnapshot) {
+                    val previous = latestSnapshot(sessionKey)
+                    val current = toPageSnapshot(outcome.snapshot, sessionKey)
+                    capturedSnapshot = current
+                    pushSnapshot(sessionKey, current)
+                    val preserve = AgentScreenPageTracker.goalReferencesTimeOrNumber(goal)
+                    val diffFn = pageDiffer ?: AgentScreenPageTracker::diff
+                    val meta = if (previous != null) {
+                        when (val diff = diffFn(previous, current, preserve)) {
+                            is ScreenPageDiffResult.Diff -> {
+                                duplicateUnchanged = !diff.pageChanged
+                                GuiOutcomeMeta(
+                                    outcome = GuiActionOutcome.SATISFIED,
+                                    directive = RecoveryDirective.CONTINUE,
+                                    noProgressCount = 0,
+                                    cycleDetected = false,
+                                    pageChanged = diff.pageChanged,
+                                    pageSignature = diff.afterSignature,
+                                    evidenceIndices = (diff.changedIndices + diff.addedIndices)
+                                        .distinct()
+                                        .sorted()
+                                        .take(AgentScreenTargetResolver.MAX_CANDIDATES),
+                                    reason = if (diff.pageChanged) "page_observed" else "duplicate_observation_unchanged"
+                                )
+                            }
+                            is ScreenPageDiffResult.SessionMismatch -> GuiOutcomeMeta(
+                                outcome = GuiActionOutcome.STALE_SCREEN,
+                                directive = RecoveryDirective.CONTINUE,
+                                noProgressCount = 0,
+                                cycleDetected = false,
+                                pageChanged = false,
+                                pageSignature = AgentScreenPageTracker.pageSignature(current, preserve),
+                                evidenceIndices = emptyList(),
+                                reason = "session_mismatch"
+                            )
+                        }
+                    } else {
+                        GuiOutcomeMeta(
+                            outcome = GuiActionOutcome.SATISFIED,
+                            directive = RecoveryDirective.CONTINUE,
+                            noProgressCount = 0,
+                            cycleDetected = false,
+                            pageChanged = true,
+                            pageSignature = AgentScreenPageTracker.pageSignature(current, preserve),
+                            evidenceIndices = emptyList(),
+                            reason = "page_observed"
+                        )
+                    }
+                    readMeta = meta
+                    lastGuiResults[sessionKey] = meta
+                }
+                text = snapshotParser(outcome.snapshot.nodes)
+            }
             is A11yOutcome.Rejected -> {
                 // A disabled service cannot capture either, so it is reported once, unchanged,
                 // instead of spending a second refused command.
@@ -210,8 +644,14 @@ class AndroidAgentScreenPort internal constructor(
             }
             // 空串不等于"读到了"：`Observed("")` 会把"什么都没看到"包装成一次成功的观测，
             // 让模型以为界面确实是空的。这与本文件既有的诚实降级口径相反。
-            return text?.takeIf { it.isNotBlank() }?.let { AgentScreenOutcome.Observed(it) }
-                ?: AgentScreenOutcome.Failed(treeFailure ?: "the accessibility engine returned no screen")
+            return text?.takeIf { it.isNotBlank() }?.let { raw ->
+                val formatted = if (duplicateUnchanged && readMeta != null) {
+                    compressDuplicateObservation(raw, capturedSnapshot, readMeta)
+                } else {
+                    raw
+                }
+                AgentScreenOutcome.Observed(formatted, guiMeta = readMeta)
+            } ?: AgentScreenOutcome.Failed(treeFailure ?: "the accessibility engine returned no screen")
         }
         // 模型看不见图时不必抓图：省下一次截图 IPC、一次 PNG 读取与一次 base64 编码，
         // 而且那条 data URL 只会白白吃掉一半工具结果预算（见 modelAcceptsImages 的说明）。
@@ -220,7 +660,8 @@ class AndroidAgentScreenPort internal constructor(
             return when {
                 textValue != null && textValue.isNotBlank() -> AgentScreenOutcome.Observed(
                     textValue + IMAGE_MODEL_UNAVAILABLE_NOTE,
-                    null
+                    null,
+                    guiMeta = readMeta
                 )
                 else -> AgentScreenOutcome.Failed(
                     listOfNotNull(
@@ -236,17 +677,19 @@ class AndroidAgentScreenPort internal constructor(
         val textValue = text?.takeIf { it.isNotBlank() }
         return when {
             textValue != null && image.dataUrl != null ->
-                AgentScreenOutcome.Observed(textValue, image.dataUrl)
+                AgentScreenOutcome.Observed(textValue, image.dataUrl, guiMeta = readMeta)
 
             textValue != null -> AgentScreenOutcome.Observed(
                 textValue + image.fallbackNote(),
-                null
+                null,
+                guiMeta = readMeta
             )
 
             image.dataUrl != null -> AgentScreenOutcome.Observed(
                 "The accessibility tree is not readable, so this observation is the image only." +
                     image.fallbackNote(includeText = false),
-                image.dataUrl
+                image.dataUrl,
+                guiMeta = readMeta
             )
 
             // Neither half produced anything: this is the only genuinely failed observation.
@@ -306,7 +749,9 @@ class AndroidAgentScreenPort internal constructor(
      */
     private suspend fun tap(
         engine: AgentScreenEngine,
-        action: AgentScreenAction.Tap
+        action: AgentScreenAction.Tap,
+        sessionKey: String = DEFAULT_LOCAL_SESSION_KEY,
+        recordSnapshot: Boolean = false
     ): AgentScreenOutcome {
         val hasText = action.text.isNotBlank()
         val hasPoint = action.x >= 0 && action.y >= 0
@@ -330,7 +775,7 @@ class AndroidAgentScreenPort internal constructor(
                 if (result.found || !hasText) {
                     tapResult(result)
                 } else {
-                    tapMissWithCandidates(engine, action.text, result)
+                    tapMissWithCandidates(engine, action.text, result, sessionKey, recordSnapshot)
                 }
             }
 
@@ -344,7 +789,7 @@ class AndroidAgentScreenPort internal constructor(
      *
      * The fallback is deliberately *observation-only*: nothing is tapped here. The tool may not
      * decide that a "close enough" control was the intended one — a wrong tap on a real phone is a
-     * side effect the user never approved — so the candidates go back to the model, which picks.
+     * side effect the user never approved — so the disambiguated outcome goes back to the model.
      *
      * A second tree capture is required rather than assumed: the tap outcome carries no nodes, and
      * a screen the engine cannot dump leaves nothing to rank, so the original failure stands.
@@ -352,26 +797,133 @@ class AndroidAgentScreenPort internal constructor(
     private suspend fun tapMissWithCandidates(
         engine: AgentScreenEngine,
         requestedText: String,
-        result: A11yTapResult
+        result: A11yTapResult,
+        sessionKey: String,
+        recordSnapshot: Boolean
     ): AgentScreenOutcome {
         val failure = result.error?.takeIf(String::isNotBlank)
             ?: "no clickable control matched the request"
-        val nodes = when (val dump = engine.execute(A11yCommand.Dump)) {
-            is A11yOutcome.Dump -> dump.snapshot.nodes
-            else -> return AgentScreenOutcome.Failed(failure)
+        val dump = engine.execute(A11yCommand.Dump) as? A11yOutcome.Dump
+            ?: return AgentScreenOutcome.Failed(failure)
+        val pageSnap = toPageSnapshot(dump.snapshot, sessionKey)
+        if (recordSnapshot) {
+            pushSnapshot(sessionKey, pageSnap)
         }
-        val candidates = AgentScreenTargetResolver.candidates(
-            ScreenTarget(byText = listOf(requestedText), byDescription = listOf(requestedText)),
-            nodes
-        )
-        if (candidates.isEmpty()) return AgentScreenOutcome.Failed(failure)
-        return AgentScreenOutcome.Observed(
-            buildString {
-                append("No exact control matched \"").append(requestedText).append("\" — ")
-                append("nothing was tapped. Choose one candidate index or tap its bounds.\n")
-                append(AgentScreenTargetResolver.describeCandidates(candidates))
+        val pageSig = AgentScreenPageTracker.pageSignature(pageSnap, preserveTimeAndNumbers = false)
+        val nodes = dump.snapshot.nodes
+        val target = ScreenTarget(byText = listOf(requestedText), byDescription = listOf(requestedText))
+        val customCandidates = guiCandidatesResolver?.invoke(dump.snapshot.generation, target, nodes)
+        val resolution = if (customCandidates != null) {
+            disambiguateCandidates(customCandidates)
+        } else {
+            AgentScreenTargetResolver.disambiguate(target, nodes)
+        }
+        return when (resolution) {
+            is TargetResolutionResult.Unique -> {
+                val meta = GuiOutcomeMeta(
+                    outcome = GuiActionOutcome.REPLAN_REQUIRED,
+                    directive = RecoveryDirective.SWITCH_STRATEGY,
+                    noProgressCount = 0,
+                    cycleDetected = false,
+                    pageChanged = false,
+                    pageSignature = pageSig,
+                    evidenceIndices = listOf(resolution.candidate.node.index),
+                    reason = "unique_candidate_observation_only"
+                )
+                if (recordSnapshot) lastGuiResults[sessionKey] = meta
+                AgentScreenOutcome.Observed(
+                    text = buildString {
+                        val candidate = resolution.candidate
+                        append("No exact control matched \"").append(requestedText).append("\" — ")
+                        append("nothing was tapped. Unique candidate found (index=")
+                        append(candidate.node.index)
+                        append(", match=").append(candidate.kind.name.lowercase())
+                        append('/').append(candidate.route.name.lowercase())
+                        append("); confirm or tap its index/bounds explicitly.\n")
+                        append(AgentScreenTargetResolver.describeCandidates(listOf(candidate)))
+                    },
+                    skipTransitionTracking = true,
+                    guiMeta = meta
+                )
             }
-        )
+
+            is TargetResolutionResult.Ambiguous -> {
+                val meta = GuiOutcomeMeta(
+                    outcome = GuiActionOutcome.TARGET_AMBIGUOUS,
+                    directive = RecoveryDirective.SWITCH_STRATEGY,
+                    noProgressCount = 0,
+                    cycleDetected = false,
+                    pageChanged = false,
+                    pageSignature = pageSig,
+                    evidenceIndices = resolution.candidates
+                        .map { it.node.index }
+                        .take(AgentScreenTargetResolver.MAX_CANDIDATES),
+                    reason = "target_ambiguous"
+                )
+                if (recordSnapshot) lastGuiResults[sessionKey] = meta
+                AgentScreenOutcome.Observed(
+                    text = buildString {
+                        append("No exact control matched \"").append(requestedText).append("\" — ")
+                        append("nothing was tapped. Multiple equivalent candidates matched (ambiguous conflict); ")
+                        append("choose one candidate index, tap its bounds explicitly, or ask the user to clarify.\n")
+                        append(AgentScreenTargetResolver.describeCandidates(resolution.candidates))
+                    },
+                    skipTransitionTracking = true,
+                    guiMeta = meta
+                )
+            }
+
+            is TargetResolutionResult.SensitiveFiltered -> {
+                if (recordSnapshot) {
+                    lastGuiResults[sessionKey] = GuiOutcomeMeta(
+                        outcome = GuiActionOutcome.TAKEOVER_REQUIRED,
+                        directive = RecoveryDirective.USER_TAKEOVER,
+                        noProgressCount = 0,
+                        cycleDetected = false,
+                        pageChanged = false,
+                        pageSignature = pageSig,
+                        evidenceIndices = emptyList(),
+                        reason = "sensitive_filtered"
+                    )
+                }
+                AgentScreenOutcome.Failed(
+                    "Target \"$requestedText\" matched ${resolution.filteredCount} redacted/password field(s) — " +
+                        "nothing was tapped. Sensitive credential fields are filtered; ask the user to take over."
+                )
+            }
+
+            TargetResolutionResult.NotFound -> AgentScreenOutcome.Failed(failure)
+        }
+    }
+
+    private fun disambiguateCandidates(raw: List<ScreenCandidate>): TargetResolutionResult {
+        if (raw.isEmpty()) return TargetResolutionResult.NotFound
+        var filteredCount = 0
+        val safe = ArrayList<ScreenCandidate>(raw.size)
+        for (candidate in raw) {
+            if (candidate.node.password || candidate.node.redacted) {
+                filteredCount += 1
+            } else {
+                safe += candidate
+            }
+        }
+        if (safe.isEmpty()) {
+            return if (filteredCount > 0) {
+                TargetResolutionResult.SensitiveFiltered(filteredCount)
+            } else {
+                TargetResolutionResult.NotFound
+            }
+        }
+        if (safe.size == 1) return TargetResolutionResult.Unique(safe[0])
+        val first = safe[0]
+        val second = safe[1]
+        val firstActionable = first.node.clickable || first.node.input
+        val secondActionable = second.node.clickable || second.node.input
+        return if (first.kind.ordinal > second.kind.ordinal || (firstActionable && !secondActionable)) {
+            TargetResolutionResult.Unique(first)
+        } else {
+            TargetResolutionResult.Ambiguous(safe.take(AgentScreenTargetResolver.MAX_CANDIDATES))
+        }
     }
 
     private fun tapResult(result: A11yTapResult): AgentScreenOutcome = when {
@@ -406,25 +958,61 @@ class AndroidAgentScreenPort internal constructor(
 
     private suspend fun scroll(
         engine: AgentScreenEngine,
-        action: AgentScreenAction.Scroll
+        action: AgentScreenAction.Scroll,
+        snapshot: ScreenPageSnapshot?
     ): AgentScreenOutcome {
-        // The tool's `forward` flag is "towards the end of the content", which is a downward scroll;
-        // `distance` has no a11y equivalent (the engine pages a scrollable node), so it is validated
-        // but never silently reinterpreted as a gesture length.
+        val direction = if (action.forward) A11yScrollDirection.DOWN else A11yScrollDirection.UP
+        val explicitBounds = action.targetBounds?.takeIf { it.w > 0 && it.h > 0 }
+        val needsAnalysis = explicitBounds == null &&
+            (action.regionHint != null || action.containerIndex != null || action.targetHints.isNotEmpty())
+        val effectiveSnapshot = when {
+            explicitBounds != null -> null
+            snapshot != null && snapshot.nodes.isNotEmpty() -> snapshot
+            needsAnalysis -> captureSnapshot(engine, DEFAULT_LOCAL_SESSION_KEY)
+            else -> null
+        }
+        val regionPlan = if (explicitBounds == null && effectiveSnapshot != null && effectiveSnapshot.nodes.isNotEmpty()) {
+            AgentScreenRegionAnalyzer.selectScrollTarget(
+                nodes = effectiveSnapshot.nodes,
+                forward = action.forward,
+                targetHints = action.targetHints,
+                regionHint = action.regionHint,
+                containerIndex = action.containerIndex
+            )
+        } else {
+            null
+        }
+        if (action.containerIndex != null && regionPlan != null && regionPlan.selected == null) {
+            return AgentScreenOutcome.Failed(
+                "requested scroll containerIndex ${action.containerIndex} was not found"
+            )
+        }
+        val selectedBounds = explicitBounds ?: regionPlan?.selected?.visibleBounds
+        val selectedRegion = regionPlan?.selected?.kind?.name?.lowercase()
         val command = A11yCommand.Scroll(
-            direction = if (action.forward) A11yScrollDirection.DOWN else A11yScrollDirection.UP
+            direction = direction,
+            targetBounds = selectedBounds
         )
         return when (val outcome = engine.execute(command)) {
-            is A11yOutcome.Scroll -> scrollResult(outcome.result, action.forward)
+            is A11yOutcome.Scroll -> scrollResult(outcome.result, action.forward, selectedRegion)
             is A11yOutcome.Rejected -> rejected(outcome.rejection)
             else -> AgentScreenOutcome.Failed("the scroll did not complete")
         }
     }
 
-    private fun scrollResult(result: A11yScrollResult, forward: Boolean): AgentScreenOutcome = when {
+    private fun scrollResult(
+        result: A11yScrollResult,
+        forward: Boolean,
+        regionLabel: String? = null
+    ): AgentScreenOutcome = when {
         result.error == null && result.method != "none" ->
             AgentScreenOutcome.Observed(
-                "Scrolled ${if (forward) "down" else "up"} via ${result.method}."
+                buildString {
+                    append("Scrolled ").append(if (forward) "down" else "up")
+                    append(" via ").append(result.method)
+                    if (!regionLabel.isNullOrBlank()) append(" [region=").append(regionLabel).append(']')
+                    append('.')
+                }
             )
 
         result.error == null -> AgentScreenOutcome.Failed("nothing on this screen can scroll")
@@ -490,11 +1078,29 @@ internal fun renderSnapshotText(
             .append(if (node.depth > 0) "  ".repeat(minOf(node.depth, 6)) else "")
             .append(text)
         val flags = buildList {
+            node.role?.takeIf { it.isNotBlank() }?.let { add("role=$it") }
             if (node.clickable) add("tap")
             if (node.input) add("input")
             if (node.scrollable) add("scroll")
-            if (node.checked) add("checked")
+            if (node.checkable == true) {
+                add(if (node.checked) "checked=true" else "checked=false")
+            } else if (node.checkable == null && node.checked) {
+                add("checked")
+            }
+            if (node.enabled == false) add("disabled")
             if (node.password) add("password")
+            if (!node.password && !node.redacted) {
+                node.stateDescription?.takeIf { it.isNotBlank() }?.let {
+                    add("state=${A11yTreePolicy.truncate(it.replace('\n', ' ').replace('\r', ' ')).take(32)}")
+                }
+                val cur = node.rangeCurrent
+                val min = node.rangeMin
+                val max = node.rangeMax
+                if (cur != null && min != null && max != null && cur.isFinite() && min.isFinite() && max.isFinite()) {
+                    add("range=$cur/$min..$max")
+                }
+            }
+            node.resourceId?.takeIf { it.isNotBlank() }?.let { add("id=$it") }
         }
         if (flags.isNotEmpty()) builder.append(" (").append(flags.joinToString(",")).append(')')
         lastPackageDepth = node.depth
@@ -586,6 +1192,94 @@ private fun AgentScreenAction.changesScreen(): Boolean = when (this) {
  * 英文而非本地化：这条字符串进入工具结果、成为**模型的输入**，语言必须稳定
  * （与 `AgentScreenPortPayloadLanguageTest` 的同一口径）。
  */
+private const val DEFAULT_LOCAL_SESSION_KEY: String = "__default__"
+internal const val MAX_SESSION_SNAPSHOT_HISTORY: Int = 8
+private const val DUPLICATE_COMPRESS_THRESHOLD_CHARS: Int = 400
+private const val DUPLICATE_PREVIEW_CHARS: Int = 240
+
+private fun compressDuplicateObservation(
+    rawText: String,
+    snapshot: ScreenPageSnapshot?,
+    meta: GuiOutcomeMeta
+): String {
+    val sig = meta.pageSignature
+    if (rawText.length <= DUPLICATE_COMPRESS_THRESHOLD_CHARS) {
+        return "$rawText\n[page_unchanged pageSignature=$sig]"
+    }
+    val pkg = snapshot?.packageName?.takeIf { it.isNotBlank() } ?: "unknown"
+    val nodeCount = snapshot?.nodes?.size ?: 0
+    val header = "[page_unchanged pageSignature=$sig package=$pkg nodes=$nodeCount] " +
+        "Screen matches previous read; reuse prior observation or take an action.\n"
+    val budget = (rawText.length - header.length - 3).coerceAtMost(DUPLICATE_PREVIEW_CHARS)
+    return if (budget > 0) {
+        header + rawText.take(budget) + "..."
+    } else {
+        header.trimEnd()
+    }
+}
+
+private fun defaultConditionFor(action: AgentScreenAction): ScreenActionCondition = when (action) {
+    is AgentScreenAction.InputText -> ScreenActionCondition.PageChanged()
+    is AgentScreenAction.LaunchApp -> {
+        val target = action.target.trim()
+        if (target.contains('.') && target.none(Char::isWhitespace)) {
+            ScreenActionCondition.AppForeground(target)
+        } else {
+            ScreenActionCondition.PageChanged()
+        }
+    }
+    else -> ScreenActionCondition.PageChanged()
+}
+
+private fun targetKeyFor(action: AgentScreenAction): String = when (action) {
+    is AgentScreenAction.Tap -> action.text.ifBlank { "${action.x},${action.y}" }
+    is AgentScreenAction.InputText -> "focused_input"
+    is AgentScreenAction.Scroll -> if (action.forward) "scroll_down" else "scroll_up"
+    AgentScreenAction.GlobalBack -> "system_back"
+    AgentScreenAction.GlobalHome -> "system_home"
+    is AgentScreenAction.LaunchApp -> action.target
+    else -> ""
+}
+
+private fun actionKeyFor(action: AgentScreenAction): String = when (action) {
+    is AgentScreenAction.Tap -> "tap"
+    is AgentScreenAction.InputText -> "input"
+    is AgentScreenAction.Scroll -> "scroll"
+    AgentScreenAction.GlobalBack -> "back"
+    AgentScreenAction.GlobalHome -> "home"
+    is AgentScreenAction.LaunchApp -> "launch"
+    else -> "other"
+}
+
+private fun formatStepOutcomeNote(outcome: RecordedStepOutcome): String = buildString {
+    append("\n[verification status=").append(outcome.verification.status.name)
+    append(" reason=").append(outcome.verification.reason)
+    append(" pageChanged=").append(outcome.verification.pageChanged)
+    if (outcome.cycleDetected) append(" cycle=ABA_DETECTED")
+    if (outcome.noProgressCount > 0) append(" noProgress=").append(outcome.noProgressCount)
+    append(" directive=").append(outcome.directive.name)
+    append(']')
+    when (outcome.directive) {
+        RecoveryDirective.CONTINUE -> Unit
+        RecoveryDirective.SWITCH_STRATEGY ->
+            append(" No meaningful progress or page cycle detected; switch strategy instead of repeating the same action.")
+        RecoveryDirective.USER_TAKEOVER ->
+            append(" Repeated failures without progress; stop retrying and ask the user to take over this step.")
+        RecoveryDirective.HALT_VERIFY_SIDE_EFFECT ->
+            append(" Side-effecting action outcome is UNKNOWN; halt immediately and ask the user to verify before retrying.")
+    }
+}
+
+/** Bounded cancellation-friendly post-action polling intervals for screen transitions. */
+data class PostActionWaitPolicy(
+    val pollIntervalsMillis: List<Long> = emptyList()
+) {
+    companion object {
+        val NONE: PostActionWaitPolicy = PostActionWaitPolicy(emptyList())
+        val BOUNDED_DEFAULT: PostActionWaitPolicy = PostActionWaitPolicy(listOf(40L, 80L, 120L, 160L))
+    }
+}
+
 private const val USER_TAKEOVER_REFUSAL: String =
     "The person is using the phone right now, so this action was not performed. " +
         "Wait for them to finish, or ask them to confirm, instead of repeating the same action."

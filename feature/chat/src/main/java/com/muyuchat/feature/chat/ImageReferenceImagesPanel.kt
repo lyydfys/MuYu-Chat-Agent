@@ -58,33 +58,40 @@ internal fun ImageReferenceImagesPanel(
     onPickImageRole: (String) -> Unit,
     onClearImageRole: (String) -> Unit,
     onIncreaseRefIndexChange: (Boolean) -> Unit,
+    maxReferenceCount: Int = MAX_IMAGE_EDIT_REFERENCE_COUNT,
+    showIncreaseRefIndex: Boolean = true,
+    titleOverride: String? = null,
+    slotLabelRes: Int = R.string.image_input_generation_panels_reference_image_slot_label,
+    slotHintOverride: String? = null,
+    slotNumberOffset: Int = 0,
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(
-            text = stringResource(R.string.image_input_generation_panels_reference_images_title),
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        val slotCount = (referenceImageUris.size + 1).coerceAtMost(MAX_IMAGE_EDIT_REFERENCE_COUNT)
+        if (slotHintOverride == null) {
+            Text(
+                text = titleOverride ?: stringResource(R.string.image_input_generation_panels_reference_images_title),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        val effectiveMaxSlots = maxReferenceCount.coerceIn(0, MAX_IMAGE_EDIT_REFERENCE_COUNT)
+        val slotCount = (referenceImageUris.size + 1).coerceAtMost(effectiveMaxSlots)
         for (slot in 0 until slotCount) {
             val uri = referenceImageUris.getOrNull(slot)
-            val label = stringResource(
-                R.string.image_input_generation_panels_reference_image_slot_label,
-                slot + 1,
-            )
+            val label = stringResource(slotLabelRes, slot + 1 + slotNumberOffset)
             ImageInputRoleRow(
                 label = label,
                 role = "ref_$slot",
                 uri = uri,
                 onPick = onPickImageRole,
                 onClear = onClearImageRole,
+                hint = slotHintOverride,
             )
         }
-        if (referenceImageUris.size >= 2) {
+        if (showIncreaseRefIndex && referenceImageUris.size >= 2) {
             McaChip(
                 selected = increaseRefIndex,
                 onClick = { onIncreaseRefIndexChange(!increaseRefIndex) },

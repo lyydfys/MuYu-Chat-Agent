@@ -13,6 +13,28 @@
         <!-- 外部特权服务：特权通道要走 rish，先得能"看见"这个包（Android 11+ 包可见性）。
              不声明时 PackageManager 查不到它，探测永远回答"未安装"。 -->
         <package android:name="moe.shizuku.privileged.api" />
+        <!-- Android 11+ 包可见性：Agent device.screen launch 需要按包名或桌面名称启动应用（如系统设置）。
+             仅声明 MAIN/LAUNCHER 入口和设置包，不申请 QUERY_ALL_PACKAGES。 -->
+        <package android:name="com.android.settings" />
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SET_ALARM" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SHOW_ALARMS" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SHOW_TIMERS" />
+        </intent>
+        <intent>
+            <action android:name="android.settings.MANAGE_APPLICATIONS_SETTINGS" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.POWER_USAGE_SUMMARY" />
+        </intent>
     </queries>
 
     <!-- 外部特权服务授权声明。

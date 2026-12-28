@@ -71,4 +71,80 @@ class AgentLiveRunActionsTest {
         assertFalse(agentLiveRunActions(AGENT_RUN_STATUS_PAUSED, running = false).showPause)
         assertFalse(agentLiveRunActions(AGENT_RUN_STATUS_PAUSED, running = true).showPause)
     }
+
+    @Test
+    fun `recoverable failed or paused runs surface recover action and mismatch flag`() {
+        assertTrue(isRecoverableReason("reason:RESOURCE_BUSY"))
+        assertTrue(isRecoverableReason("reason:INTERRUPTED"))
+        assertTrue(isRecoverableReason("reason:FOREGROUND_SERVICE_UNAVAILABLE"))
+        assertFalse(isRecoverableReason("reason:BUDGET_LIMIT"))
+        assertFalse(isRecoverableReason(""))
+
+        val recoverable = agentLiveRunActions(
+            statusToken = "FAILED",
+            running = false,
+            reasonLabel = "reason:INTERRUPTED",
+            hasSurfaceMismatch = true
+        )
+        assertTrue(recoverable.showRecover)
+        assertTrue(recoverable.showSurfaceMismatchActions)
+        assertFalse(recoverable.showStop)
+
+        val unrecoverable = agentLiveRunActions(
+            statusToken = "FAILED",
+            running = false,
+            reasonLabel = "reason:BUDGET_LIMIT",
+            hasSurfaceMismatch = false
+        )
+        assertFalse(unrecoverable.showRecover)
+        assertFalse(unrecoverable.showSurfaceMismatchActions)
+    }
+
+    @Test
+    fun `action debounce gate blocks duplicate taps while in flight or within cooldown`() {
+        val gate = AgentRunActionDebounceGate(debounceMillis = 600L)
+        assertTrue(gate.tryAcquire(AgentPendingRunAction.PAUSE, inFlight = false, nowMillis = 1_000L))
+        assertFalse(gate.tryAcquire(AgentPendingRunAction.PAUSE, inFlight = false, nowMillis = 1_200L))
+        assertFalse(gate.tryAcquire(AgentPendingRunAction.PAUSE, inFlight = true, nowMillis = 2_000L))
+        // Different control remains independent.
+        assertTrue(gate.tryAcquire(AgentPendingRunAction.STOP, inFlight = false, nowMillis = 1_100L))
+        assertTrue(gate.tryAcquire(AgentPendingRunAction.SWITCH_MAIN, inFlight = false, nowMillis = 1_150L))
+        assertFalse(gate.tryAcquire(AgentPendingRunAction.SWITCH_MAIN, inFlight = false, nowMillis = 1_400L))
+        assertTrue(gate.tryAcquire(AgentPendingRunAction.RETRY_VIRTUAL, inFlight = false, nowMillis = 1_150L))
+        assertFalse(gate.tryAcquire(AgentPendingRunAction.RETRY_VIRTUAL, inFlight = false, nowMillis = 1_500L))
+        // Allowed again after cooldown once not in flight.
+        assertTrue(gate.tryAcquire(AgentPendingRunAction.PAUSE, inFlight = false, nowMillis = 1_700L))
+        gate.reset(AgentPendingRunAction.PAUSE)
+        assertTrue(gate.tryAcquire(AgentPendingRunAction.PAUSE, inFlight = false, nowMillis = 1_750L))
+    }
+
+    @Test
+    fun `recover unapplied interjection button shows only for ineffective receipt with commandId and callback`() {
+        val ineffective = ChatAgentSteeringReceipt(runId = "r1", status = "INEFFECTIVE", commandId = "cmd-9")
+        val missingId = ChatAgentSteeringReceipt(runId = "r1", status = "INEFFECTIVE", commandId = "")
+        val applied = ChatAgentSteeringReceipt(runId = "r1", status = "APPLIED", commandId = "cmd-9")
+        assertTrue(shouldShowRecoverUnappliedInterjection(ineffective, hasCallback = true))
+        assertFalse(shouldShowRecoverUnappliedInterjection(ineffective, hasCallback = false))
+        assertFalse(shouldShowRecoverUnappliedInterjection(missingId, hasCallback = true))
+        assertFalse(shouldShowRecoverUnappliedInterjection(applied, hasCallback = true))
+        assertFalse(shouldShowRecoverUnappliedInterjection(null, hasCallback = true))
+    }
+
+    @Test
+    fun `queued interjection edit and retract allowed only while QUEUED and validates input`() {
+        assertTrue(canMutateQueuedInterjection("QUEUED"))
+        assertFalse(canMutateQueuedInterjection("CLAIMED"))
+        assertFalse(canMutateQueuedInterjection("INCLUDED"))
+        assertFalse(canMutateQueuedInterjection("WITHDRAWN"))
+        assertFalse(canMutateQueuedInterjection("REJECTED"))
+
+        assertTrue(validateQueuedInterjectionEdit("   ") is QueuedInterjectionEditValidation.Blank)
+        assertTrue(
+            validateQueuedInterjectionEdit("x".repeat(MAX_QUEUED_INTERJECTION_CHARS + 1)) is
+                QueuedInterjectionEditValidation.TooLong
+        )
+        val ok = validateQueuedInterjectionEdit("  stop and read battery  ")
+        assertTrue(ok is QueuedInterjectionEditValidation.Valid)
+        assertTrue((ok as QueuedInterjectionEditValidation.Valid).text == "stop and read battery")
+    }
 }

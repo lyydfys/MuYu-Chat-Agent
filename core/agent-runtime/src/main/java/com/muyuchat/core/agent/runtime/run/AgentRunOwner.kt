@@ -137,7 +137,31 @@ class AgentRunOwner(
      * 默认 1：单槽是 ADR 0002 的既有契约，改成集合（见 [AgentAdmissionPlanner]）后仍然保持这个默认值，
      * 只有显式配置才放开并发。放开时需要同时确认 per-run 的设备资源声明，否则两条 run 会抢同一块屏幕。
      */
-    internal val maxConcurrentRuns: Int = DEFAULT_MAX_CONCURRENT_RUNS
+    internal val maxConcurrentRuns: Int = DEFAULT_MAX_CONCURRENT_RUNS,
+    /**
+     * Interjection registry shared with the loop coordinator. Defaults to the process-wide global
+     * instance for backwards compatibility; tests and isolated owners inject their own instance.
+     */
+    internal val interjectionQueues: AgentInterjectionQueues = AgentInterjectionQueues.global,
+    /** Optional durable interjection persistence store (separate from or shared with queues). */
+    internal val interjectionPersistence: AgentInterjectionPersistence? = null,
+    /**
+     * Optional best-effort attempt-level model steering callback. Never cancels the whole run;
+     * called only when a fresh (non-duplicate) steering interjection arrives mid-attempt.
+     */
+    internal val interruptActiveModelAttempt: ((String) -> Boolean)? = null,
+    /** Optional listener invoked outside locks when a terminal close rejects unsettled entries. */
+    internal val onUnsettledInterjections: ((runId: String, closure: InterjectionTerminalClosure) -> Unit)? = null,
+    /**
+     * Optional attempt-scoped steering callback carrying exact `(taskId, runId, epoch, attemptId)`.
+     * When non-null, ONLY this callback is invoked and [interruptActiveModelAttempt] is skipped.
+     */
+    internal val interruptActiveModelAttemptTarget: ((SteeringInterruptTarget) -> Boolean)? = null,
+    /**
+     * Optional callback invoked strictly outside locks when claimed interjections are genuinely
+     * included in a completed model request.
+     */
+    internal val onInterjectionsApplied: ((runId: String, commandIds: List<String>, detail: String) -> Unit)? = null
 ) {
     init {
         require(stopJoinTimeoutMillis > 0L) { "stopJoinTimeoutMillis must be positive" }
@@ -164,6 +188,10 @@ class AgentRunOwner(
     internal val stopWaiters = HashMap<String, Job>()
     /** Last typed settlement received for a STOPPING run; diagnostics/tests, not a second writer. */
     internal val stopSettlements = java.util.concurrent.ConcurrentHashMap<String, AgentStopSettlementReceipt>()
+    internal val interjectionArbitrationLock = Any()
+    internal val unsettledClosures = LinkedHashMap<String, List<UnsettledInterjectionSnapshot>>()
+    internal val effectiveInterjectionPersistence: AgentInterjectionPersistence?
+        get() = interjectionPersistence ?: interjectionQueues.persistence
 
     /**
      * 正在执行的 run 集合，键是 runId。
@@ -322,22 +350,115 @@ class AgentRunOwner(
      * Buffers text the user typed while [runId] is running; the loop reads it at the next step
      * boundary ("interject, read before the next step").
      *
-     * Lives on the owner because it is the only object the UI/host holds for a live run: the queue
-     * itself is process-wide ([AgentInterjectionQueues.global]) so the loop coroutine can reach the
-     * same instance without widening every loop construction site.
+     * Lives on the owner because it is the only object the UI/host holds for a live run; the queue
+     * registry is injected through [interjectionQueues] and shared with the loop coordinator.
      *
      * Refused (returns false, nothing queued) when [runId] is not the run currently in the single
      * admission slot: text typed for a queued or already-finished run would be delivered to the wrong
      * turn. A false return value from an accepted-but-evicting enqueue is propagated as-is.
      */
-    fun enqueueInterjection(runId: String, text: String): Boolean {
-        if (activeRunIdValue != runId) return false
-        return AgentInterjectionQueues.global.enqueue(runId, text, clock.nowMillis())
-    }
+    fun enqueueInterjection(runId: String, text: String): Boolean =
+        enqueueInterjectionAtomic(runId, text)
+
+    /** Command-id deduplicated interjection offer gated atomically on the active execution slot. */
+    fun offerInterjection(runId: String, commandId: String, text: String): AgentInterjectionEnqueue? =
+        offerInterjectionAtomic(
+            runId = runId,
+            commandId = commandId,
+            text = text
+        )
+
+    /**
+     * Metadata-carrying deduplicated interjection offer arbitrated atomically against run closure.
+     *
+     * Note: [expectedRunRevision] is recorded on the receipt and persisted record as audit metadata;
+     * non-suspending live offers do not reject solely because intermediate journal events bumped the
+     * revision during a step (strict journal revision checks apply to serial retract/edit commands).
+     */
+    fun offerInterjection(
+        runId: String,
+        commandId: String,
+        text: String,
+        chatSessionId: String? = null,
+        taskId: String? = null,
+        expectedRunRevision: Long? = null
+    ): AgentInterjectionEnqueue? = offerInterjectionAtomic(
+        runId = runId,
+        commandId = commandId,
+        text = text,
+        chatSessionId = chatSessionId,
+        taskId = taskId,
+        expectedRunRevision = expectedRunRevision
+    )
+
+    /** Attempts to preempt the active model inference attempt for steering (epoch-isolated). */
+    fun requestSteeringInterrupt(runId: String, expectedEpoch: Long? = null): Boolean =
+        requestSteeringInterruptForActive(runId, expectedEpoch)
+
+    /** Unapplied (`QUEUED` or `CLAIMED`) records for [runId] recovered from durable persistence. */
+    fun recoverUnappliedInterjections(runId: String): List<PersistedInterjectionRecord> =
+        effectiveInterjectionPersistence?.listUnappliedForRun(runId).orEmpty()
+
+    /** Unapplied (`QUEUED` or `CLAIMED`) records for [taskId] recovered from durable persistence. */
+    fun unappliedInterjectionsForTask(taskId: String): List<PersistedInterjectionRecord> =
+        effectiveInterjectionPersistence?.listUnappliedForTask(taskId).orEmpty()
+
+    /**
+     * Marks unapplied records from a prior process as surfaced once so subsequent startup
+     * recoveries never re-surface or double-execute them.
+     *
+     * Callers should only pass ids classified as `SURFACE_TO_CHAT_UNAPPLIED` or
+     * `CANCELLED_DISPOSITION` by [AgentInterjectionRecoveryClassifier]; use
+     * [restoreRecoveredToQueue] for runnable runs and leave paused/waiting/review items intact.
+     */
+    fun markRecoveredSurfaced(runId: String, interjectionIds: Collection<String>): Int =
+        markRecoveredSurfacedInternal(runId, interjectionIds)
+
+    /**
+     * Idempotently restores recovered `QUEUED`/`CLAIMED` interjections for [runId] back into the
+     * live queue without duplicating `commandId`s or resurrecting terminal/closed records.
+     */
+    fun restoreRecoveredToQueue(
+        runId: String,
+        records: List<PersistedInterjectionRecord>
+    ): Int = restoreRecoveredToQueueInternal(runId, records)
+
+    /**
+     * Classifies [records] against [runState] via [AgentInterjectionRecoveryClassifier] and applies
+     * the safe cold-start action:
+     * - restores runnable/queued/interrupted records to the queue,
+     * - keeps paused/approval/user-answer/review records untouched durably,
+     * - marks only succeeded/cancelled records as surfaced so they are not re-surfaced.
+     */
+    fun applyRecoveryDisposition(
+        runId: String,
+        runState: AgentRunState?,
+        records: List<PersistedInterjectionRecord>
+    ): Int = applyRecoveryDispositionInternal(runId, runState, records)
+
+    /** Unsettled entries captured when [runId] closed for a terminal/stopped state. */
+    fun unsettledInterjectionsOnClose(runId: String): List<UnsettledInterjectionSnapshot> =
+        unsettledEntriesSnapshot(runId)
+
+    /** Read-only status query for one interjection inside [runId]. */
+    fun interjectionStatus(runId: String, interjectionId: String): InterjectionStatus? =
+        interjectionQueues.statusOf(runId, interjectionId)
+
+    /** Read-only count of queued undelivered interjections for [runId]. */
+    fun pendingInterjectionCount(runId: String): Int =
+        interjectionQueues.pendingCount(runId)
+
+    /** Read-only check for queued or claimed-but-unsettled interjections. */
+    fun hasUnappliedInterjections(runId: String): Boolean =
+        interjectionQueues.hasUnapplied(runId)
 
     /** Read-only view of the pending interjections for [runId]; never consumes them. */
     fun pendingInterjections(runId: String): List<String> =
-        AgentInterjectionQueues.global.pending(runId)
+        interjectionQueues.pending(runId)
+
+    /** Read-only view of queued/claimed interjection entries (ids, versions, statuses) for [runId]. */
+    fun pendingInterjectionEntries(runId: String): List<PendingInterjection> =
+        interjectionQueues.pendingEntries(runId)
 
     fun close() {
         synchronized(stopWaiters) {
@@ -375,7 +496,9 @@ internal data class ActiveExecution(
          * 按 run 记录而不是每次再查库：准入判断是每轮调度都要走的热路径，而绑定在 run 创建时
          * 就冻结了 —— 一个字段足够，也不引入第二次读取。
          */
-        val modelKey: AgentDeviceResourceLock.ResourceKey? = null
+        val modelKey: AgentDeviceResourceLock.ResourceKey? = null,
+        val revision: Long = 0L,
+        val taskId: String? = null
     )
 
 internal data class PendingApprovalExecution(

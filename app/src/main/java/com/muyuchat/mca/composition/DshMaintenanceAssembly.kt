@@ -127,11 +127,8 @@ private fun candidateRootHasLiveProcess(root: File): Boolean {
      * Managed repair inventory from the build's own payload manifest (bounded, hash-verified).
      * Parsed lazily: it must not run on a path that never performs maintenance.
      */
-    private val managedFiles: List<com.muyuchat.core.dsh.maintenance.DshManagedFile> by lazy(
-        LazyThreadSafetyMode.SYNCHRONIZED
-    ) {
+    private val managedFiles: List<com.muyuchat.core.dsh.maintenance.DshManagedFile> get() =
         DshPayloadCriticalFiles.parse(runCatching { payloadManifestJson() }.getOrNull())
-    }
 
     private val payloadRepairSource: DshPayloadRepairSource by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         DshPayloadRepairSource(payloadArchiveOpen, File(dataRoot, "maintenance/repair-source"))
@@ -355,7 +352,7 @@ private fun candidateRootHasLiveProcess(root: File): Boolean {
                     bridgeReady = bridgeReady()
                 )
             },
-            managedFiles = managedFiles,
+            managedInventory = { managedFiles },
             candidateLookup = { preparedCandidateLookup() },
             installedIdentity = {
                 com.muyuchat.core.dsh.maintenance.DshInstalledPayloadIdentity(
@@ -586,6 +583,23 @@ private fun candidateRootHasLiveProcess(root: File): Boolean {
             detail = "session-reader=${proof.detail}; credentials=" +
                 (if (credentialsPresent) "present" else "absent")
         )
+    }
+
+    /** Called only under withComponentLease and after a confirmed host stop. */
+    internal fun backupBeforeComponentSwitch() {
+        com.muyuchat.core.dsh.maintenance.DshComponentBackup.create(dataRoot)
+    }
+
+    internal suspend fun withComponentLease(action: suspend () -> Unit) {
+        val gen = generation.get()
+        val admission = gate.tryAcquire(DshMaintenanceLeaseKind.MAINTENANCE, gen)
+        check(admission is DshMaintenanceAdmission.Admitted) { "DSH 正在执行任务，请稍后重试" }
+        try {
+            check(activeTrial() == null) { "请先结束控制台试运行" }
+            action()
+        } finally {
+            gate.release(admission.lease.leaseId, gen)
+        }
     }
 
     private fun acquire(request: DshMaintenanceAdmissionRequest): DshMaintenanceAdmissionOutcome {

@@ -9,6 +9,7 @@ import com.muyuchat.core.agent.contract.CreateAgentTask
 import com.muyuchat.core.agent.contract.StartAgentRun
 import com.muyuchat.core.engine.ChatMessage
 import com.muyuchat.mca.agent.live.AgentLiveController
+import kotlinx.coroutines.flow.first
 import com.muyuchat.mca.agent.live.AgentLiveController.Steering
 
 /**
@@ -44,7 +45,8 @@ internal suspend fun MainViewModel.submitAgentTurn(
     unresolvedModelReason: String? = null,
     images: List<com.muyuchat.core.engine.ChatImageAttachment> = emptyList(),
     expectedRun: String?,
-    onTaskCreatedAccepted: (suspend () -> Unit)? = null
+    onTaskCreatedAccepted: (suspend () -> Unit)? = null,
+    onLocalL0Answer: (suspend (answer: String) -> Unit)? = null
 ): AgentTurnSubmission {
     val goal = input.trim()
     if (goal.isEmpty()) return AgentTurnSubmission(failure = null)
@@ -60,9 +62,107 @@ internal suspend fun MainViewModel.submitAgentTurn(
         Steering.STOPPING -> return AgentTurnSubmission("任务正在停止，请稍后重试。")
         Steering.FULL -> return AgentTurnSubmission("插话队列已满，请稍后重试。")
         Steering.INVALID -> return AgentTurnSubmission("插话内容不能为空或超过 2000 字。")
+        Steering.UNAVAILABLE -> return AgentTurnSubmission("插话通道暂不可用，请稍后重试。")
     }
 
+    // ISS-V26-18: PAUSED runs are removed from registeredTargets, so steerChat returns OTHER_CHAT.
+    // Route plain-text follow-ups in that session onto the paused run's durable interjection store
+    // instead of spawning a new RUNNING run that hides the Continue button.
+    if (images.isEmpty() && !sessionId.isNullOrBlank()) {
+        val pausedCandidateId = expectedRun
+            ?: liveAgentRunFor(sessionId)
+            ?: recoverLiveAgentRunFor(sessionId)
+        val pausedRun = pausedCandidateId?.let { runId ->
+            runCatching {
+                agentWorkspacePorts.runtime.queries.observeRun(runId).first()?.run
+            }.getOrNull()
+        }
+        if (pausedRun != null && pausedRun.state == com.muyuchat.core.agent.contract.AgentRunState.PAUSED) {
+            val cmdId = "paused-steer-$turnCommandNonce"
+            return when (
+                val enqueued = agentWorkspacePorts.runtime.offerPausedInterjection(
+                    runId = pausedRun.runId,
+                    commandId = cmdId,
+                    text = goal,
+                    chatSessionId = sessionId
+                )
+            ) {
+                is com.muyuchat.core.agent.runtime.run.AgentInterjectionEnqueue.Accepted -> {
+                    AgentLiveController.reportSteeringOutcome(
+                        runId = pausedRun.runId,
+                        commandId = cmdId,
+                        status = com.muyuchat.mca.agent.live.SteeringReceiptStatus.QUEUED,
+                        detail = "paused_queued"
+                    )
+                    onTaskCreatedAccepted?.invoke()
+                    AgentTurnSubmission()
+                }
+                is com.muyuchat.core.agent.runtime.run.AgentInterjectionEnqueue.Rejected -> {
+                    val msg = when (enqueued.reason) {
+                        com.muyuchat.core.agent.runtime.run.AgentInterjectionRejectionReason.QUEUE_FULL ->
+                            "插话队列已满，请稍后重试。"
+                        com.muyuchat.core.agent.runtime.run.AgentInterjectionRejectionReason.PERSISTENCE_FAILED ->
+                            "插话保存失败，请稍后重试。"
+                        else -> "已暂停任务暂时无法接收补充指令，请点击「继续」或「停止」。"
+                    }
+                    AgentTurnSubmission(failure = msg)
+                }
+            }
+        }
+    }
+
+    val routeStartNanos = System.nanoTime()
+    val surfacePref = if (com.muyuchat.mca.agent.live.AgentLiveConfig.settings.value.preferVirtualScreen) {
+        com.muyuchat.mca.agent.live.AgentExecutionSurfacePreference.VIRTUAL_SCREEN
+    } else {
+        com.muyuchat.mca.agent.live.AgentExecutionSurfacePreference.MAIN_SCREEN
+    }
+    val selectedTemplateId = runCatching { agentWorkspacePorts.selectedTemplateId() }.getOrNull()
+    val routeDecision = com.muyuchat.mca.agent.kernel.AgentKernelOperators.routeTask(
+        com.muyuchat.mca.agent.routing.AgentRouteInput(
+            goal = goal,
+            hasAttachments = images.isNotEmpty(),
+            isActiveInterjection = false,
+            hasPendingQuestion = false,
+            selectedTemplateId = selectedTemplateId,
+            explicitSurface = if (com.muyuchat.mca.agent.projection.AgentClockQuery.matches(goal)) {
+                null
+            } else if (surfacePref == com.muyuchat.mca.agent.live.AgentExecutionSurfacePreference.VIRTUAL_SCREEN) {
+                "virtual_screen"
+            } else {
+                "main_screen"
+            },
+            availableToolKeys = setOf("device.info", "device.status", "device.screen", "device.virtual_screen", "workspace.read_text", "workspace.list", "workspace.search_text"),
+            modelSupportsVision = binding != null && agentBindingAcceptsImages(binding),
+            offlineForced = binding != null && !binding.isCloud,
+            isCloud = binding != null && binding.isCloud
+        )
+    )
+    val routeMicros = (System.nanoTime() - routeStartNanos) / 1_000L
+    android.util.Log.i(
+        "MCA-ROUTE",
+        "tier=${routeDecision.tier} reason=${routeDecision.reason} clock=${routeDecision.clockMatched} latencyUs=$routeMicros"
+    )
+
     if (binding == null) {
+        if (images.isEmpty() && selectedTemplateId.isNullOrBlank() && onLocalL0Answer != null) {
+            val localPlan = com.muyuchat.mca.agent.routing.AgentDirectExecutionPlanner.plan(
+                goal = goal,
+                decision = routeDecision,
+                availableToolKeys = emptySet(),
+                hasAttachments = false,
+                selectedTemplateId = null
+            )
+            if (localPlan is com.muyuchat.mca.agent.routing.DirectExecutionPlan.LocalAnswer) {
+                android.util.Log.i(
+                    "MCA-ROUTE-DIRECT",
+                    "hit tier=L0 reason=${localPlan.reason} llm_calls=0 no_model=true"
+                )
+                onTaskCreatedAccepted?.invoke()
+                onLocalL0Answer.invoke(localPlan.answer)
+                return AgentTurnSubmission(failure = null, runId = null)
+            }
+        }
         return AgentTurnSubmission(
             failure = unresolvedModelReason
                 ?: ("请先选择一个可用于 Agent 的模型。" + NO_AGENT_MODEL_HINT)
@@ -115,7 +215,11 @@ internal suspend fun MainViewModel.submitAgentTurn(
             command = command,
             history = history,
             seedFileName = seedFileName,
-            localImages = temporary
+            localImages = temporary,
+            clockRouteMatched = routeDecision.tier == com.muyuchat.mca.agent.routing.RouteTier.L0_DETERMINISTIC &&
+                routeDecision.clockMatched,
+            routeDecision = routeDecision,
+            selectedTemplateId = selectedTemplateId
         )
     } finally {
         temporary.forEach { it.delete() }
@@ -136,6 +240,20 @@ internal suspend fun MainViewModel.submitAgentTurn(
         ?: return AgentTurnSubmission(
             failure = "Agent 任务已创建，但拿不到任务锚点，无法启动执行。"
         )
+    val templateSuggestion = when (selectedTemplateId) {
+        "BATTERY" -> com.muyuchat.mca.agent.live.AgentExecutionSurfacePreference.VIRTUAL_SCREEN
+        "PARCELS" -> com.muyuchat.mca.agent.live.AgentExecutionSurfacePreference.VIRTUAL_SCREEN
+        "FILES" -> null
+        else -> null
+    }
+    agentWorkspacePorts.runtime.freezeTaskPolicy(
+        taskId = receipt.taskId,
+        policy = com.muyuchat.mca.agent.live.AgentFastGuiPolicy.freezeForTask(
+            explicitUserChoice = surfacePref,
+            templateSuggestion = templateSuggestion,
+            frozenAtMillis = System.currentTimeMillis()
+        )
+    )
     onTaskCreatedAccepted?.invoke()
     return when (
         val started = agentWorkspacePorts.runtime.startRun(

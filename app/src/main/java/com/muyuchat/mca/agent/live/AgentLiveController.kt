@@ -2,7 +2,6 @@ package com.muyuchat.mca.agent.live
 
 import android.content.Context
 import android.provider.Settings
-import com.muyuchat.core.agent.runtime.run.AgentInterjectionQueues
 import com.muyuchat.mca.priv.McaPrivilegedChannelAccess
 import com.muyuchat.mca.priv.PrivProtocol
 import java.util.Base64
@@ -13,6 +12,62 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
+
+/**
+ * Typed gateway connecting [AgentLiveController] steering intents to the runtime owner
+ * (`AgentRunOwner.offerInterjection`), without coupling live UI state to global queues.
+ */
+internal fun interface AgentSteeringGateway {
+    fun offerSteering(
+        runId: String,
+        chatId: String?,
+        commandId: String,
+        text: String
+    ): AgentLiveController.Steering
+}
+
+/** Lightweight snapshot of one registered active run for multi-task switching. */
+internal data class RegisteredRunSummary(
+    val runId: String,
+    val chatId: String?,
+    val surfaceLabel: String,
+    val statusText: String,
+    val isFocused: Boolean,
+    val pending: Boolean,
+    val taskId: String? = null,
+    val epoch: Long? = null,
+    val revision: Long? = null,
+    val isQueued: Boolean = false
+)
+
+/** Real lifecycle status of the latest steering command for a run. */
+internal enum class SteeringReceiptStatus {
+    SUBMITTING,
+    ACCEPTED,
+    QUEUED,
+    CLAIMED,
+    INCLUDED,
+    APPLIED,
+    WITHDRAWN,
+    REJECTED,
+    INEFFECTIVE
+}
+
+/** Pending execution-surface mismatch requiring explicit user confirmation (never auto-downgraded). */
+internal data class SurfaceMismatchPrompt(
+    val runId: String,
+    val requestedSurface: String,
+    val reason: String,
+    val canOfferMainScreenSwitch: Boolean
+)
+
+internal data class SteeringReceipt(
+    val runId: String,
+    val commandId: String,
+    val status: SteeringReceiptStatus,
+    val detail: String = "",
+    val atMillis: Long = 0L
+)
 
 /** 主屏透明标注层绘制的瞬时高亮图形。 */
 internal sealed interface AgentLiveHighlight {
@@ -80,32 +135,66 @@ internal data class AgentLiveState(
     val isRunning: Boolean = false,
     val overlayVisible: Boolean = false,
     val statusText: String = "Agent 实时副驾就绪",
+    val activeSurfaceLabel: String = "",
     val activeHighlight: AgentLiveHighlight? = null,
     val virtualScreen: VirtualScreenLiveSession? = null,
     val pipExpanded: Boolean = false,
     val pipLarge: Boolean = false,
     val voiceListening: Boolean = false,
     val voicePartialText: String = "",
-    val lastSteeredText: String? = null
+    val lastSteeredText: String? = null,
+    val registeredRuns: List<RegisteredRunSummary> = emptyList(),
+    val steeringReceipt: SteeringReceipt? = null,
+    val surfaceMismatch: SurfaceMismatchPrompt? = null,
+    val taskGoal: String = "",
+    val activeApp: String = "",
+    val currentSubTask: String = "",
+    val waitingReason: String = ""
 )
 
 /**
  * 串联三阶段能力的进程内实时控制总线：
  * - Phase 1：主屏点击涟漪标注 + 悬浮状态/急停条 + 后台虚拟屏帧总线与小窗点击接管；
  * - Phase 2：Fast GUI 极速模式状态读取；
- * - Phase 3：实时语音插话直连 [AgentInterjectionQueues.global] 与口令急停。
+ * - Phase 3：实时语音插话经由 [AgentSteeringGateway] 交给运行 owner 排队，并支持口令急停。
  */
 internal object AgentLiveController {
     @Volatile private var overlayHost: AgentOverlayHost? = null
 
+    @Volatile private var steeringGateway: AgentSteeringGateway? = null
+
+    /** Optional non-PII `MCA-PAUSE-TIMING` sink for JVM tests; defaults to `android.util.Log.i`. */
+    @Volatile internal var pauseTimingSink: ((String) -> Unit)? = null
 
     private val highlightSeq = AtomicLong(1L)
+    private val steeringSeq = AtomicLong(1L)
 
     @Volatile
     private var appContext: Context? = null
 
-    private data class StopTarget(val id: String, val chatId: String?, val request: () -> Unit, val pending: Boolean = false)
-    private var target: StopTarget? = null
+    private data class StopTarget(
+        val id: String,
+        val chatId: String?,
+        val request: () -> Unit,
+        val pending: Boolean = false,
+        val surfaceLabel: String = "",
+        val statusText: String = "任务运行中",
+        val taskGoal: String = "",
+        val activeApp: String = "",
+        val currentSubTask: String = "",
+        val waitingReason: String = "",
+        val taskId: String? = null,
+        val epoch: Long? = null,
+        val revision: Long? = null,
+        val isQueued: Boolean = false
+    )
+    private val registeredTargets = LinkedHashMap<String, StopTarget>()
+    private val surfaceMismatches = LinkedHashMap<String, SurfaceMismatchPrompt>()
+    private var focusedRunId: String? = null
+    private var explicitlyFocused: Boolean = false
+
+    private val target: StopTarget?
+        get() = focusedRunId?.let { registeredTargets[it] }
 
     private val _state = MutableStateFlow(AgentLiveState())
     val state: StateFlow<AgentLiveState> = _state.asStateFlow()
@@ -117,72 +206,505 @@ internal object AgentLiveController {
         AgentLiveConfig.init(app)
     }
 
+    /** Wires the runtime-owned steering gateway (never reads global queues directly). */
+    fun setSteeringGateway(gateway: AgentSteeringGateway?) {
+        steeringGateway = gateway
+    }
+
     fun hasOverlayPermission(context: Context): Boolean =
         Settings.canDrawOverlays(context)
 
     @Synchronized
-    fun registerCancelHandler(runId: String, chatId: String? = null, onCancel: () -> Unit) {
-        if (target?.id == runId && target?.pending == true) return
-        target = StopTarget(runId, chatId, onCancel)
-        _state.update {
-            it.copy(activeRunId = runId, isRunning = true,
-                virtualScreen = it.virtualScreen?.takeIf { screen -> screen.sessionKey == runId },
-                pipExpanded = it.pipExpanded && it.virtualScreen?.sessionKey == runId,
-                statusText = if (it.activeRunId == runId) it.statusText else "任务运行中")
+    fun registerCancelHandler(
+        runId: String,
+        chatId: String? = null,
+        surfaceLabel: String = "",
+        taskId: String? = null,
+        epoch: Long? = null,
+        revision: Long? = null,
+        isQueued: Boolean = false,
+        statusText: String? = null,
+        onCancel: () -> Unit
+    ) {
+        val existing = registeredTargets[runId]
+        if (existing?.pending == true) return
+        // Ignore stale out-of-order observer callbacks carrying an older revision or trying to
+        // downgrade an already active run back to QUEUED.
+        if (existing != null && existing.revision != null && revision != null && revision < existing.revision) {
+            return
+        }
+        val effectiveQueued = if (existing != null && !existing.isQueued && isQueued) false else isQueued
+        val promotedFromQueued = existing?.isQueued == true && !effectiveQueued
+        val resolvedSurface = surfaceLabel.ifBlank { existing?.surfaceLabel.orEmpty() }
+        val resolvedStatus = when {
+            !statusText.isNullOrBlank() -> statusText
+            promotedFromQueued -> "任务运行中"
+            existing != null -> existing.statusText
+            effectiveQueued -> "排队中"
+            else -> "任务运行中"
+        }
+        val newTarget = StopTarget(
+            id = runId,
+            chatId = chatId,
+            request = onCancel,
+            pending = false,
+            surfaceLabel = resolvedSurface,
+            statusText = resolvedStatus,
+            taskGoal = existing?.taskGoal.orEmpty(),
+            activeApp = existing?.activeApp.orEmpty(),
+            currentSubTask = existing?.currentSubTask.orEmpty(),
+            waitingReason = existing?.waitingReason.orEmpty(),
+            taskId = taskId ?: existing?.taskId,
+            epoch = epoch ?: existing?.epoch,
+            revision = revision ?: existing?.revision,
+            isQueued = effectiveQueued
+        )
+        registeredTargets[runId] = newTarget
+        // 仅在没有显式锁定焦点且不是后台排队任务抢占活跃任务时允许新任务成为当前焦点
+        // （防止后台或 QUEUED 任务抢走用户正在控制的语音/急停/小窗）。
+        val currentFocused = focusedRunId?.let { registeredTargets[it] }
+        val keepExistingFocus = currentFocused != null &&
+            focusedRunId != runId &&
+            (explicitlyFocused || (effectiveQueued && !currentFocused.isQueued))
+        if (!keepExistingFocus) {
+            val isSameRun = focusedRunId == runId
+            focusedRunId = runId
+            if (!isSameRun) explicitlyFocused = false
+            val runs = buildRegisteredRunsLocked()
+            _state.update {
+                it.copy(
+                    activeRunId = runId,
+                    isRunning = true,
+                    activeSurfaceLabel = resolvedSurface,
+                    virtualScreen = it.virtualScreen?.takeIf { screen -> screen.sessionKey == runId },
+                    pipExpanded = it.pipExpanded && it.virtualScreen?.sessionKey == runId,
+                    activeHighlight = if (isSameRun) it.activeHighlight else null,
+                    statusText = if (it.activeRunId == runId && statusText.isNullOrBlank() && !promotedFromQueued) {
+                        it.statusText
+                    } else {
+                        resolvedStatus
+                    },
+                    surfaceMismatch = surfaceMismatches[runId],
+                    registeredRuns = runs
+                )
+            }
+        } else {
+            val runs = buildRegisteredRunsLocked()
+            _state.update { it.copy(registeredRuns = runs) }
         }
     }
 
-    enum class Steering { OTHER_CHAT, CHANGED, STOPPING, ATTACHMENT, FULL, INVALID, ACCEPTED }
+    /** 用户显式选择要控制的任务，锁定焦点后新注册的后台任务不会抢占小窗、语音与急停。 */
+    @Synchronized
+    fun focusRun(runId: String): Boolean {
+        val next = registeredTargets[runId] ?: return false
+        focusedRunId = runId
+        explicitlyFocused = true
+        val runs = buildRegisteredRunsLocked()
+        _state.update {
+            it.copy(
+                activeRunId = runId,
+                isRunning = true,
+                activeSurfaceLabel = next.surfaceLabel,
+                statusText = next.statusText,
+                activeHighlight = null,
+                virtualScreen = it.virtualScreen?.takeIf { screen -> screen.sessionKey == runId },
+                pipExpanded = it.pipExpanded && it.virtualScreen?.sessionKey == runId,
+                steeringReceipt = it.steeringReceipt?.takeIf { r -> r.runId == runId },
+                surfaceMismatch = surfaceMismatches[runId],
+                registeredRuns = runs,
+                taskGoal = next.taskGoal,
+                activeApp = next.activeApp,
+                currentSubTask = next.currentSubTask,
+                waitingReason = next.waitingReason
+            )
+        }
+        return true
+    }
 
     @Synchronized
-    fun runForChat(chatId: String?): String? =
-        target?.takeIf { !chatId.isNullOrBlank() && it.chatId == chatId }?.id
+    fun activeChatIdForRun(runId: String?): String? =
+        if (runId.isNullOrBlank()) null else registeredTargets[runId]?.chatId
 
     @Synchronized
+    fun registeredRunIds(): Set<String> = registeredTargets.keys.toSet()
+
+    @Synchronized
+    fun registeredRuns(): List<RegisteredRunSummary> = buildRegisteredRunsLocked()
+
+    private fun buildRegisteredRunsLocked(): List<RegisteredRunSummary> =
+        registeredTargets.values.map { entry ->
+            RegisteredRunSummary(
+                runId = entry.id,
+                chatId = entry.chatId,
+                surfaceLabel = entry.surfaceLabel,
+                statusText = entry.statusText,
+                isFocused = entry.id == focusedRunId,
+                pending = entry.pending,
+                taskId = entry.taskId,
+                epoch = entry.epoch,
+                revision = entry.revision,
+                isQueued = entry.isQueued
+            )
+        }
+
+    enum class Steering {
+        OTHER_CHAT,
+        CHANGED,
+        STOPPING,
+        ATTACHMENT,
+        FULL,
+        INVALID,
+        ACCEPTED,
+        UNAVAILABLE
+    }
+
+    @Synchronized
+    fun runForChat(chatId: String?): String? {
+        if (chatId.isNullOrBlank()) return null
+        val focused = target
+        if (focused != null && focused.chatId == chatId) return focused.id
+        return registeredTargets.values.lastOrNull { it.chatId == chatId && !it.isQueued }?.id
+            ?: registeredTargets.values.lastOrNull { it.chatId == chatId }?.id
+    }
+
     fun steerChat(
         chatId: String?,
         text: String,
         hasImages: Boolean,
-        expectedRun: String? = runForChat(chatId)
+        expectedRun: String? = runForChat(chatId),
+        commandId: String = nextSteeringCommandId()
     ): Steering {
-        if (runForChat(chatId) != expectedRun) return Steering.CHANGED
-        if (expectedRun == null) return Steering.OTHER_CHAT
-        val current = target ?: return Steering.CHANGED
-        if (hasImages) return Steering.ATTACHMENT
-        return offerSteering(current, text)
-    }
-
-    private fun offerSteering(current: StopTarget, text: String): Steering {
-        if (current.pending) return Steering.STOPPING
-        val entry = AgentInterjectionQueues.global.offerEntry(current.id, text, System.currentTimeMillis())
-            ?: return Steering.FULL
-        if (entry is com.muyuchat.core.agent.runtime.run.AgentInterjectionEnqueue.Rejected) {
-            return Steering.INVALID
-        }
-        _state.update { it.copy(statusText = "插话已排队，等待下一步处理") }
-        return Steering.ACCEPTED
-    }
-
-    fun clearRun(runId: String?) {
+        val currentTarget: StopTarget
+        val gateway: AgentSteeringGateway?
         synchronized(this) {
-            if (runId != null && target?.id != runId) return
-            target = null
-            _state.update {
-                it.copy(activeRunId = null, isRunning = false, voiceListening = false,
-                    voicePartialText = "", statusText = "任务已结束", activeHighlight = null)
+            if (runForChat(chatId) != expectedRun) return Steering.CHANGED
+            if (expectedRun == null) return Steering.OTHER_CHAT
+            val current = registeredTargets[expectedRun] ?: return Steering.CHANGED
+            if (current.chatId.isNullOrBlank() || current.chatId != chatId) return Steering.OTHER_CHAT
+            if (hasImages) return Steering.ATTACHMENT
+            if (current.pending) {
+                recordSteeringReceiptLocked(current.id, commandId, SteeringReceiptStatus.REJECTED, "stopping")
+                return Steering.STOPPING
+            }
+            currentTarget = current
+            gateway = steeringGateway
+        }
+        return dispatchSteering(currentTarget, text, commandId, gateway)
+    }
+
+    /** Records an authoritative outcome update reported by the runtime owner for a steering command. */
+    @Synchronized
+    fun reportSteeringOutcome(
+        runId: String,
+        commandId: String,
+        status: SteeringReceiptStatus,
+        detail: String = ""
+    ) {
+        if (focusedRunId != null && focusedRunId != runId) return
+        val statusMsg = when (status) {
+            SteeringReceiptStatus.SUBMITTING -> "提交中…"
+            SteeringReceiptStatus.ACCEPTED -> "已接收"
+            SteeringReceiptStatus.QUEUED -> "已接收（排队中）"
+            SteeringReceiptStatus.CLAIMED -> "等待安全点"
+            SteeringReceiptStatus.INCLUDED -> "已纳入执行"
+            SteeringReceiptStatus.APPLIED -> "已应用"
+            SteeringReceiptStatus.WITHDRAWN -> "已撤回"
+            SteeringReceiptStatus.INEFFECTIVE -> "未生效"
+            SteeringReceiptStatus.REJECTED -> "已拒绝"
+        }
+        registeredTargets[runId]?.let { existing ->
+            registeredTargets[runId] = existing.copy(statusText = statusMsg)
+        }
+        val runs = buildRegisteredRunsLocked()
+        _state.update {
+            it.copy(
+                statusText = if (it.activeRunId == runId) statusMsg else it.statusText,
+                registeredRuns = runs,
+                steeringReceipt = SteeringReceipt(
+                    runId = runId,
+                    commandId = commandId,
+                    status = status,
+                    detail = detail,
+                    atMillis = System.currentTimeMillis()
+                )
+            )
+        }
+    }
+
+    private fun dispatchSteering(
+        current: StopTarget,
+        text: String,
+        commandId: String,
+        gateway: AgentSteeringGateway?
+    ): Steering {
+        if (gateway == null) {
+            synchronized(this) {
+                recordSteeringReceiptLocked(current.id, commandId, SteeringReceiptStatus.REJECTED, "unavailable")
+            }
+            return Steering.UNAVAILABLE
+        }
+        val result = gateway.offerSteering(current.id, current.chatId, commandId, text)
+        synchronized(this) {
+            val stillRegistered = registeredTargets[current.id]
+            if (result == Steering.ACCEPTED) {
+                if (stillRegistered != null) {
+                    val msg = "插话已排队，等待下一步处理"
+                    registeredTargets[current.id] = stillRegistered.copy(statusText = msg)
+                    val runs = buildRegisteredRunsLocked()
+                    if (focusedRunId == current.id) {
+                        _state.update {
+                            it.copy(
+                                statusText = msg,
+                                registeredRuns = runs,
+                                steeringReceipt = SteeringReceipt(
+                                    runId = current.id,
+                                    commandId = commandId,
+                                    status = SteeringReceiptStatus.QUEUED,
+                                    atMillis = System.currentTimeMillis()
+                                )
+                            )
+                        }
+                    } else {
+                        _state.update { it.copy(registeredRuns = runs) }
+                    }
+                }
+            } else {
+                recordSteeringReceiptLocked(
+                    current.id,
+                    commandId,
+                    SteeringReceiptStatus.REJECTED,
+                    result.name.lowercase()
+                )
             }
         }
-        // 如果没有虚拟屏小窗在展示，自动收起浮层服务
-        if (_state.value.virtualScreen == null) {
+        return result
+    }
+
+    private fun recordSteeringReceiptLocked(
+        runId: String,
+        commandId: String,
+        status: SteeringReceiptStatus,
+        detail: String
+    ) {
+        if (focusedRunId != runId) return
+        _state.update {
+            it.copy(
+                steeringReceipt = SteeringReceipt(
+                    runId = runId,
+                    commandId = commandId,
+                    status = status,
+                    detail = detail,
+                    atMillis = System.currentTimeMillis()
+                )
+            )
+        }
+    }
+
+    private fun nextSteeringCommandId(): String =
+        "steer-${steeringSeq.getAndIncrement()}"
+
+    /** Publishes an execution-surface mismatch prompt scoped to [SurfaceMismatchPrompt.runId]. */
+    @Synchronized
+    fun publishSurfaceMismatch(prompt: SurfaceMismatchPrompt) {
+        if (prompt.runId.isBlank()) return
+        surfaceMismatches[prompt.runId] = prompt
+        val active = focusedRunId
+        if (active != null && active != prompt.runId) return
+        _state.update { state ->
+            if (state.activeRunId != null && state.activeRunId != prompt.runId) {
+                state
+            } else {
+                state.copy(
+                    statusText = prompt.reason.ifBlank { state.statusText },
+                    surfaceMismatch = prompt
+                )
+            }
+        }
+    }
+
+    /** Clears the surface-mismatch prompt only if it belongs to [runId]. */
+    @Synchronized
+    fun clearSurfaceMismatch(runId: String) {
+        if (runId.isBlank()) return
+        surfaceMismatches.remove(runId)
+        _state.update { state ->
+            if (state.surfaceMismatch?.runId == runId) {
+                state.copy(surfaceMismatch = null)
+            } else {
+                state
+            }
+        }
+    }
+
+    fun clearRun(runId: String?, preserveSurfaceMismatch: Boolean = false) {
+        val stopOverlay: Boolean
+        synchronized(this) {
+            if (runId == null) {
+                registeredTargets.clear()
+                surfaceMismatches.clear()
+                focusedRunId = null
+                explicitlyFocused = false
+                _state.update {
+                    it.copy(
+                        activeRunId = null,
+                        isRunning = false,
+                        activeSurfaceLabel = "",
+                        voiceListening = false,
+                        voicePartialText = "",
+                        statusText = "任务已结束",
+                        activeHighlight = null,
+                        registeredRuns = emptyList(),
+                        steeringReceipt = null,
+                        surfaceMismatch = null,
+                        taskGoal = "",
+                        activeApp = "",
+                        currentSubTask = "",
+                        waitingReason = ""
+                    )
+                }
+            } else {
+                if (!preserveSurfaceMismatch) surfaceMismatches.remove(runId)
+                val removed = registeredTargets.remove(runId) ?: run {
+                    _state.update { state ->
+                        if (!preserveSurfaceMismatch && state.surfaceMismatch?.runId == runId) {
+                            state.copy(surfaceMismatch = null)
+                        } else if (preserveSurfaceMismatch) {
+                            val kept = surfaceMismatches[runId]
+                            if (kept != null && state.surfaceMismatch == null) state.copy(surfaceMismatch = kept) else state
+                        } else {
+                            state
+                        }
+                    }
+                    return
+                }
+                if (focusedRunId != removed.id) {
+                    val runs = buildRegisteredRunsLocked()
+                    _state.update { state ->
+                        state.copy(
+                            registeredRuns = runs,
+                            surfaceMismatch = if (preserveSurfaceMismatch) {
+                                state.surfaceMismatch
+                            } else {
+                                state.surfaceMismatch?.takeUnless { it.runId == runId }
+                            }
+                        )
+                    }
+                    return
+                }
+                val next = registeredTargets.values.lastOrNull { !it.isQueued }
+                    ?: registeredTargets.values.lastOrNull()
+                focusedRunId = next?.id
+                explicitlyFocused = false
+                if (next == null) {
+                    _state.update {
+                        it.copy(
+                            activeRunId = null,
+                            isRunning = false,
+                            activeSurfaceLabel = "",
+                            voiceListening = false,
+                            voicePartialText = "",
+                            statusText = "任务已结束",
+                            activeHighlight = null,
+                            registeredRuns = emptyList(),
+                            steeringReceipt = null,
+                            surfaceMismatch = if (preserveSurfaceMismatch) {
+                                it.surfaceMismatch?.takeIf { m -> m.runId == runId }
+                                    ?: surfaceMismatches[runId]
+                            } else {
+                                null
+                            },
+                            taskGoal = "",
+                            activeApp = "",
+                            currentSubTask = "",
+                            waitingReason = ""
+                        )
+                    }
+                } else {
+                    val runs = buildRegisteredRunsLocked()
+                    _state.update {
+                        it.copy(
+                            activeRunId = next.id,
+                            isRunning = true,
+                            activeSurfaceLabel = next.surfaceLabel,
+                            statusText = next.statusText,
+                            voiceListening = false,
+                            voicePartialText = "",
+                            activeHighlight = null,
+                            virtualScreen = it.virtualScreen?.takeIf { screen -> screen.sessionKey == next.id },
+                            pipExpanded = it.pipExpanded && it.virtualScreen?.sessionKey == next.id,
+                            steeringReceipt = it.steeringReceipt?.takeIf { r -> r.runId == next.id },
+                            surfaceMismatch = surfaceMismatches[next.id],
+                            registeredRuns = runs,
+                            taskGoal = next.taskGoal,
+                            activeApp = next.activeApp,
+                            currentSubTask = next.currentSubTask,
+                            waitingReason = next.waitingReason
+                        )
+                    }
+                }
+            }
+            stopOverlay = registeredTargets.isEmpty() && _state.value.virtualScreen == null
+        }
+        if (stopOverlay) {
             appContext?.let { overlayHost?.stop(it) }
         }
     }
 
+    /** Updates per-run semantic progress context without mutating other runs or faking totals. */
+    @Synchronized
+    fun updateTaskContext(
+        runId: String,
+        taskGoal: String? = null,
+        activeApp: String? = null,
+        currentSubTask: String? = null,
+        waitingReason: String? = null
+    ) {
+        if (runId.isBlank()) return
+        val existing = registeredTargets[runId] ?: return
+        val updated = existing.copy(
+            taskGoal = taskGoal ?: existing.taskGoal,
+            activeApp = activeApp ?: existing.activeApp,
+            currentSubTask = currentSubTask ?: existing.currentSubTask,
+            waitingReason = waitingReason ?: existing.waitingReason
+        )
+        registeredTargets[runId] = updated
+        if (focusedRunId == runId) {
+            _state.update {
+                it.copy(
+                    taskGoal = updated.taskGoal,
+                    activeApp = updated.activeApp,
+                    currentSubTask = updated.currentSubTask,
+                    waitingReason = updated.waitingReason
+                )
+            }
+        }
+    }
+
     /** 记录主屏或虚拟屏动作说明，并在开启浮层配置且具备悬浮窗权限时自动拉起实时浮层。 */
-    fun notifyAgentAction(runId: String?, statusText: String) {
+    fun notifyAgentAction(runId: String?, statusText: String, surfaceLabel: String? = null) {
         synchronized(this) {
-            if (target?.pending == true || (runId != null && runId != target?.id)) return
-            _state.update { it.copy(statusText = statusText) }
+            val active = if (runId != null) registeredTargets[runId] else target
+            if (active?.pending == true) return
+            if (active != null) {
+                val nextSurface = surfaceLabel?.takeIf { it.isNotBlank() } ?: active.surfaceLabel
+                registeredTargets[active.id] = active.copy(
+                    statusText = statusText,
+                    surfaceLabel = nextSurface
+                )
+            }
+            val runs = buildRegisteredRunsLocked()
+            if (runId != null && focusedRunId != null && runId != focusedRunId) {
+                _state.update { it.copy(registeredRuns = runs) }
+                return
+            }
+            _state.update {
+                it.copy(
+                    statusText = statusText,
+                    activeSurfaceLabel = surfaceLabel?.takeIf { s -> s.isNotBlank() } ?: it.activeSurfaceLabel,
+                    registeredRuns = runs
+                )
+            }
         }
         ensureOverlayRunningIfAllowed()
     }
@@ -242,26 +764,40 @@ internal object AgentLiveController {
         launchedPackage: String?
     ) {
         val autoOpen = AgentLiveConfig.settings.value.virtualScreenPipAutoOpen
-        _state.update { prev ->
-            if (prev.activeRunId != null && prev.activeRunId != sessionKey) return@update prev
-            val existing = prev.virtualScreen?.takeIf { it.displayId == displayId && it.sessionKey == sessionKey }
-            prev.copy(
-                statusText = if (!launchedPackage.isNullOrBlank()) {
-                    "虚拟屏运行中 · $launchedPackage"
-                } else {
-                    "虚拟屏已启动 · ${widthPx}×${heightPx}"
-                },
-                virtualScreen = VirtualScreenLiveSession(
-                    sessionKey = sessionKey,
-                    displayId = displayId,
-                    widthPx = widthPx,
-                    heightPx = heightPx,
-                    launchedPackage = launchedPackage ?: existing?.launchedPackage,
-                    latestFrameJpeg = existing?.latestFrameJpeg,
-                    frameTimestampMs = existing?.frameTimestampMs ?: 0L
-                ),
-                pipExpanded = (existing != null && prev.pipExpanded) || autoOpen
-            )
+        synchronized(this) {
+            val statusLine = if (!launchedPackage.isNullOrBlank()) {
+                "虚拟屏运行中 · $launchedPackage"
+            } else {
+                "虚拟屏已启动 · ${widthPx}×${heightPx}"
+            }
+            registeredTargets[sessionKey]?.let { existingTarget ->
+                registeredTargets[sessionKey] = existingTarget.copy(
+                    surfaceLabel = "virtual_screen",
+                    statusText = statusLine
+                )
+            }
+            val runs = buildRegisteredRunsLocked()
+            _state.update { prev ->
+                if (prev.activeRunId != null && prev.activeRunId != sessionKey) {
+                    return@update prev.copy(registeredRuns = runs)
+                }
+                val existing = prev.virtualScreen?.takeIf { it.displayId == displayId && it.sessionKey == sessionKey }
+                prev.copy(
+                    statusText = statusLine,
+                    activeSurfaceLabel = "virtual_screen",
+                    registeredRuns = runs,
+                    virtualScreen = VirtualScreenLiveSession(
+                        sessionKey = sessionKey,
+                        displayId = displayId,
+                        widthPx = widthPx,
+                        heightPx = heightPx,
+                        launchedPackage = launchedPackage ?: existing?.launchedPackage,
+                        latestFrameJpeg = existing?.latestFrameJpeg,
+                        frameTimestampMs = existing?.frameTimestampMs ?: 0L
+                    ),
+                    pipExpanded = (existing != null && prev.pipExpanded) || autoOpen
+                )
+            }
         }
         ensureOverlayRunningIfAllowed()
     }
@@ -381,53 +917,269 @@ internal object AgentLiveController {
     /**
      * 处理实时语音识别结果：
      * - 命中急停口令（“停下/停止/别点了/stop”）立即中止当前 Agent 运行；
-     * - 其他语音内容直连 [AgentInterjectionQueues.global]，在下一拍实时纠偏。
+     * - 其他语音内容经由 [AgentSteeringGateway] 交给运行 owner 排队纠偏。
      */
-    @Synchronized
-    fun submitVoiceSteering(transcript: String, expectedRun: String?) {
-        if (target?.id != expectedRun) return
+    fun submitVoiceSteering(
+        transcript: String,
+        expectedRun: String?,
+        expectedChatId: String? = null,
+        commandId: String = nextSteeringCommandId()
+    ) {
+        val activeTarget: StopTarget
+        val gateway: AgentSteeringGateway?
         val text = transcript.trim()
-        _state.update { it.copy(voiceListening = false, voicePartialText = "") }
-        if (text.isBlank()) return
+        synchronized(this) {
+            if (expectedRun == null || focusedRunId != expectedRun) return
+            val current = registeredTargets[expectedRun] ?: return
+            if (expectedChatId != null && current.chatId != expectedChatId) return
+            _state.update { it.copy(voiceListening = false, voicePartialText = "") }
+            if (text.isBlank()) return
+            if (isEmergencyStopPhrase(text)) {
+                activeTarget = current
+                gateway = null
+            } else if (current.pending) {
+                recordSteeringReceiptLocked(current.id, commandId, SteeringReceiptStatus.REJECTED, "stopping")
+                _state.update { it.copy(statusText = "任务正在停止，已忽略插话") }
+                return
+            } else {
+                activeTarget = current
+                gateway = steeringGateway
+            }
+        }
 
-        val normalized = text.lowercase()
-        val isEmergencyStop = EMERGENCY_STOP_PHRASES.any { phrase -> normalized.contains(phrase) }
-        if (isEmergencyStop) {
+        if (isEmergencyStopPhrase(text)) {
             emergencyStop(reason = "语音口令急停")
             return
         }
 
-        val current = target
-        val message = when (current?.let { offerSteering(it, text) }) {
-            null -> "当前无运行中任务"
+        val message = when (dispatchSteering(activeTarget, text, commandId, gateway)) {
             Steering.FULL -> "插话队列已满，请稍后重试"
             Steering.INVALID -> "语音插话过长，请缩短后重试"
+            Steering.STOPPING -> "任务正在停止，已忽略插话"
+            Steering.UNAVAILABLE -> "实时插话通道暂不可用"
             else -> return
         }
         _state.update { it.copy(statusText = message) }
+    }
+
+    /** 区分真正急停口令与否定/暂缓/引用/误伤语句，统一复用 Interaction Line 的分类器。 */
+    internal fun isEmergencyStopPhrase(raw: String): Boolean =
+        classifyEmergencyStopIntent(raw)
+
+    /**
+     * Explicit, identity-checked stop request for one exact [runId].
+     *
+     * Never falls back to [focusedRunId] or the latest registered run. When [expectedTaskId] or
+     * [expectedEpoch] is provided, a mismatch rejects the stop without mutating any state.
+     */
+    fun requestStopForRun(
+        runId: String,
+        expectedTaskId: String? = null,
+        expectedEpoch: Long? = null,
+        reason: String? = null
+    ): Boolean {
+        if (runId.isBlank()) return false
+        val targetEntry: StopTarget
+        val wasFocused: Boolean
+        val rejectReason: String?
+        synchronized(this) {
+            val entry = registeredTargets[runId]
+            when {
+                entry == null -> {
+                    emitPauseTiming(
+                        "MCA-PAUSE-TIMING phase=T0 action=stop run=$runId accepted=false rejected=not_registered"
+                    )
+                    return false
+                }
+                expectedTaskId != null && entry.taskId != expectedTaskId -> {
+                    rejectReason = "task_mismatch"
+                    targetEntry = entry
+                    wasFocused = focusedRunId == runId
+                }
+                expectedEpoch != null && entry.epoch != expectedEpoch -> {
+                    rejectReason = "epoch_mismatch"
+                    targetEntry = entry
+                    wasFocused = focusedRunId == runId
+                }
+                entry.pending -> {
+                    rejectReason = "already_pending"
+                    targetEntry = entry
+                    wasFocused = focusedRunId == runId
+                }
+                else -> {
+                    rejectReason = null
+                    val stopReason = reason?.takeIf { it.isNotBlank() }
+                        ?: if (entry.isQueued) "正在取消排队任务…" else "正在停止任务…"
+                    val updated = entry.copy(pending = true, statusText = stopReason)
+                    registeredTargets[runId] = updated
+                    wasFocused = focusedRunId == runId
+                    val runs = buildRegisteredRunsLocked()
+                    _state.update { state ->
+                        if (wasFocused) {
+                            state.copy(
+                                statusText = stopReason,
+                                activeHighlight = null,
+                                registeredRuns = runs
+                            )
+                        } else {
+                            state.copy(registeredRuns = runs)
+                        }
+                    }
+                    targetEntry = updated
+                }
+            }
+        }
+        val action = if (targetEntry.isQueued) "cancel_queued" else "stop"
+        if (rejectReason != null) {
+            emitPauseTiming(
+                "MCA-PAUSE-TIMING phase=T0 action=$action run=$runId " +
+                    "task=${targetEntry.taskId ?: "unknown"} epoch=${targetEntry.epoch ?: -1L} " +
+                    "rev=${targetEntry.revision ?: -1L} queued=${targetEntry.isQueued} " +
+                    "focused=$wasFocused accepted=false rejected=$rejectReason"
+            )
+            return false
+        }
+        emitPauseTiming(
+            "MCA-PAUSE-TIMING phase=T0 action=$action run=$runId " +
+                "task=${targetEntry.taskId ?: "unknown"} epoch=${targetEntry.epoch ?: -1L} " +
+                "rev=${targetEntry.revision ?: -1L} queued=${targetEntry.isQueued} " +
+                "focused=$wasFocused accepted=true"
+        )
+        return try {
+            targetEntry.request()
+            emitPauseTiming(
+                "MCA-PAUSE-TIMING phase=T1 action=$action run=$runId dispatched=true"
+            )
+            true
+        } catch (e: Exception) {
+            stopUnconfirmed(targetEntry.id)
+            emitPauseTiming(
+                "MCA-PAUSE-TIMING phase=T1 action=$action run=$runId " +
+                    "dispatched=false error=${e.javaClass.simpleName}"
+            )
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            false
+        }
+    }
+
+    /**
+     * Explicit opt-in stop-all helper. Never invoked implicitly by single-run stop controls.
+     *
+     * Returns the run IDs for which stop handlers were marked pending and dispatched.
+     */
+    fun requestStopAll(reason: String = "正在停止全部任务…"): List<String> {
+        val targets = synchronized(this) {
+            val selected = registeredTargets.values.filterNot { it.pending }
+            if (selected.isEmpty()) return emptyList()
+            selected.forEach { entry ->
+                registeredTargets[entry.id] = entry.copy(pending = true, statusText = reason)
+            }
+            val runs = buildRegisteredRunsLocked()
+            _state.update { state ->
+                val activeChanged = selected.any { it.id == focusedRunId }
+                if (activeChanged) {
+                    state.copy(statusText = reason, activeHighlight = null, registeredRuns = runs)
+                } else {
+                    state.copy(registeredRuns = runs)
+                }
+            }
+            selected
+        }
+        emitPauseTiming(
+            "MCA-PAUSE-TIMING phase=T0 action=stop_all count=${targets.size}"
+        )
+        val dispatched = ArrayList<String>(targets.size)
+        for (entry in targets) {
+            try {
+                entry.request()
+                dispatched += entry.id
+            } catch (e: Exception) {
+                stopUnconfirmed(entry.id)
+                emitPauseTiming(
+                    "MCA-PAUSE-TIMING phase=T1 action=stop_all run=${entry.id} " +
+                        "dispatched=false error=${e.javaClass.simpleName}"
+                )
+                if (e is kotlinx.coroutines.CancellationException) throw e
+            }
+        }
+        emitPauseTiming(
+            "MCA-PAUSE-TIMING phase=T1 action=stop_all dispatched=${dispatched.size}"
+        )
+        return dispatched
     }
 
     fun emergencyStop(reason: String = "正在停止任务…") {
         val current = synchronized(this) {
             val active = target ?: return
             if (active.pending) return
-            target = active.copy(pending = true)
-            _state.update { it.copy(statusText = reason, activeHighlight = null) }
+            registeredTargets[active.id] = active.copy(pending = true, statusText = reason)
+            val runs = buildRegisteredRunsLocked()
+            _state.update { it.copy(statusText = reason, activeHighlight = null, registeredRuns = runs) }
             active
         }
+        emitPauseTiming(
+            "MCA-PAUSE-TIMING phase=T0 action=emergency_stop run=${current.id} " +
+                "task=${current.taskId ?: "unknown"} epoch=${current.epoch ?: -1L} " +
+                "rev=${current.revision ?: -1L} queued=${current.isQueued}"
+        )
         try {
             current.request()
+            emitPauseTiming(
+                "MCA-PAUSE-TIMING phase=T1 action=emergency_stop run=${current.id} dispatched=true"
+            )
         } catch (e: Exception) {
             stopUnconfirmed(current.id)
+            emitPauseTiming(
+                "MCA-PAUSE-TIMING phase=T1 action=emergency_stop run=${current.id} " +
+                    "dispatched=false error=${e.javaClass.simpleName}"
+            )
             if (e is kotlinx.coroutines.CancellationException) throw e
         }
     }
 
     @Synchronized
     fun stopUnconfirmed(runId: String) {
-        val active = target?.takeIf { it.id == runId && it.pending } ?: return
-        target = active.copy(pending = false)
-        _state.update { it.copy(statusText = "未确认停止，请重试") }
+        val active = registeredTargets[runId]?.takeIf { it.pending } ?: return
+        val msg = "未确认停止，请重试"
+        registeredTargets[runId] = active.copy(pending = false, statusText = msg)
+        val runs = buildRegisteredRunsLocked()
+        if (focusedRunId == runId) {
+            _state.update { it.copy(statusText = msg, registeredRuns = runs) }
+        } else {
+            _state.update { it.copy(registeredRuns = runs) }
+        }
+    }
+
+    /**
+     * Publishes a non-PII pause-phase status update (including while `pending == true`) and emits
+     * `MCA-PAUSE-TIMING phase=T9` so UI feedback distinguishes idle, running, awaiting-approval
+     * and non-cancellable native steps.
+     */
+    fun notifyPausePhase(runId: String, statusText: String, detail: String = "") {
+        synchronized(this) {
+            val active = registeredTargets[runId]
+            if (active != null) {
+                registeredTargets[runId] = active.copy(statusText = statusText)
+            }
+            val runs = buildRegisteredRunsLocked()
+            if (focusedRunId == null || focusedRunId == runId) {
+                _state.update { it.copy(statusText = statusText, registeredRuns = runs) }
+            } else {
+                _state.update { it.copy(registeredRuns = runs) }
+            }
+        }
+        val line = "MCA-PAUSE-TIMING phase=T9 run=$runId" +
+            if (detail.isNotBlank()) " $detail" else ""
+        emitPauseTiming(line)
+    }
+
+    private fun emitPauseTiming(line: String) {
+        val sink = pauseTimingSink
+        if (sink != null) {
+            runCatching { sink(line) }
+        } else {
+            runCatching { android.util.Log.i("MCA-PAUSE-TIMING", line) }
+        }
     }
 
     fun highlightScroll(forward: Boolean) {
@@ -460,16 +1212,6 @@ internal object AgentLiveController {
         }
     }
 
-    private val EMERGENCY_STOP_PHRASES = listOf(
-        "停止",
-        "停下",
-        "别点了",
-        "不要点",
-        "取消任务",
-        "紧急停止",
-        "stop",
-        "cancel"
-    )
 }
 
 /** Supplied by the Android UI host. The agent owns no Compose views or service instances. */

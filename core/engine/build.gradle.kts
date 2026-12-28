@@ -12,11 +12,11 @@ val vendoredLiteRtQualcommJniDir = rootProject.file("vendor/litert/qualcomm/jniL
 val vendoredLiteRtQualcommDispatch =
     vendoredLiteRtQualcommJniDir.resolve("arm64-v8a/libLiteRtDispatch_Qualcomm.so")
 val expectedVendoredLiteRtQualcommDispatchSha256 =
-    "C4ABFFF6C99EC218F545415A81A2A03A3EE3E21DF2EA911902D6B7BBFEDA80BF"
+    "FD9BF0A5F08EAD80557E8A51F29381ABDEC750E3DB49F18985354A0B5CDE126E"
 val vendoredLiteRtQualcommCompilerPlugin =
     vendoredLiteRtQualcommJniDir.resolve("arm64-v8a/libLiteRtCompilerPlugin_Qualcomm.so")
 val expectedVendoredLiteRtQualcommCompilerPluginSha256 =
-    "425E5CAF007F834748C6BF67AFF265D7E21512A01910F219FAB6B7749EF57732"
+    "BF201F63D202F0A162EA4E8526691B18B67F7E1B657CDB33215925BD2D5B5B98"
 
 fun sha256(file: File): String {
     val digest = MessageDigest.getInstance("SHA-256")

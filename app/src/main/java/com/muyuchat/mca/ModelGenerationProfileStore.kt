@@ -28,6 +28,33 @@ internal object ModelGenerationProfileKey {
     }
 }
 
+/** A model with no profile must never take another model's effective settings. */
+internal fun freshModelParams(modelKey: String, systemPrompt: String): GenerationParams {
+    val base = GenerationParams(systemPrompt = systemPrompt)
+    return if (modelKey.startsWith("cloud:")) {
+        base.copy(nPredict = GenerationPreferences.CLOUD_DEFAULT_OUTPUT_TOKENS)
+    } else base
+}
+
+// Additive v1 extension. Older readers ignore these fields and keep the semantic profile.
+internal fun GenerationParams.scopedModelJson(): JSONObject = toModelGenerationProfileJson()
+    .put("load_settings_v1", JSONObject()
+        .put("n_ctx", nCtx)
+        .put("n_threads", nThreads)
+        .put("history_limit", historyLimit)
+        .put("chat_template_mode", chatTemplateMode))
+
+internal fun restoreScopedModel(json: JSONObject, defaults: GenerationParams): GenerationParams {
+    val settings = json.optJSONObject("load_settings_v1")
+    val base = if (settings == null) defaults else defaults.copy(
+        nCtx = settings.optInt("n_ctx", defaults.nCtx).takeIf { it > 0 } ?: defaults.nCtx,
+        nThreads = settings.optInt("n_threads", defaults.nThreads).takeIf { it > 0 } ?: defaults.nThreads,
+        historyLimit = settings.optInt("history_limit", defaults.historyLimit).coerceAtLeast(0),
+        chatTemplateMode = settings.optString("chat_template_mode", defaults.chatTemplateMode)
+    )
+    return modelGenerationParamsFromJson(json, base)
+}
+
 /** Semantic fields persisted per model; persona/system text remains assistant-scoped. */
 internal fun GenerationParams.toModelGenerationProfileJson(): JSONObject = JSONObject()
     .put("n_predict", nPredict.coerceAtLeast(1))
@@ -144,26 +171,48 @@ internal fun GenerationParams.withoutInheritedModelLoadChoices(): GenerationPara
 internal class ModelGenerationProfileStore(context: Context) {
     private val preferences = context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
     private val lock = Any()
+    // The chat projection reads once per model per frame. Cache only the current
+    // preferences document and invalidate on any write, including backup restore.
+    private var cachedRaw: String? = null
+    private var cachedProfiles: Map<String, ModelGenerationProfileDocument> = emptyMap()
 
     fun load(modelKey: String, defaults: GenerationParams): GenerationParams = synchronized(lock) {
-        val document = readProfiles()[modelKey] ?: return@synchronized defaults
-        runCatching { modelGenerationParamsFromJson(document.paramsJson, defaults) }
-            .getOrDefault(defaults)
+        val base = freshModelParams(modelKey, defaults.systemPrompt)
+        val document = currentProfiles()[modelKey] ?: return@synchronized base
+        runCatching { restoreScopedModel(document.paramsJson, base) }.getOrDefault(base)
     }
 
-    /** Loads an existing profile or creates a compatible first profile from legacy global values. */
+    /** Restore legacy global values only for the previously selected model during startup. */
+    fun restoreAtStartup(modelKey: String, legacy: GenerationParams, fields: Set<String>): GenerationParams =
+        synchronized(lock) {
+            val profiles = readProfiles()
+            val existing = profiles[modelKey]
+            if (existing == null && profiles.isNotEmpty()) return@synchronized loadOrCreate(modelKey, legacy)
+            if (existing?.paramsJson?.has("load_settings_v1") == true) return@synchronized load(modelKey, legacy)
+            val restored = existing?.let { modelGenerationParamsFromJson(it.paramsJson, legacy) }
+                ?: legacy.withoutInheritedModelLoadChoices()
+            val migrated = restored.scopedModelJson()
+            existing?.paramsJson?.optJSONArray("execution_edits_v1")?.let { migrated.put("execution_edits_v1", it) }
+            migrated.put("runtime_edits_v1", org.json.JSONArray(fields.sorted()))
+            profiles[modelKey] = ModelGenerationProfileDocument(updatedAt = System.currentTimeMillis(), paramsJson = migrated)
+            writeProfiles(profiles)
+            restored
+        }
+
+    /** New models always start from their own backend defaults. */
     fun loadOrCreate(modelKey: String, defaults: GenerationParams): GenerationParams = synchronized(lock) {
         val profiles = readProfiles()
         val existing = profiles[modelKey]
+        val base = freshModelParams(modelKey, defaults.systemPrompt)
         if (existing != null) {
             return@synchronized runCatching {
-                modelGenerationParamsFromJson(existing.paramsJson, defaults)
-            }.getOrDefault(defaults)
+                restoreScopedModel(existing.paramsJson, base)
+            }.getOrDefault(base)
         }
-        val initial = defaults.withoutInheritedModelLoadChoices()
+        val initial = base
         profiles[modelKey] = ModelGenerationProfileDocument(
             updatedAt = System.currentTimeMillis(),
-            paramsJson = initial.toModelGenerationProfileJson()
+            paramsJson = initial.scopedModelJson()
         )
         writeProfiles(profiles)
         initial
@@ -171,11 +220,25 @@ internal class ModelGenerationProfileStore(context: Context) {
 
     fun save(modelKey: String, params: GenerationParams) = synchronized(lock) {
         val profiles = readProfiles()
+        val previous = profiles[modelKey]?.paramsJson
+        val base = freshModelParams(modelKey, params.systemPrompt)
+        val before = previous?.let { restoreScopedModel(it, base) } ?: base
+        val fields = previous?.runtimeEdits().orEmpty() + runtimeParameterChanges(before, params)
         profiles[modelKey] = ModelGenerationProfileDocument(
             updatedAt = System.currentTimeMillis(),
-            paramsJson = params.toModelGenerationProfileJson().recordAccelerationEdits(profiles[modelKey]?.paramsJson)
+            paramsJson = params.scopedModelJson().recordAccelerationEdits(previous)
+                .put("runtime_edits_v1", org.json.JSONArray(fields.sorted()))
         )
         writeProfiles(profiles)
+    }
+
+    private fun JSONObject.runtimeEdits(): Set<String> {
+        val fields = optJSONArray("runtime_edits_v1") ?: return modelAccelerationEdits(this)
+        return (0 until fields.length()).mapNotNull { fields.optString(it).takeIf(String::isNotBlank) }.toSet()
+    }
+
+    fun runtimeEditsFor(modelId: String): Set<String> = synchronized(lock) {
+        currentProfiles()[ModelGenerationProfileKey.local(modelId)]?.paramsJson?.runtimeEdits().orEmpty()
     }
 
     fun accelerationEdits(modelId: String): Set<String> = synchronized(lock) {
@@ -212,8 +275,18 @@ internal class ModelGenerationProfileStore(context: Context) {
         preferences.edit().remove(PROFILES_KEY).apply()
     }
 
-    private fun readProfiles(): MutableMap<String, ModelGenerationProfileDocument> {
-        val raw = preferences.getString(PROFILES_KEY, null) ?: return linkedMapOf()
+    private fun readProfiles() = currentProfiles().toMutableMap()
+
+    private fun currentProfiles(): Map<String, ModelGenerationProfileDocument> {
+        val raw = preferences.getString(PROFILES_KEY, null)
+        if (raw != cachedRaw) {
+            cachedProfiles = raw?.let(::decodeProfiles).orEmpty()
+            cachedRaw = raw
+        }
+        return cachedProfiles
+    }
+
+    private fun decodeProfiles(raw: String): Map<String, ModelGenerationProfileDocument> {
         val root = runCatching { JSONObject(raw) }.getOrNull() ?: return linkedMapOf()
         if (root.optString("schema", SCHEMA) != SCHEMA) return linkedMapOf()
         val values = root.optJSONObject("profiles") ?: return linkedMapOf()

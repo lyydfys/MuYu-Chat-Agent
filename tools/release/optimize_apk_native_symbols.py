@@ -2,9 +2,9 @@
 """Externalize native debug symbols and strip an unsigned release APK.
 
 The input APK must not be signed (or its signature is discarded). The output
-APK is unsigned; the caller must zipalign and sign it. Every original native
-library is preserved in the symbols ZIP. AArch64 ELF64 libraries are stripped
-with --strip-unneeded only after their original bytes and SHA-256 are recorded.
+APK is unsigned; the caller must zipalign and sign it. Every modified library is preserved
+in the symbols ZIP. Only MCA AArch64 ELF64 libraries with debug sections are
+processed. The loader-visible sections and build id must be identical.
 Hexagon ELF32 DSP companions are copied unchanged.
 """
 
@@ -77,6 +77,23 @@ def deterministic_info(name: str, original: zipfile.ZipInfo | None = None) -> zi
     return info
 
 
+def allocated_sections(data: bytes) -> dict:
+    """Compare both layout and content, including relocations, unwind tables and build ID."""
+    offset = struct.unpack_from("<Q", data, 40)[0]
+    stride, count, strings = struct.unpack_from("<HHH", data, 58)
+    sections = [struct.unpack_from("<IIQQQQIIQQ", data, offset + i * stride) for i in range(count)]
+    names = sections[strings][4]
+    result = {}
+    for name, kind, flags, address, start, size, _, _, align, _ in sections:
+        if flags & 2:
+            key = data[names + name:data.index(b"\0", names + name)]
+            contents = None if kind == 8 else sha256_bytes(data[start:start + size])
+            result[(key, address)] = (kind, flags, start, size, align, contents)
+    if not any(name == b".text" for name, _ in result):
+        raise ValueError("Missing ELF code")
+    return result
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input-apk", required=True, type=Path)
@@ -116,13 +133,16 @@ def main() -> int:
                 if name.startswith("lib/arm64-v8a/") and name.endswith(".so"):
                     elf_class, machine = elf_identity(data)
                     original_bytes_total += len(data)
-                    if elf_class == 2 and machine == EM_AARCH64:
+                    if (elf_class == 2 and machine == EM_AARCH64
+                            and Path(name).name.startswith("libmca_") and b".debug_info" in data):
                         extracted = temp_root / sha256_bytes(data)
                         extracted.write_bytes(data)
-                        result = subprocess.run([str(strip), "--strip-unneeded", str(extracted)], capture_output=True, text=True)
+                        result = subprocess.run([str(strip), "--strip-debug", str(extracted)], capture_output=True, text=True)
                         if result.returncode != 0:
                             raise RuntimeError(f"llvm-strip failed for {name}: {result.stderr or result.stdout}")
                         stripped = extracted.read_bytes()
+                        if allocated_sections(data) != allocated_sections(stripped):
+                            raise ValueError(f"Runtime ELF changed: {name}")
                         manifest.append({
                             "path": name,
                             "bytes": len(data),

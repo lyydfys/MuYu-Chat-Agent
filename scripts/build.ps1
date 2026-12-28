@@ -475,21 +475,12 @@ try {
         "lib/x86_64/libmca_sd_native.so",
         "lib/x86_64/liblitertlm_jni.so",
         "lib/x86_64/libmca_prompt_handoff.so",
-        "assets/litert-qualcomm/v73/arm64-v8a/libLiteRtDispatch_Qualcomm.so",
-        "assets/litert-qualcomm/v73/arm64-v8a/libQnnHtp.so",
         "assets/litert-qualcomm/v73/arm64-v8a/libQnnHtpV73Skel.so",
         "assets/litert-qualcomm/v73/arm64-v8a/libQnnHtpV73Stub.so",
-        "assets/litert-qualcomm/v73/arm64-v8a/libQnnSystem.so",
-        "assets/litert-qualcomm/v75/arm64-v8a/libLiteRtDispatch_Qualcomm.so",
-        "assets/litert-qualcomm/v75/arm64-v8a/libQnnHtp.so",
         "assets/litert-qualcomm/v75/arm64-v8a/libQnnHtpV75Skel.so",
         "assets/litert-qualcomm/v75/arm64-v8a/libQnnHtpV75Stub.so",
-        "assets/litert-qualcomm/v75/arm64-v8a/libQnnSystem.so",
         "assets/litert-qualcomm/v79/arm64-v8a/libQnnHtpV79Skel.so",
-        "assets/litert-qualcomm/v79/arm64-v8a/libLiteRtDispatch_Qualcomm.so",
-        "assets/litert-qualcomm/v79/arm64-v8a/libQnnHtp.so",
         "assets/litert-qualcomm/v79/arm64-v8a/libQnnHtpV79Stub.so",
-        "assets/litert-qualcomm/v79/arm64-v8a/libQnnSystem.so",
         "assets/litert-qualcomm/arm64-v8a/libLiteRtDispatch_Qualcomm.so",
         "assets/litert-qualcomm/arm64-v8a/libQnnHtp.so",
         "assets/litert-qualcomm/arm64-v8a/libQnnHtpV81Skel.so",
@@ -500,6 +491,11 @@ try {
         "assets/qwen-image-2.1/arm64-v8a/libmca_qwenimage21_mnn.so",
         "assets/qwen-image-2.1/arm64-v8a/libqwenimage21_jni.so"
     )
+    foreach ($entry in $entryNames) {
+        if ($entry -match '^assets/litert-qualcomm/v[0-9]+/arm64-v8a/(libLiteRtDispatch_Qualcomm|libQnnHtp|libQnnSystem)\.so$') {
+            throw "Duplicate shared LiteRT asset: $entry"
+        }
+    }
     foreach ($requiredEntry in $requiredEntries) {
         if ($entryNames -notcontains $requiredEntry) {
             $buildRecord.missingEntries += $requiredEntry

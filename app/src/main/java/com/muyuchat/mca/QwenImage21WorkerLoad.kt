@@ -92,7 +92,9 @@ internal fun QwenImage21WorkerService.ensureLoaded(
         useGpu: Boolean,
         backend: QwenImage21Backend,
         qnnRuntimePath: String?,
-        threads: Int
+        threads: Int,
+        streamingDitQ8: Boolean = false,
+        useTextEncoder4B: Boolean = false
     ) {
         checkNotCancelled(operation)
         val root = File(bundleRoot).canonicalFile
@@ -120,19 +122,26 @@ internal fun QwenImage21WorkerService.ensureLoaded(
         emitProgress(operation, 0, "runtime_verifying")
         val started = SystemClock.elapsedRealtime()
         val normalizedQnnPath = qnnRuntimePath?.trim()?.takeIf(String::isNotBlank)
-        if (backend == QwenImage21Backend.QNN) {
-            if ((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+        val runtimeDir = QwenImage21.loadRuntimeLibraries(applicationContext)
+        if (backend == QwenImage21Backend.QNN || backend == QwenImage21Backend.HTP_STREAMING) {
+            if (backend == QwenImage21Backend.QNN &&
+                (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+            ) {
                 Os.setenv("MNN_QNN_DIAG", "1", true)
             }
             val adspLibraryPath = buildList {
-                add(normalizedQnnPath ?: applicationInfo.nativeLibraryDir)
+                if (backend == QwenImage21Backend.HTP_STREAMING) {
+                    add(runtimeDir.absolutePath)
+                    add(applicationInfo.nativeLibraryDir)
+                } else {
+                    add(normalizedQnnPath ?: applicationInfo.nativeLibraryDir)
+                }
                 addAll(Os.getenv("ADSP_LIBRARY_PATH").orEmpty().split(';').filter(String::isNotBlank))
                 addAll(QNN_COMMON_ADSP_PATHS)
             }.distinct().joinToString(";")
             Os.setenv("ADSP_LIBRARY_PATH", adspLibraryPath, true)
-            Log.i(TAG, "qnn_adsp_library_path=$adspLibraryPath")
+            Log.i(TAG, "adsp_library_path=$adspLibraryPath")
         }
-        QwenImage21.loadRuntimeLibraries(applicationContext)
         checkNotCancelled(operation)
         emitProgress(operation, 5, "model_loading")
         lastErrorCode = null
@@ -141,21 +150,60 @@ internal fun QwenImage21WorkerService.ensureLoaded(
             QwenImage21Backend.CPU -> QwenImage21.Backend.CPU
             QwenImage21Backend.OPENCL -> QwenImage21.Backend.OPENCL
             QwenImage21Backend.QNN -> QwenImage21.Backend.QNN
+            QwenImage21Backend.OPENCL_STREAMING -> QwenImage21.Backend.OPENCL_STREAMING
+            QwenImage21Backend.VULKAN_STREAMING -> QwenImage21.Backend.VULKAN_STREAMING
+            QwenImage21Backend.HTP_STREAMING -> QwenImage21.Backend.HTP_STREAMING
         }
-        val handle = QwenImage21.create(root.absolutePath, nativeBackend, normalizedQnnPath, threads)
+        var activeBackend = backend
+        var handle = QwenImage21.create(root.absolutePath, nativeBackend, normalizedQnnPath, threads)
         modelLoadMs = (SystemClock.elapsedRealtime() - started).coerceAtLeast(0L)
         if (handle == 0L) {
             throw QwenNativeException(
                 "model_load_failed",
-                "Qwen-Image-2.1 could not load the selected bundle. Check that all required text-to-image files exist and retry."
+                "Qwen-Image-2.1 could not load the selected bundle. Check that all required files exist and retry."
             )
         }
-        val loadAudit = runCatching { JSONObject(QwenImage21.executionAudit(handle)) }
+        if (activeBackend.isStreaming) {
+            QwenImage21.setStreamingConfig(
+                handle,
+                activeBackend == QwenImage21Backend.VULKAN_STREAMING ||
+                    activeBackend == QwenImage21Backend.HTP_STREAMING,
+                streamingDitQ8,
+                useTextEncoder4B
+            )
+        }
+        var loadAudit = runCatching { JSONObject(QwenImage21.executionAudit(handle)) }
             .getOrElse { JSONObject() }
-        val effectiveBackend = loadAudit.optString("effectiveBackend").trim().ifBlank { "MNN_UNKNOWN" }
-        val requestedBackend = backend.nativeAuditName
-        // Fail closed if the pinned MNN runtime cannot report its selected
-        // primary backend, or if it differs from the user's explicit request.
+        var effectiveBackend = loadAudit.optString("effectiveBackend").trim().ifBlank { "MNN_UNKNOWN" }
+        // Dynamic capability fallback (universal device admission): if HTP_STREAMING cannot
+        // initialize on this device or model format, re-create cleanly on VULKAN_STREAMING so
+        // requestedBackend and effectiveBackend remain honest and strict evidence stays intact.
+        if (activeBackend == QwenImage21Backend.HTP_STREAMING &&
+            effectiveBackend == QwenImage21Backend.VULKAN_STREAMING.nativeAuditName
+        ) {
+            Log.i(TAG, "htp_streaming_unavailable_fallback_to_vulkan")
+            QwenImage21.release(handle)
+            activeBackend = QwenImage21Backend.VULKAN_STREAMING
+            handle = QwenImage21.create(
+                root.absolutePath,
+                QwenImage21.Backend.VULKAN_STREAMING,
+                normalizedQnnPath,
+                threads
+            )
+            if (handle == 0L) {
+                throw QwenNativeException(
+                    "model_load_failed",
+                    "Qwen-Image-2.1 could not fall back to Vulkan streaming after HTP probe returned unavailable."
+                )
+            }
+            QwenImage21.setStreamingConfig(handle, true, streamingDitQ8, useTextEncoder4B)
+            loadAudit = runCatching { JSONObject(QwenImage21.executionAudit(handle)) }
+                .getOrElse { JSONObject() }
+            effectiveBackend = loadAudit.optString("effectiveBackend").trim().ifBlank { "MNN_UNKNOWN" }
+        }
+        val requestedBackend = activeBackend.nativeAuditName
+        // Fail closed if the pinned runtime cannot report its selected
+        // primary backend, or if it differs from the resolved request.
         if (!loadAudit.optBoolean("backendResolved", false) || effectiveBackend != requestedBackend) {
             QwenImage21.release(handle)
             throw QwenNativeException(
@@ -172,7 +220,7 @@ internal fun QwenImage21WorkerService.ensureLoaded(
         loadedFingerprint = fingerprint
         loadedBundleId = effectiveProvidedFingerprint ?: fingerprint
         loadedUseGpu = useGpu
-        loadedBackend = backend
+        loadedBackend = activeBackend
         loadedQnnRuntimePath = normalizedQnnPath
         loadedBackendEffective = effectiveBackend
         loadedBackendExecutionConfirmed = loadAudit.optBoolean("backendResolved", false)

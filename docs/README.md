@@ -1,6 +1,6 @@
 # MCA 文档中心
 
-[项目首页](../README.md) · [下载正式版](https://github.com/lyydfys/MuYu-Chat-Agent/releases/latest) · [v0.7.0 更新说明](releases/v0.7.0.md) · [当前实现与验收](../IMPLEMENTATION_STATUS.md)
+[项目首页](../README.md) · [下载正式版](https://github.com/lyydfys/MuYu-Chat-Agent/releases/latest) · [v0.8.0 更新说明](releases/v0.8.0.md) · [当前实现与验收](../IMPLEMENTATION_STATUS.md)
 
 ## 第一次使用
 

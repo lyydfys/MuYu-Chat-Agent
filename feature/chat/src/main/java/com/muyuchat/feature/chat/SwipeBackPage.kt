@@ -80,7 +80,9 @@ fun SwipeBackPage(
             // The page is composed when it becomes visible, so it starts one width off screen. The
             // remembered value is stable for this page's composition; a configuration change
             // recreates the page (and restarts this entrance), as before.
-            val pageMotion = remember { SmoothPageMotionState(widthPx) }
+            // A quick reopen during the outer fade can reuse this composition.
+            // A dismissed motion state intentionally refuses new enter commands.
+            val pageMotion = remember(visible) { SmoothPageMotionState(widthPx) }
             val offsetX = pageMotion.offsetX
             // Collectors are keyed on the stable offset only: a window resize must not cancel a
             // running entrance or dismissal. They still read the current width for their maths.
@@ -99,7 +101,7 @@ fun SwipeBackPage(
 
             // Hidden-first visibility means the content is composed at the exact moment the page
             // starts entering, so this sends exactly one entrance target per page composition.
-            LaunchedEffect(visible) {
+            LaunchedEffect(visible, pageMotion) {
                 if (visible) pageMotion.enter()
             }
 

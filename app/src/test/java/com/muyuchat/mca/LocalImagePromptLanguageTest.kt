@@ -156,7 +156,10 @@ class LocalImagePromptLanguageTest {
     fun `all recommended profiles require canonical English tags until native topology is verified`() {
         val targets = ImageExecutionProfileResolver.builtInTargets
 
-        assertEquals(54, targets.size)
+        assertEquals(56, targets.size)
+        val ids = targets.map { it.recommendationId }.toSet()
+        assertEquals(targets.size, ids.size)
+        assertTrue(ids.containsAll(listOf("qwen_image_21_dmd2_2step_q4", "qwen_image_21_dmd2_2step_q8")))
         targets.forEach { target ->
             val profile = requireNotNull(
                 ImageExecutionProfileResolver.legacyBuiltInProfileForCompatibility(

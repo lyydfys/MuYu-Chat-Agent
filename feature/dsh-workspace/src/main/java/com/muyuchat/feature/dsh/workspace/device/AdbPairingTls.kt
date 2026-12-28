@@ -56,9 +56,14 @@ class AdbPairingSelfSignedCertificate private constructor(
     val keyPair: KeyPair
 ) {
 
-    /** BC's `Certificate` wrapper, ready for `DefaultTlsClient.getAuthentication()`. */
-    fun toBcCertificate(crypto: BcTlsCrypto): BcCertificate =
-        BcCertificate(arrayOf(BcTlsCertificate(crypto, certificateDer)))
+    /** BC's TLS 1.3 `Certificate` wrapper, echoing the server's `certificate_request_context`. */
+    fun toBcCertificate(
+        crypto: BcTlsCrypto,
+        certificateRequestContext: ByteArray = ByteArray(0)
+    ): BcCertificate = BcCertificate(
+        certificateRequestContext,
+        arrayOf(org.bouncycastle.tls.CertificateEntry(BcTlsCertificate(crypto, certificateDer), null))
+    )
 
     /** BC's key parameter for signing the client `CertificateVerify`. */
     fun privateKeyParameter(): AsymmetricKeyParameter =
@@ -135,16 +140,16 @@ class AdbPairingSelfSignedCertificate private constructor(
         /** ECDSA-with-SHA256, `1.2.840.10045.4.3.2`. */
         private const val ECDSA_WITH_SHA256 = "1.2.840.10045.4.3.2"
 
-        private fun utcTime(date: Date): ByteArray {
+        internal fun utcTime(date: Date): ByteArray {
             val format = SimpleDateFormat("yyMMddHHmmss'Z'", Locale.US)
             format.timeZone = TimeZone.getTimeZone("UTC")
             return format.format(date).toByteArray(Charsets.US_ASCII)
         }
 
-        private fun der(tag: Int, content: ByteArray): ByteArray =
+        internal fun der(tag: Int, content: ByteArray): ByteArray =
             byteArrayOf(tag.toByte()) + derLength(content.size) + content
 
-        private fun der(tag: Int, parts: List<ByteArray>): ByteArray = der(tag, parts.concat())
+        internal fun der(tag: Int, parts: List<ByteArray>): ByteArray = der(tag, parts.concat())
 
         private fun List<ByteArray>.concat(): ByteArray {
             val out = ByteArrayOutputStream()
@@ -152,7 +157,7 @@ class AdbPairingSelfSignedCertificate private constructor(
             return out.toByteArray()
         }
 
-        private fun derLength(length: Int): ByteArray = when {
+        internal fun derLength(length: Int): ByteArray = when {
             length < 0x80 -> byteArrayOf(length.toByte())
             else -> {
                 val bytes = mutableListOf<Byte>()
@@ -165,10 +170,10 @@ class AdbPairingSelfSignedCertificate private constructor(
             }
         }
 
-        private fun derInteger(value: BigInteger): ByteArray =
+        internal fun derInteger(value: BigInteger): ByteArray =
             der(0x02, fixed(value, ((value.bitLength() + 7) / 8).coerceAtLeast(1)))
 
-        private fun derOid(oid: String): ByteArray {
+        internal fun derOid(oid: String): ByteArray {
             val parts = oid.split('.').map { it.toInt() }
             require(parts.size >= 2) { "OID needs at least two arcs" }
             val out = ByteArrayOutputStream()
@@ -187,7 +192,7 @@ class AdbPairingSelfSignedCertificate private constructor(
             return der(0x06, out.toByteArray())
         }
 
-        private fun fixed(value: BigInteger, length: Int): ByteArray {
+        internal fun fixed(value: BigInteger, length: Int): ByteArray {
             val raw = value.toByteArray()
             val first = if (raw.size > 1 && raw[0] == 0.toByte()) 1 else 0
             val significant = raw.size - first
@@ -258,14 +263,16 @@ class AdbPairingTls(
 
             override fun getClientCredentials(certificateRequest: CertificateRequest?): TlsCredentials? {
                 if (certificateRequest == null) return null
+                val requestContext = certificateRequest.certificateRequestContext ?: ByteArray(0)
                 return BcDefaultTlsCredentialedSigner(
                     org.bouncycastle.tls.crypto.TlsCryptoParameters(context),
                     bcCrypto,
                     identity.privateKeyParameter(),
-                    identity.toBcCertificate(bcCrypto),
-                    // null lets BC pick the signature scheme from the certificate key; bctls 1.86 no
-                    // longer exposes a P-256 ECDSA SignatureAndHashAlgorithm constant.
-                    null
+                    identity.toBcCertificate(bcCrypto, requestContext),
+                    SignatureAndHashAlgorithm(
+                        org.bouncycastle.tls.HashAlgorithm.sha256,
+                        org.bouncycastle.tls.SignatureAlgorithm.ecdsa
+                    )
                 )
             }
         }
@@ -273,10 +280,22 @@ class AdbPairingTls(
         override fun notifyHandshakeComplete() {
             super.notifyHandshakeComplete()
             finished = true
-            exporter = context.exportKeyingMaterial("", ByteArray(0), AdbPairingController.EXPORTER_BYTES)
+            // Matches AOSP tls_connection.cpp:
+            // static constexpr char kExportedKeyLabel[] = "adb-label"; // sizeof == 10 (incl. '\0')
+            // SSL_export_keying_material(ssl, out, 64, kExportedKeyLabel, sizeof(kExportedKeyLabel), nullptr, 0, false)
+            exporter = context.exportKeyingMaterial(
+                ADB_EXPORTED_KEY_LABEL,
+                null,
+                AdbPairingController.EXPORTER_BYTES
+            )
         }
 
         fun exportExporterMaterial(): ByteArray? = if (finished) exporter else null
+    }
+
+    companion object {
+        /** AOSP `kExportedKeyLabel` including its trailing NUL byte (`sizeof("adb-label") == 10`). */
+        const val ADB_EXPORTED_KEY_LABEL: String = "adb-label\u0000"
     }
 }
 

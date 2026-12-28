@@ -14,10 +14,12 @@ import com.muyuchat.core.agent.contract.AgentTask
 import com.muyuchat.core.agent.contract.AgentToolCatalog
 import com.muyuchat.core.agent.contract.AgentToolResult
 import com.muyuchat.core.agent.contract.AgentToolResultStatus
+import com.muyuchat.core.agent.contract.AgentToolSideEffect
 import com.muyuchat.core.agent.contract.ToolInvocationStatus
 import com.muyuchat.core.agent.runtime.AgentControlMessage
 import com.muyuchat.core.agent.runtime.AgentJsonValue
 import com.muyuchat.core.agent.runtime.AgentTranscriptEntry
+import com.muyuchat.core.agent.runtime.journal.AgentJournalRejectedException
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -120,7 +122,8 @@ internal suspend fun AgentPromptedLoopCoordinator.handleToolCall(
                 catalog = catalog,
                 spent = spent,
                 providerCallId = providerCallId,
-                entries = entries
+                entries = entries,
+                chargeOnReady = false
             )
         ) {
             is AgentToolPreparation.Handled -> {
@@ -144,6 +147,61 @@ internal suspend fun AgentPromptedLoopCoordinator.handleToolCall(
                 run = preparation.run
             )
             is AgentToolPreparation.Ready -> {
+                val argsJson = preparation.authorization.command.normalizedArgumentsJson
+                val descriptor = catalog.find(preparation.toolKey)?.descriptor
+                val sideEffecting = descriptor != null &&
+                    descriptor.sideEffect != AgentToolSideEffect.READ_ONLY
+                val preSig = dispatchGuard.currentPageSignature(preparation.run.runId)
+                val preDispatch = dispatchGuard.checkPreDispatch(
+                    request = UnifiedPreDispatchRequest(
+                        runId = preparation.run.runId,
+                        taskId = task.taskId,
+                        expectedRevision = preparation.run.revision,
+                        toolKey = preparation.toolKey,
+                        normalizedArgumentsJson = argsJson,
+                        sideEffecting = sideEffecting,
+                        expectedEpoch = preparation.run.epoch
+                    ),
+                    readRun = { runId -> journal.readRun(runId)?.run }
+                )
+                if (preDispatch is UnifiedPreDispatchDecision.Block) {
+                    val isRunBarrierBlock = preDispatch.reason == UnifiedDispatchBlockReason.RUN_NOT_FOUND ||
+                        preDispatch.reason == UnifiedDispatchBlockReason.RUN_IDENTITY_MISMATCH ||
+                        preDispatch.reason == UnifiedDispatchBlockReason.RUN_STALE_REVISION ||
+                        preDispatch.reason == UnifiedDispatchBlockReason.RUN_NOT_DISPATCHABLE
+                    val shouldEmitBlockedEvent =
+                        preDispatch.reason != UnifiedDispatchBlockReason.RUN_NOT_FOUND &&
+                            preDispatch.reason != UnifiedDispatchBlockReason.RUN_IDENTITY_MISMATCH &&
+                            preDispatch.reason != UnifiedDispatchBlockReason.RUN_STALE_REVISION
+                    val settled = settleBlockedBeforeDispatch(
+                        preparation = preparation,
+                        callHash = callHash,
+                        entries = entries,
+                        errorCode = preDispatch.errorCode,
+                        safeMessage = preDispatch.safeMessage,
+                        emitEvent = shouldEmitBlockedEvent,
+                        tolerateJournalRejection = isRunBarrierBlock
+                    )
+                    return when (preDispatch.reason) {
+                        UnifiedDispatchBlockReason.RUN_NOT_FOUND,
+                        UnifiedDispatchBlockReason.RUN_IDENTITY_MISMATCH,
+                        UnifiedDispatchBlockReason.RUN_STALE_REVISION,
+                        UnifiedDispatchBlockReason.RUN_NOT_DISPATCHABLE -> AgentToolHandling.Pause(
+                            spent = settled.spent,
+                            run = settled.run,
+                            reason = AgentPauseReason.USER_REQUESTED,
+                            error = preDispatch.toAgentError(preparation.run.runId)
+                        )
+                        UnifiedDispatchBlockReason.INTERJECTED_BEFORE_DISPATCH,
+                        UnifiedDispatchBlockReason.GUI_REPEAT_BLOCKED,
+                        UnifiedDispatchBlockReason.GUI_STALE_SCREEN_BLOCKED,
+                        UnifiedDispatchBlockReason.DUPLICATE_SIDE_EFFECT -> settled
+                    }
+                }
+                // ISS-V3-09: charge tool invocation strictly AFTER pre-dispatch passes so
+                // calls blocked before dispatch never consume tool budget.
+                val chargedSpent = budgetPolicy.chargeToolInvocation(preparation.spent)
+                val runForDispatch = preparation.run.copy(spentBudget = chargedSpent)
                 val outcome = AgentToolExecutionPipeline(
                     toolLedger = toolLedger,
                     clock = clock,
@@ -152,7 +210,7 @@ internal suspend fun AgentPromptedLoopCoordinator.handleToolCall(
                     deviceResourceKeys = deviceResourceKeys
                 ).execute(
                     authorization = preparation.authorization,
-                    run = preparation.run,
+                    run = runForDispatch,
                     task = task,
                     stepIndex = stepIndex,
                     emit = { eventRun, type, summary, invocationId ->
@@ -160,20 +218,60 @@ internal suspend fun AgentPromptedLoopCoordinator.handleToolCall(
                     },
                     readRun = { runId -> journal.readRun(runId)?.run }
                 )
+                val post = dispatchGuard.recordPostDispatch(
+                    runId = preparation.run.runId,
+                    toolKey = preparation.toolKey,
+                    normalizedArgumentsJson = argsJson,
+                    result = outcome.result,
+                    sideEffecting = sideEffecting,
+                    preDispatchPageSignature = preSig
+                )
+                val runAfterDirective = if (post.shouldEmitDirectiveEvent()) {
+                    appendEvent(
+                        outcome.run,
+                        GUI_CONTROL_DIRECTIVE_EVENT_TYPE,
+                        directiveEventSummary(codec, preparation.toolKey, post),
+                        preparation.invocationId
+                    )
+                } else {
+                    outcome.run
+                }
                 entries += AgentTranscriptEntry.ToolResult(
                     preparation.invocationId,
                     callHash,
                     preparation.toolKey,
-                    toObservation(outcome.result)
+                    enrichObservationWithDirective(toObservation(outcome.result), post)
                 )
-                if (outcome.result.status == AgentToolResultStatus.UNKNOWN) {
-                    AgentToolHandling.NeedsReview(
-                        spent = preparation.spent,
-                        run = outcome.run,
-                        error = unknownToolResultError(run, outcome.result)
+                when {
+                    outcome.result.status == AgentToolResultStatus.UNKNOWN ||
+                        post.directive == GuiControlDirective.NEEDS_REVIEW ||
+                        post.verificationReport.status == AgentTaskVerificationStatus.UNKNOWN_SIDE_EFFECT -> {
+                        AgentToolHandling.NeedsReview(
+                            spent = chargedSpent,
+                            run = runAfterDirective.copy(spentBudget = chargedSpent),
+                            error = unknownToolResultError(run, outcome.result)
+                        )
+                    }
+                    post.directive == GuiControlDirective.PAUSE_TAKEOVER -> {
+                        AgentToolHandling.Pause(
+                            spent = chargedSpent,
+                            run = runAfterDirective.copy(spentBudget = chargedSpent),
+                            reason = AgentPauseReason.USER_REQUESTED,
+                            error = takeoverRequiredError(run, outcome.result)
+                        )
+                    }
+                    post.directive == GuiControlDirective.NEEDS_USER_DISAMBIGUATION -> {
+                        AgentToolHandling.Pause(
+                            spent = chargedSpent,
+                            run = runAfterDirective.copy(spentBudget = chargedSpent),
+                            reason = AgentPauseReason.USER_REQUESTED,
+                            error = targetAmbiguousError(run, outcome.result)
+                        )
+                    }
+                    else -> AgentToolHandling.Continue(
+                        chargedSpent,
+                        runAfterDirective.copy(spentBudget = chargedSpent)
                     )
-                } else {
-                    AgentToolHandling.Continue(preparation.spent, outcome.run)
                 }
             }
         }
@@ -204,7 +302,12 @@ internal suspend fun AgentPromptedLoopCoordinator.prepareToolCall(
         spent: AgentSpentBudget,
         providerCallId: String? = null,
         /** Transcript the model already saw; feeds the repeated-failure guard. */
-        entries: List<AgentTranscriptEntry> = emptyList()
+        entries: List<AgentTranscriptEntry> = emptyList(),
+        /**
+         * Defaults to true so batch callers outside this change keep charging; serial [handleToolCall]
+         * passes false and charges strictly after `checkPreDispatch` passes (ISS-V3-09).
+         */
+        chargeOnReady: Boolean = true
     ): AgentToolPreparation {
         val pipeline = AgentToolInvocationPipeline(
             catalog = catalog,
@@ -362,9 +465,9 @@ internal suspend fun AgentPromptedLoopCoordinator.prepareToolCall(
                 )
             }
             is AgentToolInvocationPipeline.Preparation.Ready -> {
-                val charged = budgetPolicy.chargeToolInvocation(spent)
+                val nextSpent = if (chargeOnReady) budgetPolicy.chargeToolInvocation(spent) else spent
                 AgentToolPreparation.Ready(
-                    spent = charged,
+                    spent = nextSpent,
                     run = prepared.run,
                     authorization = AuthorizedToolCommand(
                         command = prepared.command,
@@ -378,6 +481,53 @@ internal suspend fun AgentPromptedLoopCoordinator.prepareToolCall(
             }
         }
     }
+
+private suspend fun AgentPromptedLoopCoordinator.settleBlockedBeforeDispatch(
+    preparation: AgentToolPreparation.Ready,
+    callHash: String,
+    entries: MutableList<AgentTranscriptEntry>,
+    errorCode: String,
+    safeMessage: String,
+    emitEvent: Boolean = true,
+    tolerateJournalRejection: Boolean = false
+): AgentToolHandling.Continue {
+    markInvocationTerminal(preparation.invocationId, ToolInvocationStatus.NOT_EXECUTED, false)
+    val runWithEvent = if (!emitEvent) {
+        preparation.run
+    } else {
+        try {
+            appendEvent(
+                preparation.run,
+                AgentEventTypes.TOOL_RESULT,
+                AgentToolLifecycle.notExecutedSummary(
+                    codec,
+                    preparation.toolKey,
+                    AgentToolResultStatus.NOT_EXECUTED,
+                    errorCode,
+                    safeMessage
+                ),
+                preparation.invocationId
+            )
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (rejected: AgentJournalRejectedException) {
+            if (!tolerateJournalRejection) throw rejected
+            preparation.run
+        }
+    }
+    entries += AgentTranscriptEntry.ToolResult(
+        preparation.invocationId,
+        callHash,
+        preparation.toolKey,
+        toolObservation(
+            status = AgentToolResultStatus.NOT_EXECUTED,
+            summary = safeMessage,
+            errorCode = errorCode,
+            possibleSideEffects = false
+        )
+    )
+    return AgentToolHandling.Continue(preparation.spent, runWithEvent)
+}
 
 private suspend fun AgentPromptedLoopCoordinator.markInvocationTerminal(
         invocationId: String,

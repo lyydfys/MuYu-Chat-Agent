@@ -31,8 +31,8 @@ internal suspend fun executeWebSearchForChatTurn(
         (searchConfig.realSearchConfigured || canRunPublicProtocolCheck)
     val canReadDirectUrlsForTurn = config.canReadDirectUrls && plan.directUrls.isNotEmpty()
     val shouldSearch = when {
+        !config.enabled || turnMode == WebSearchTurnMode.OFF -> false
         forceSearchForTurn -> true
-        turnMode == WebSearchTurnMode.OFF -> false
         else -> assistantWebSearchEnabled ||
             ((canRunKeywordSearch || canReadDirectUrlsForTurn) &&
                 plan.shouldUseWebSearchAutomatically(config.triggerMode))

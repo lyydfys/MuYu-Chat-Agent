@@ -29,6 +29,7 @@ internal fun LocalImageGenerationOptions.inputAuditJson(): JSONObject = JSONObje
         vaeConvDirect?.let { put("vaeConvDirect", it) }
         diffusionConvDirect?.let { put("diffusionConvDirect", it) }
         if (isConvRot == true) put("isConvRot", true)
+        qwenWeightVariant?.takeIf(String::isNotBlank)?.let { put("qwenWeightVariant", it.trim().lowercase()) }
         if (preserveAlpha == true) put("preserveAlpha", true)
         strength?.let { put("strength", it) }
         controlStrength?.let { put("controlStrength", it) }
@@ -71,6 +72,7 @@ internal fun LocalImageGenerationOptions.putProductInputNativeParams(target: JSO
     vaeConvDirect?.let { target.put("vaeConvDirect", it) }
     diffusionConvDirect?.let { target.put("diffusionConvDirect", it) }
     isConvRot?.let { target.put("isConvRot", it) }
+    qwenWeightVariant?.takeIf(String::isNotBlank)?.let { target.put("qwenWeightVariant", it.trim().lowercase()) }
     preserveAlpha?.let { target.put("preserveAlpha", it) }
     strength?.let { target.put("strength", it) }
     controlStrength?.let { target.put("controlStrength", it) }

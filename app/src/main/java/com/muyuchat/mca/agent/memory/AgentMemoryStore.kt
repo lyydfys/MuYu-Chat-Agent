@@ -70,7 +70,20 @@ class AgentMemoryStore(
      * production state until a local text-embedding backend is proven (N15a). A source that fails is
      * reported through [AgentMemorySearchResult.semanticFallback]; it never fails the query.
      */
-    private val semantic: AgentMemorySemanticCandidateSource? = null
+    private val semantic: AgentMemorySemanticCandidateSource? = null,
+    /**
+     * Optional shadow/accelerated ranker hook (e.g. `AgentKernelOperators.rankRetrieval`).
+     * Never allowed to expand scope or expose deleted/revoked items; Kotlin lexical rank remains
+     * authoritative whenever this returns null or rejects any hit.
+     */
+    private val rankObserver: ((scopeToken: String, query: String, candidates: List<AgentMemoryChunkRecord>, topK: Int) -> List<String>?)? = null,
+    /**
+     * Optional authoritative-mode ranking override (e.g. Rust `RETRIEVAL_RANK` in `ON` mode).
+     * When non-null and returning a validated list, Kotlin skips [AgentMemoryLexicalRanker.rank].
+     * Every returned item is still re-checked against the exact authorized live candidate map so
+     * foreign, revoked, or fabricated chunks can never escape.
+     */
+    private val rankOverride: ((scopeToken: String, query: String, candidates: List<AgentMemoryChunkRecord>, topK: Int) -> List<AgentMemoryLexicalRanker.Ranked>?)? = null
 ) {
     suspend fun createSpace(
         displayName: String,
@@ -557,7 +570,28 @@ class AgentMemoryStore(
             scanCapped = true
         }
 
-        val ranked = AgentMemoryLexicalRanker.rank(trimmedQuery, candidates)
+        val scopeToken = scope.sorted().joinToString("|")
+        val override = rankOverride
+        val ranked: List<AgentMemoryLexicalRanker.Ranked> = run {
+            if (override != null && candidates.isNotEmpty()) {
+                val candidateById = candidates.associateBy { it.chunkId }
+                val proposed = runCatching {
+                    override.invoke(scopeToken, trimmedQuery, candidates, maxItems)
+                }.getOrNull()
+                if (proposed != null && validateRankedSubset(proposed, candidateById)) {
+                    return@run proposed
+                }
+            }
+            val kotlinRanked = AgentMemoryLexicalRanker.rank(trimmedQuery, candidates)
+            // Optional shadow probe scoped strictly to already-authorized live chunks.
+            val observer = rankObserver
+            if (observer != null && candidates.isNotEmpty()) {
+                runCatching {
+                    observer.invoke(scopeToken, trimmedQuery, candidates, maxItems)
+                }
+            }
+            kotlinRanked
+        }
         val retrieval = resolveRetrieval(ranked, scope, trimmedQuery)
         val deduplicated = deduplicateByItem(retrieval.chunks)
         val citations = ArrayList<AgentMemoryCitation>()
@@ -835,6 +869,25 @@ class AgentMemoryStore(
         } catch (failure: Throwable) {
             Result.failure(failure)
         }
+
+    /**
+     * Ensures an external ranker (e.g. Rust `RETRIEVAL_RANK` in `ON` mode) returned only unique,
+     * positive-scored entries drawn verbatim from the already-authorized live [candidateById] map.
+     */
+    private fun validateRankedSubset(
+        proposed: List<AgentMemoryLexicalRanker.Ranked>,
+        candidateById: Map<String, AgentMemoryChunkRecord>
+    ): Boolean {
+        if (proposed.size > candidateById.size) return false
+        val seen = HashSet<String>(proposed.size)
+        for (entry in proposed) {
+            val expected = candidateById[entry.chunk.chunkId] ?: return false
+            if (expected !== entry.chunk) return false
+            if (!seen.add(entry.chunk.chunkId)) return false
+            if (entry.score <= 0) return false
+        }
+        return true
+    }
 
     private companion object {
         const val WRITE_APPROVAL = "This memory write requires an explicit user approval for this space."

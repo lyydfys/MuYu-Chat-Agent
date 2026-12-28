@@ -113,6 +113,14 @@ class AgentRunEventWriter(
             causationId = causationId,
             summary = summary
         )
+        val spentToPersist = run.spentBudget.takeIf { spent ->
+            spent.modelAttempts > 0 ||
+                spent.toolInvocations > 0 ||
+                spent.protocolRepairs > 0 ||
+                spent.generatedTokens > 0 ||
+                spent.modelWallTimeMillis > 0L ||
+                spent.runActiveTimeMillis > 0L
+        }
         val committed = try {
             kotlinx.coroutines.withTimeout(commitTimeoutMillis) {
                 journal.commit(
@@ -120,7 +128,8 @@ class AgentRunEventWriter(
                         commandId = ids.nextId("cmd"),
                         runIdValue = run.runId,
                         events = listOf(event),
-                        expectedRevision = run.revision
+                        expectedRevision = run.revision,
+                        spentBudget = spentToPersist
                     )
                 )
             }

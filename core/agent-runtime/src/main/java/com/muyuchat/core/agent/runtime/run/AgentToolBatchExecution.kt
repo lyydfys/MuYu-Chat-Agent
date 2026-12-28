@@ -11,12 +11,14 @@ import com.muyuchat.core.agent.contract.AgentTask
 import com.muyuchat.core.agent.contract.AgentToolCatalog
 import com.muyuchat.core.agent.contract.AgentToolResult
 import com.muyuchat.core.agent.contract.AgentToolResultStatus
+import com.muyuchat.core.agent.contract.AgentToolSideEffect
 import com.muyuchat.core.agent.contract.AgentTurnToolCall
 import com.muyuchat.core.agent.contract.ToolInvocationStatus
 import com.muyuchat.core.agent.runtime.AgentControlMessage
 import com.muyuchat.core.agent.runtime.AgentJsonParseResult
 import com.muyuchat.core.agent.runtime.AgentJsonValue
 import com.muyuchat.core.agent.runtime.AgentTranscriptEntry
+import com.muyuchat.core.agent.runtime.journal.AgentJournalRejectedException
 import com.muyuchat.core.agent.runtime.protocol.AgentHashes
 import com.muyuchat.core.agent.runtime.protocol.AgentJsonValues
 import com.muyuchat.core.agent.runtime.protocol.AgentTranscriptV2Record
@@ -30,6 +32,9 @@ import kotlinx.coroutines.withContext
 
 /** Stable observation code for a batched call that was frozen but never dispatched. */
 internal const val BATCH_ABORTED_ERROR_CODE: String = "BATCH_ABORTED"
+
+/** Stable observation code for a batched call skipped before dispatch due to user interjection. */
+internal const val BATCH_INTERJECTED_ERROR_CODE: String = "BATCH_INTERJECTED"
 
 internal sealed interface AgentToolBatchOutcome {
     data class Continue(
@@ -112,9 +117,41 @@ internal suspend fun AgentPromptedLoopCoordinator.executeToolBatch(
     var step = stepIndex
     val calls = ArrayList<BatchCallRun>(turn.calls.size)
     var abort: AgentToolBatchOutcome? = null
+    var interjectedMidBatch = false
 
     // Phase 1 - serial proposal/freeze in ordinal order (journal events stay single-writer).
+    // Checkpoint (d.1): check before preparing each individual call so un-dispatched tail calls
+    // stop immediately when a new steering interjection arrives or the run stops being runnable.
+    val readRun: suspend (String) -> AgentRun? = { runId -> journal.readRun(runId)?.run }
+    var batchBlockedPause: AgentToolBatchOutcome.Paused? = null
+    var batchBlockedEmitAllowed = true
+    var batchBlockedTolerateRejection = false
     for (call in turn.calls) {
+        val phase1Gate = dispatchGuard.checkRunAndInterjection(
+            runId = currentRun.runId,
+            taskId = task.taskId,
+            expectedRevision = currentRun.revision,
+            expectedEpoch = currentRun.epoch,
+            readRun = readRun
+        )
+        if (phase1Gate is UnifiedPreDispatchDecision.Block) {
+            if (phase1Gate.reason == UnifiedDispatchBlockReason.INTERJECTED_BEFORE_DISPATCH) {
+                interjectedMidBatch = true
+                break
+            }
+            batchBlockedEmitAllowed =
+                phase1Gate.reason != UnifiedDispatchBlockReason.RUN_NOT_FOUND &&
+                    phase1Gate.reason != UnifiedDispatchBlockReason.RUN_IDENTITY_MISMATCH &&
+                    phase1Gate.reason != UnifiedDispatchBlockReason.RUN_STALE_REVISION
+            batchBlockedTolerateRejection = true
+            batchBlockedPause = AgentToolBatchOutcome.Paused(
+                spent = spent,
+                run = currentRun,
+                reason = AgentPauseReason.USER_REQUESTED,
+                error = phase1Gate.toAgentError(currentRun.runId)
+            )
+            break
+        }
         val callId = call.callId
         if (callId == null) {
             abort = AgentToolBatchOutcome.Paused(
@@ -135,7 +172,9 @@ internal suspend fun AgentPromptedLoopCoordinator.executeToolBatch(
             stepIndex = step,
             catalog = catalog,
             spent = spent,
-            providerCallId = callId
+            providerCallId = callId,
+            entries = entries,
+            chargeOnReady = false
         )
         val batchCall = BatchCallRun.from(
             callId = callId,
@@ -180,9 +219,15 @@ internal suspend fun AgentPromptedLoopCoordinator.executeToolBatch(
         if (abort != null) break
     }
 
-    val aborted = abort
+    val aborted = abort ?: batchBlockedPause
     if (aborted != null) {
-        currentRun = settleUndispatched(calls, currentRun, emit)
+        currentRun = settleUndispatched(
+            calls = calls,
+            run = currentRun,
+            emit = emit,
+            emitEvent = batchBlockedEmitAllowed,
+            tolerateJournalRejection = batchBlockedTolerateRejection
+        )
         // Record the pairs in ordinal order; the aborting call keeps its assistant record only, so an
         // approval/user resume can pair it exactly like the serial path does.
         for (call in calls) {
@@ -203,6 +248,8 @@ internal suspend fun AgentPromptedLoopCoordinator.executeToolBatch(
     }
 
     // Phase 2 - serial dispatch admission in ordinal order (RUNNING CAS + tool.started).
+    // Checkpoint (d.2): re-check before EACH individual call's begin(); calls already admitted
+    // continue without cancellation or repetition, while un-dispatched tail calls stop cleanly.
     var unknownResult: AgentToolResult? = null
     var dispatching: List<BatchCallRun> = emptyList()
     var results: Array<AgentToolResult?> = emptyArray()
@@ -210,6 +257,70 @@ internal suspend fun AgentPromptedLoopCoordinator.executeToolBatch(
     try {
         for (call in calls) {
             val ready = call.preparation as? AgentToolPreparation.Ready ?: continue
+            if (interjectedMidBatch) break
+            val argsJson = ready.authorization.command.normalizedArgumentsJson
+            val descriptor = catalog.find(call.toolKey)?.descriptor
+            val sideEffecting = descriptor != null &&
+                descriptor.sideEffect != AgentToolSideEffect.READ_ONLY
+            call.preDispatchPageSignature = dispatchGuard.currentPageSignature(currentRun.runId)
+            call.sideEffecting = sideEffecting
+            val preDispatch = dispatchGuard.checkPreDispatch(
+                request = UnifiedPreDispatchRequest(
+                    runId = currentRun.runId,
+                    taskId = task.taskId,
+                    expectedRevision = currentRun.revision,
+                    toolKey = call.toolKey,
+                    normalizedArgumentsJson = argsJson,
+                    sideEffecting = sideEffecting,
+                    expectedEpoch = currentRun.epoch
+                ),
+                readRun = readRun
+            )
+            if (preDispatch is UnifiedPreDispatchDecision.Block) {
+                when (preDispatch.reason) {
+                    UnifiedDispatchBlockReason.INTERJECTED_BEFORE_DISPATCH -> {
+                        interjectedMidBatch = true
+                        break
+                    }
+                    UnifiedDispatchBlockReason.RUN_NOT_FOUND,
+                    UnifiedDispatchBlockReason.RUN_IDENTITY_MISMATCH,
+                    UnifiedDispatchBlockReason.RUN_STALE_REVISION,
+                    UnifiedDispatchBlockReason.RUN_NOT_DISPATCHABLE -> {
+                        val shouldEmit =
+                            preDispatch.reason != UnifiedDispatchBlockReason.RUN_NOT_FOUND &&
+                                preDispatch.reason != UnifiedDispatchBlockReason.RUN_IDENTITY_MISMATCH &&
+                                preDispatch.reason != UnifiedDispatchBlockReason.RUN_STALE_REVISION
+                        batchBlockedPause = AgentToolBatchOutcome.Paused(
+                            spent = spent,
+                            run = currentRun,
+                            reason = AgentPauseReason.USER_REQUESTED,
+                            error = preDispatch.toAgentError(currentRun.runId)
+                        )
+                        currentRun = settleUndispatched(
+                            calls = calls,
+                            run = currentRun,
+                            emit = emit,
+                            errorCode = preDispatch.errorCode,
+                            summary = preDispatch.safeMessage,
+                            emitEvent = shouldEmit,
+                            tolerateJournalRejection = true
+                        )
+                        break
+                    }
+                    UnifiedDispatchBlockReason.GUI_REPEAT_BLOCKED,
+                    UnifiedDispatchBlockReason.GUI_STALE_SCREEN_BLOCKED,
+                    UnifiedDispatchBlockReason.DUPLICATE_SIDE_EFFECT -> {
+                        currentRun = settleUndispatched(
+                            calls = listOf(call),
+                            run = currentRun,
+                            emit = emit,
+                            errorCode = preDispatch.errorCode,
+                            summary = preDispatch.safeMessage
+                        )
+                        continue
+                    }
+                }
+            }
             when (
                 val began = pipeline.begin(
                     authorization = ready.authorization,
@@ -217,7 +328,7 @@ internal suspend fun AgentPromptedLoopCoordinator.executeToolBatch(
                     task = task,
                     stepIndex = call.stepIndex,
                     emit = emit,
-                    readRun = { runId -> journal.readRun(runId)?.run }
+                    readRun = readRun
                 )
             ) {
                 is AgentToolExecutionPipeline.Begin.Refused -> {
@@ -230,14 +341,29 @@ internal suspend fun AgentPromptedLoopCoordinator.executeToolBatch(
                 }
                 is AgentToolExecutionPipeline.Begin.Started -> {
                     call.started = began
+                    // Charge strictly after checkPreDispatch and begin() succeed so blocked or
+                    // refused calls never consume toolInvocations (ISS-V3-09).
+                    spent = budgetPolicy.chargeToolInvocation(spent)
                     // `tool.started` advanced the run revision; the next admission must chain from it
                     // or the journal rejects the following append as a stale revision.
-                    currentRun = began.run
+                    currentRun = began.run.copy(spentBudget = spent)
                 }
             }
         }
 
+        if (interjectedMidBatch) {
+            currentRun = settleUndispatched(
+                calls = calls,
+                run = currentRun,
+                emit = emit,
+                errorCode = BATCH_INTERJECTED_ERROR_CODE,
+                summary = "Skipped before dispatch because a new user interjection arrived."
+            )
+        }
+
         // Phase 3 - only the executor calls overlap; bounded to MAX_PARALLEL_READ_ONLY_CALLS.
+        // Checkpoint (d.3): a call queued behind the semaphore skips invocation if a new
+        // interjection arrived before it acquired a permit. Already-invoked calls finish cleanly.
         dispatching = calls.filter { it.started != null }
         results = arrayOfNulls(dispatching.size)
         coroutineScope {
@@ -249,7 +375,16 @@ internal suspend fun AgentPromptedLoopCoordinator.executeToolBatch(
                     // callable forever with no bound — the exact freeze the timeout exists to stop.
                     gate.withPermit {
                         val started = requireNotNull(call.started)
-                        pipeline.invoke(started, started.run.budget.toolTimeoutMillis)
+                        if (interjectionQueues.pendingCount(started.run.runId) > 0) {
+                            AgentToolResult(
+                                status = AgentToolResultStatus.NOT_EXECUTED,
+                                summary = "Skipped before executor dispatch because a new user interjection arrived.",
+                                errorCode = BATCH_INTERJECTED_ERROR_CODE,
+                                possibleSideEffects = false
+                            )
+                        } else {
+                            pipeline.invoke(started, started.run.budget.toolTimeoutMillis)
+                        }
                     }
                 }
                 if (dispatcher == null) async { invoke() } else async(dispatcher) { invoke() }
@@ -271,18 +406,47 @@ internal suspend fun AgentPromptedLoopCoordinator.executeToolBatch(
     }
 
     // Phase 4 - serial terminal settlement + transcript pairing in ordinal order.
+    var pauseError: AgentError? = batchBlockedPause?.error
     for ((index, call) in dispatching.withIndex()) {
         val outcome = pipeline.settle(
             started = requireNotNull(call.started),
             result = requireNotNull(results[index]) { "the batch call settled without a result" },
             run = currentRun,
             emit = emit,
-            readRun = { runId -> journal.readRun(runId)?.run }
+            readRun = readRun
         )
         currentRun = outcome.run
-        call.observation = toObservation(outcome.result)
-        if (outcome.result.status == AgentToolResultStatus.UNKNOWN) {
-            unknownResult = outcome.result
+        val argsJson = (call.preparation as? AgentToolPreparation.Ready)
+            ?.authorization?.command?.normalizedArgumentsJson.orEmpty()
+        val post = dispatchGuard.recordPostDispatch(
+            runId = currentRun.runId,
+            toolKey = call.toolKey,
+            normalizedArgumentsJson = argsJson,
+            result = outcome.result,
+            sideEffecting = call.sideEffecting,
+            preDispatchPageSignature = call.preDispatchPageSignature
+        )
+        if (post.shouldEmitDirectiveEvent()) {
+            currentRun = emit(
+                currentRun,
+                GUI_CONTROL_DIRECTIVE_EVENT_TYPE,
+                directiveEventSummary(codec, call.toolKey, post),
+                call.invocationId
+            )
+        }
+        call.observation = enrichObservationWithDirective(toObservation(outcome.result), post)
+        when {
+            outcome.result.status == AgentToolResultStatus.UNKNOWN ||
+                post.directive == GuiControlDirective.NEEDS_REVIEW ||
+                post.verificationReport.status == AgentTaskVerificationStatus.UNKNOWN_SIDE_EFFECT -> {
+                unknownResult = outcome.result
+            }
+            post.directive == GuiControlDirective.PAUSE_TAKEOVER && pauseError == null -> {
+                pauseError = takeoverRequiredError(run, outcome.result)
+            }
+            post.directive == GuiControlDirective.NEEDS_USER_DISAMBIGUATION && pauseError == null -> {
+                pauseError = targetAmbiguousError(run, outcome.result)
+            }
         }
     }
     for (call in calls) {
@@ -300,6 +464,15 @@ internal suspend fun AgentPromptedLoopCoordinator.executeToolBatch(
             spent = spent,
             run = currentRun,
             error = unknownToolResultError(run, unknown)
+        )
+    }
+    val paused = pauseError
+    if (paused != null) {
+        return AgentToolBatchOutcome.Paused(
+            spent = spent,
+            run = currentRun,
+            reason = AgentPauseReason.USER_REQUESTED,
+            error = paused
         )
     }
     return AgentToolBatchOutcome.Continue(spent = spent, run = currentRun, nextStepIndex = step)
@@ -320,6 +493,12 @@ private class BatchCallRun(
 
     /** Non-null once this call was admitted for dispatch (RUNNING CAS passed). */
     var started: AgentToolExecutionPipeline.Begin.Started? = null
+
+    /** Captured before dispatch so side-effect keys match the pre-dispatch page state. */
+    var preDispatchPageSignature: String? = null
+
+    /** True when the catalog descriptor declares side effects beyond READ_ONLY. */
+    var sideEffecting: Boolean = false
 
     companion object {
         fun from(
@@ -376,7 +555,11 @@ private class BatchCallRun(
 private suspend fun AgentPromptedLoopCoordinator.settleUndispatched(
     calls: List<BatchCallRun>,
     run: AgentRun,
-    emit: suspend (AgentRun, String, String?, String?) -> AgentRun
+    emit: suspend (AgentRun, String, String?, String?) -> AgentRun,
+    errorCode: String = BATCH_ABORTED_ERROR_CODE,
+    summary: String = "The batch was not dispatched because another call paused before execution.",
+    emitEvent: Boolean = true,
+    tolerateJournalRejection: Boolean = false
 ): AgentRun {
     var currentRun = run
     for (call in calls) {
@@ -387,21 +570,30 @@ private suspend fun AgentPromptedLoopCoordinator.settleUndispatched(
             continue
         }
         markBatchInvocationTerminal(call.invocationId, ToolInvocationStatus.NOT_EXECUTED)
-        currentRun = emit(
-            currentRun,
-            AgentEventTypes.TOOL_RESULT,
-            AgentToolLifecycle.notExecutedSummary(
-                codec,
-                call.toolKey,
-                AgentToolResultStatus.NOT_EXECUTED,
-                BATCH_ABORTED_ERROR_CODE
-            ),
-            call.invocationId
-        )
+        if (emitEvent) {
+            currentRun = try {
+                emit(
+                    currentRun,
+                    AgentEventTypes.TOOL_RESULT,
+                    AgentToolLifecycle.notExecutedSummary(
+                        codec,
+                        call.toolKey,
+                        AgentToolResultStatus.NOT_EXECUTED,
+                        errorCode
+                    ),
+                    call.invocationId
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (rejected: AgentJournalRejectedException) {
+                if (!tolerateJournalRejection) throw rejected
+                currentRun
+            }
+        }
         call.observation = toolObservation(
             AgentToolResultStatus.NOT_EXECUTED,
-            "The batch was not dispatched because another call paused before execution.",
-            errorCode = BATCH_ABORTED_ERROR_CODE
+            summary,
+            errorCode = errorCode
         )
     }
     return currentRun

@@ -69,6 +69,7 @@
 
     <!-- 生成参数弹窗 -->
     <string name="image_asset_preview_overlay_generation_parameters_title">生成参数</string>
+    <string name="image_asset_preview_overlay_execution_device">执行设备：%1$s</string>
     <string name="image_asset_preview_overlay_prompt_label">提示词</string>
     <string name="image_asset_preview_overlay_parameters_copied">生成参数已复制</string>
     <string name="image_asset_preview_overlay_copy_parameters">复制参数</string>

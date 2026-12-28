@@ -94,7 +94,7 @@ internal suspend fun AgentRunOwner.continueLocked(command: ContinueAgentTask): A
             modelBinding = binding,
             policy = policy,
             budget = budget,
-            spentBudget = AgentSpentBudget(),
+            spentBudget = previous.spentBudget,
             lastSequence = 0L,
             revision = 1L,
             createdAtMillis = wallClockMillis(),
@@ -122,6 +122,35 @@ internal suspend fun AgentRunOwner.continueLocked(command: ContinueAgentTask): A
                 runId = run.runId
             )
         )
+        // ISS-V26-18: Carry durable interjections queued while the predecessor was PAUSED onto the
+        // successor run (and retire the predecessor copies) before scheduling execution.
+        val carried = effectiveInterjectionPersistence?.listUnappliedForRun(previous.runId).orEmpty()
+        if (carried.isNotEmpty()) {
+            val carryNow = wallClockMillis()
+            val carryStore = effectiveInterjectionPersistence
+            for (record in carried) {
+                val carriedId = "carry-${record.interjectionId}-${run.runId}"
+                val carriedCommandId = "carry-${record.commandId}"
+                carryStore?.saveChecked(
+                    record.copy(
+                        commandId = carriedCommandId,
+                        interjectionId = carriedId,
+                        version = 1L,
+                        runId = run.runId,
+                        revision = run.revision,
+                        status = InterjectionStatus.QUEUED,
+                        createdAtMillis = carryNow,
+                        updatedAtMillis = carryNow,
+                        rejectionReason = null
+                    )
+                )
+            }
+            carryStore?.markRecoveredSurfaced(
+                runId = previous.runId,
+                interjectionIds = carried.map { it.interjectionId },
+                atMillis = carryNow
+            )
+        }
         schedule(run)
         return AgentCommandResult.Accepted(result.appliedRevision, run.runId)
     }
@@ -138,7 +167,7 @@ internal suspend fun AgentRunOwner.answerLocked(command: AnswerAgentQuestion): A
         if (run.revision != command.expectedRunRevision) return revisionConflict(command.commandId)
         val question = snapshot.activeQuestion
             ?: return invalidState(command.commandId, "The run has no open question.")
-        if (question.questionId != command.questionId) {
+        if (question.runId != run.runId || question.questionId != command.questionId) {
             return invalidState(command.commandId, "The answer targets a different question.")
         }
         val transcript = suspended[run.runId]
@@ -253,6 +282,26 @@ internal suspend fun AgentRunOwner.approvalLocked(command: ResolveAgentApproval)
         }
         if (pending.approvalId != approval.approvalId || pending.invocationId != approval.invocationId) {
             return invalidState(command.commandId, "The approval targets a different invocation.")
+        }
+        val recordedInvocation = toolLedger.readInvocation(pending.invocationId)
+        if (recordedInvocation != null && (
+                recordedInvocation.runId != run.runId ||
+                    recordedInvocation.argumentsHash != approval.argumentsHash ||
+                    recordedInvocation.schemaHash != approval.toolSchemaHash ||
+                    recordedInvocation.resourceFingerprint != approval.resourceFingerprint
+                )
+        ) {
+            return settleApprovalFailure(
+                command = command,
+                run = run,
+                pending = pending,
+                invocationStatus = ToolInvocationStatus.NOT_EXECUTED,
+                decisionLabel = "BINDING_MISMATCH",
+                errorCode = AgentErrorCodes.PERMISSION_ARGUMENTS_CHANGED,
+                safeMessage = "The approval binding does not match the recorded invocation.",
+                pauseReason = AgentPauseReason.APPROVAL_STALE,
+                fingerprint = fingerprint
+            )
         }
         val transcript = suspended[run.runId]
             ?: parkedTranscript(run, AgentParkKind.APPROVAL)
@@ -603,36 +652,6 @@ private suspend fun AgentRunOwner.settleApprovalFailure(
     // ------------------------------------------------------------------------------------------
 
 
-/**
- * 用户输入缓冲的公开入口（插话）。
- *
- * ## 为什么这些必须重新存在
- *
- * 它们在上一次改动里被意外抹掉了：`git checkout` 一个文件时，连**同文件内与本轮改动无关**的
- * 内容一起回滚了，于是插话的公开 API 消失，而 `AgentOwnerInterjectionCommandsTest` 仍在调用它们。
- * 记录的教训是：回滚必须按**改动单元**（hunk）而不是按文件。
- *
- * ## 语义
- *
- * 插话是**副作用缓冲**，不是 run 状态变化：入队、撤回、改写都不推进 `revision`，也不写 journal。
- * run 在下一个步骤边界统一 `drain`，所以这些命令在 run 已经 drain 之后只能如实拒绝
- * （`INTERJECTION_ALREADY_DELIVERED`）。
- */
-internal fun AgentRunOwner.enqueueInterjection(runId: String, text: String): Boolean =
-    AgentInterjectionQueues.global.enqueue(runId, text, wallClock())
-
-/** 当前仍在缓冲区里的插话文本，按入队顺序。 */
-internal fun AgentRunOwner.pendingInterjections(runId: String): List<String> =
-    AgentInterjectionQueues.global.pending(runId)
-
 /** 当前仍在缓冲区里的插话条目（带 id，供撤回/改写定位）。 */
 internal fun AgentRunOwner.pendingInterjectionEntries(runId: String): List<PendingInterjection> =
-    AgentInterjectionQueues.global.pendingEntries(runId)
-
-/**
- * 该缓冲用的时间戳。
- *
- * 用墙钟而不是 owner 的单调钟：条目的 `atMillis` 会进入 `AgentTranscriptEntry`，而转录是
- * **持久化**内容，必须可跨进程比较（与 2026-11-12 那次双时钟缺陷同一条理由）。
- */
-private fun AgentRunOwner.wallClock(): Long = System.currentTimeMillis()
+    interjectionQueues.pendingEntries(runId)

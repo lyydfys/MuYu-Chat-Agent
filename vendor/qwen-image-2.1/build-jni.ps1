@@ -58,6 +58,11 @@ if ($LASTEXITCODE -ne 0) { throw "JNI build failed: $LASTEXITCODE" }
 
 $artifact = Join-Path $resolvedBuildDir 'libqwenimage21_jni.so'
 if (-not (Test-Path -LiteralPath $artifact)) { throw "JNI output not found: $artifact" }
+# Keep native debug information in the private build directory only.
+$strip = Join-Path $AndroidNdk 'toolchains/llvm/prebuilt/windows-x86_64/bin/llvm-strip.exe'
+Copy-Item -LiteralPath $artifact -Destination "$artifact.unstripped" -Force
+& $strip --strip-debug $artifact
+if ($LASTEXITCODE -ne 0) { throw "JNI debug section removal failed: $LASTEXITCODE" }
 $readelf = Join-Path $AndroidNdk 'toolchains\llvm\prebuilt\windows-x86_64\bin\llvm-readelf.exe'
 if (-not (Test-Path -LiteralPath $readelf)) { throw "NDK llvm-readelf not found: $readelf" }
 $jniDynamic = (& $readelf -d $artifact) -join "`n"

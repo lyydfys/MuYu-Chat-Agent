@@ -10,11 +10,13 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.DisplayMetrics
 import android.util.Log
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 import com.muyuchat.core.dsh.a11y.policy.A11yCommand
 import com.muyuchat.core.dsh.a11y.policy.A11yCoord
 import com.muyuchat.core.dsh.a11y.policy.A11yEngine
@@ -24,21 +26,22 @@ import com.muyuchat.core.dsh.a11y.policy.A11yLimits
 import com.muyuchat.core.dsh.a11y.policy.A11yNodeRef
 import com.muyuchat.core.dsh.a11y.policy.A11yOutcome
 import com.muyuchat.core.dsh.a11y.policy.A11yPlanResult
+import com.muyuchat.core.dsh.a11y.policy.A11yPlannedStroke
 import com.muyuchat.core.dsh.a11y.policy.A11yPoint
 import com.muyuchat.core.dsh.a11y.policy.A11yRejection
 import com.muyuchat.core.dsh.a11y.policy.A11yScreenGeometry
-import com.muyuchat.core.dsh.a11y.policy.A11yScrollDirection
-import com.muyuchat.core.dsh.a11y.policy.A11yScrollResult
 import com.muyuchat.core.dsh.a11y.policy.A11yServiceStatus
+import com.muyuchat.core.dsh.a11y.policy.A11yStrokeOp
 import com.muyuchat.core.dsh.a11y.policy.A11yTapResult
 import com.muyuchat.core.dsh.a11y.policy.A11yTouchAction
 import com.muyuchat.core.dsh.a11y.policy.A11yTouchDispatchResult
-import com.muyuchat.core.dsh.a11y.policy.A11yTreeSnapshot
-import com.muyuchat.core.dsh.a11y.policy.A11yTreePolicy
 import com.muyuchat.core.dsh.a11y.policy.A11yTouchTracker
+import com.muyuchat.core.dsh.a11y.policy.A11yTreePolicy
+import com.muyuchat.core.dsh.a11y.policy.A11yTreeSnapshot
 import com.muyuchat.core.dsh.a11y.policy.DshA11yCapabilityRoutes
 import com.muyuchat.core.dsh.contract.capability.DshCapabilityErrorCode
 import com.muyuchat.core.dsh.contract.capability.DshCapabilityRouteTable
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -68,6 +71,10 @@ class DshA11yController private constructor() : A11yEngine {
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val touchTracker = A11yTouchTracker()
+    private val eventAwaiter = DshA11yEventAwaiter(nowMillis = { SystemClock.uptimeMillis() })
+    private val windowMetaCache = ConcurrentHashMap<Int, WindowMeta>()
+
+    private data class WindowMeta(val type: Int, val displayId: Int)
 
     @Volatile
     private var attached: DshA11yService? = null
@@ -103,7 +110,13 @@ class DshA11yController private constructor() : A11yEngine {
      * `docs/proposals/NEXT_CAPABILITIES_DESIGN_2026-11-13.md` §1）。
      */
     val userTakeoverActive: Boolean
-        get() = lastTakeoverVerdict?.isUserTakeover == true
+        get() {
+            val verdict = lastTakeoverVerdict ?: return false
+            if (!verdict.isUserTakeover) return false
+            val lastChange = lastContentChangedMillis ?: return false
+            val now = android.os.SystemClock.uptimeMillis()
+            return (now - lastChange) in 0L..AgentUserTakeoverSignal.OBSERVATION_WINDOW_MILLIS
+        }
 
     private var lastTakeoverVerdict: AgentUserTakeoverSignal.Verdict? = null
 
@@ -116,6 +129,39 @@ class DshA11yController private constructor() : A11yEngine {
     /** True only while the user has the service enabled and the system has bound it. */
     val isRunning: Boolean
         get() = attached != null
+
+    /** Current event-driven observation state for GUI action verification. */
+    fun currentObservationState(): GuiObservationState = eventAwaiter.currentState()
+
+    /**
+     * Event-driven wait for a page/window/content transition after a screen-changing action.
+     *
+     * Uses public `AccessibilityEvent` callbacks with coalescing, stale-event rejection, and a
+     * bounded polling fallback when no event arrives. Propagates [CancellationException].
+     */
+    suspend fun awaitPageChange(
+        afterPackage: String,
+        afterWindowId: Int,
+        timeoutMillis: Long = DshA11yEventAwaiter.DEFAULT_TIMEOUT_MILLIS,
+        expectedStateCheck: (() -> Boolean)? = null
+    ): A11yWaitResult {
+        val now = SystemClock.uptimeMillis()
+        val actionAt = eventAwaiter.lastActionDispatchedAtMillis()
+            ?.takeIf { now - it in 0L..OWN_ACTION_LOOKBACK_MILLIS }
+            ?: now
+        val displayId = resolveDisplayIdForWindow(afterWindowId)
+        return eventAwaiter.awaitChange(
+            A11yWaitRequest(
+                afterPackage = afterPackage,
+                afterWindowId = afterWindowId,
+                expectedDisplayId = displayId,
+                actionDispatchedAtMillis = actionAt,
+                timeoutMillis = timeoutMillis,
+                isCancelled = { attached == null },
+                expectedStateCheck = expectedStateCheck
+            )
+        )
+    }
 
     /** Convenience for the app composition root; equivalent to wrapping this engine. */
     fun routes(): DshCapabilityRouteTable = DshA11yCapabilityRoutes(this).routeTable()
@@ -166,6 +212,7 @@ class DshA11yController private constructor() : A11yEngine {
 
     internal fun attach(service: DshA11yService) {
         attached = service
+        windowMetaCache.clear()
         invalidateTree()
         lastGeometry = null
         touchTracker.releaseAll()
@@ -182,6 +229,8 @@ class DshA11yController private constructor() : A11yEngine {
         overlayRef?.hide()
         overlayRef = null
         attached = null
+        windowMetaCache.clear()
+        eventAwaiter.interruptActive()
         invalidateTree()
         lastGeometry = null
         touchTracker.releaseAll()
@@ -193,11 +242,13 @@ class DshA11yController private constructor() : A11yEngine {
         when (event.eventType) {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
                 windowId = event.windowId
+                windowMetaCache.clear()
                 invalidateTree()
             }
 
             AccessibilityEvent.TYPE_WINDOWS_CHANGED -> {
                 windowId = event.windowId
+                windowMetaCache.clear()
                 invalidateTree()
             }
 
@@ -207,7 +258,65 @@ class DshA11yController private constructor() : A11yEngine {
                 recordContentChanged()
             }
         }
+        forwardObservedEvent(event)
     }
+
+    private fun forwardObservedEvent(event: AccessibilityEvent) {
+        val mappedType = when (event.eventType) {
+            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> DshA11yEventAwaiter.TYPE_WINDOW_STATE_CHANGED
+            AccessibilityEvent.TYPE_WINDOWS_CHANGED -> DshA11yEventAwaiter.TYPE_WINDOWS_CHANGED
+            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> DshA11yEventAwaiter.TYPE_WINDOW_CONTENT_CHANGED
+            AccessibilityEvent.TYPE_VIEW_SCROLLED -> DshA11yEventAwaiter.TYPE_VIEW_SCROLLED
+            AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED -> DshA11yEventAwaiter.TYPE_VIEW_TEXT_CHANGED
+            AccessibilityEvent.TYPE_VIEW_CLICKED -> DshA11yEventAwaiter.TYPE_VIEW_CLICKED
+            else -> return
+        }
+        val pkg = event.packageName?.toString().orEmpty()
+        val eventWindowId = event.windowId
+        val inspectMeta = mappedType == DshA11yEventAwaiter.TYPE_WINDOW_STATE_CHANGED ||
+            mappedType == DshA11yEventAwaiter.TYPE_WINDOWS_CHANGED ||
+            eventAwaiter.isTracking()
+        val meta = if (inspectMeta) resolveWindowMeta(eventWindowId) else null
+        if (meta != null && (
+                meta.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD ||
+                    meta.type == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY
+                )
+        ) {
+            return
+        }
+        val timestamp = event.eventTime.takeIf { it > 0L } ?: SystemClock.uptimeMillis()
+        eventAwaiter.onEvent(
+            A11yObservedEvent(
+                eventType = mappedType,
+                packageName = pkg,
+                windowId = eventWindowId,
+                displayId = meta?.displayId ?: 0,
+                timestampMillis = timestamp
+            )
+        )
+    }
+
+    private fun resolveWindowMeta(targetWindowId: Int): WindowMeta? {
+        if (targetWindowId < 0) return null
+        windowMetaCache[targetWindowId]?.let { return it }
+        val service = attached ?: return null
+        val windows = runCatching { service.windows }.getOrNull().orEmpty()
+        for (window in windows) {
+            val id = runCatching { window.id }.getOrDefault(-1)
+            if (id < 0) continue
+            val type = runCatching { window.type }.getOrDefault(AccessibilityWindowInfo.TYPE_APPLICATION)
+            val displayId = if (Build.VERSION.SDK_INT >= 30) {
+                runCatching { window.displayId }.getOrDefault(0)
+            } else {
+                0
+            }
+            windowMetaCache[id] = WindowMeta(type = type, displayId = displayId)
+        }
+        return windowMetaCache[targetWindowId]
+    }
+
+    private fun resolveDisplayIdForWindow(targetWindowId: Int): Int =
+        resolveWindowMeta(targetWindowId)?.displayId ?: 0
 
     /** 记录一次内容变化并更新"用户是否正在操作"的判定。 */
     private fun recordContentChanged() {
@@ -225,6 +334,7 @@ class DshA11yController private constructor() : A11yEngine {
     }
 
     internal fun onConfigurationChanged() {
+        windowMetaCache.clear()
         invalidateTree()
         releaseHeldFingers()
     }
@@ -239,6 +349,9 @@ class DshA11yController private constructor() : A11yEngine {
         userChangeStreak = 0
         lastTakeoverVerdict = null
         val service = attached ?: return A11yOutcome.Rejected(A11yRejection.notEnabled())
+        if (isScreenChanging(command)) {
+            eventAwaiter.markActionDispatched()
+        }
         return try {
             withTimeout(timeoutFor(command)) {
                 withContext(Dispatchers.Main.immediate) { dispatch(service, command) }
@@ -273,7 +386,7 @@ class DshA11yController private constructor() : A11yEngine {
 
             is A11yCommand.Tap -> tap(service, command, geometry)
             is A11yCommand.Input -> input(service, command)
-            is A11yCommand.Scroll -> scroll(service, command)
+            is A11yCommand.Scroll -> scroll(service, command, geometry)
             is A11yCommand.Screenshot -> {
                 // The capsule must not be part of the model's own observation: a bar describing
                 // what the agent is doing would appear in the screenshot it reasons about.
@@ -294,7 +407,7 @@ class DshA11yController private constructor() : A11yEngine {
             is A11yCommand.Swipe -> executeOps(
                 service,
                 listOf(
-                    com.muyuchat.core.dsh.a11y.policy.A11yStrokeOp.Swipe(
+                    A11yStrokeOp.Swipe(
                         finger = command.finger ?: -1,
                         from = command.from,
                         to = command.to,
@@ -308,7 +421,7 @@ class DshA11yController private constructor() : A11yEngine {
             is A11yCommand.Hold -> executeOps(
                 service,
                 listOf(
-                    com.muyuchat.core.dsh.a11y.policy.A11yStrokeOp.Hold(
+                    A11yStrokeOp.Hold(
                         finger = command.finger ?: -1,
                         point = command.target,
                         durationMs = command.durationMs
@@ -375,11 +488,16 @@ class DshA11yController private constructor() : A11yEngine {
             }
             if (match != null) {
                 val handle = capture.handles.getOrNull(match.index)
-                val clicked = handle != null && runCatching {
-                    handle.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-                }.getOrDefault(false)
+                val clicked = handle != null && performClickWithClickableAncestor(handle)
                 if (clicked) {
                     return A11yOutcome.Tap(A11yTapResult(true, method, null))
+                }
+                if (point == null && !match.password && match.rect.w > 0 && match.rect.h > 0) {
+                    val center = A11yPoint(
+                        match.rect.x + match.rect.w / 2,
+                        match.rect.y + match.rect.h / 2
+                    )
+                    return gestureTapAt(service, center, geometry)
                 }
             }
             if (point != null) {
@@ -392,6 +510,14 @@ class DshA11yController private constructor() : A11yEngine {
             DshA11yTreeReader.recycle(capture)
         }
     }
+
+    /**
+     * Clicks [handle] if it is clickable, or walks up to the nearest clickable ancestor (up to 6
+     * hops) so preference/list row labels (`TextView` with `clickable=false`) trigger their row
+     * listener instead of silently returning `true` on a non-clickable child.
+     */
+    private fun performClickWithClickableAncestor(handle: AccessibilityNodeInfo): Boolean =
+        DshA11yScrollHelper.performClickWithClickableAncestor(handle)
 
     private suspend fun tapByRef(
         service: DshA11yService,
@@ -443,7 +569,7 @@ class DshA11yController private constructor() : A11yEngine {
         val outcome = executeOps(
             service,
             listOf(
-                com.muyuchat.core.dsh.a11y.policy.A11yStrokeOp.Tap(
+                A11yStrokeOp.Tap(
                     finger = -1,
                     point = A11yCoord.Pixels(point.x, point.y),
                     durationMs = A11yLimits.DEFAULT_TAP_MILLIS
@@ -566,76 +692,66 @@ class DshA11yController private constructor() : A11yEngine {
 
     // ------------------------------------------------------------------ scroll
 
-    private fun scroll(service: DshA11yService, command: A11yCommand.Scroll): A11yOutcome {
+    private suspend fun scroll(
+        service: DshA11yService,
+        command: A11yCommand.Scroll,
+        geometry: A11yScreenGeometry
+    ): A11yOutcome {
         checkTarget(service, command.expectedPackage)?.let { return A11yOutcome.Rejected(it) }
-        val root = service.rootInActiveWindow
-            ?: return A11yOutcome.Rejected(
-                A11yRejection(
-                    DshCapabilityErrorCode.CAPABILITY_UNAVAILABLE,
-                    "no active window to scroll"
-                )
-            )
-        val scrollable = findFirstScrollable(root)
-            ?: return A11yOutcome.Scroll(
-                A11yScrollResult(command.direction, "none", "no scrollable region on this screen")
-            )
-        val action = when (command.direction) {
-            A11yScrollDirection.UP, A11yScrollDirection.LEFT ->
-                AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+        return DshA11yScrollHelper.executeScroll(
+            direction = command.direction,
+            targetBounds = command.targetBounds,
+            geometry = geometry,
+            readRoots = { DshA11yTreeReader.sameTaskRoots(service) },
+            waitForTransition = { awaitScrollTransition(service) },
+            dispatchSwipe = { swipeOps -> executeOps(service, swipeOps, geometry, command.expectedPackage) }
+        )
+    }
 
-            A11yScrollDirection.DOWN, A11yScrollDirection.RIGHT ->
-                AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
-        }
-        val accepted = runCatching { scrollable.performAction(action) }.getOrDefault(false)
-        return if (accepted) {
-            A11yOutcome.Scroll(A11yScrollResult(command.direction, "node", null))
-        } else {
-            A11yOutcome.Scroll(
-                A11yScrollResult(command.direction, "none", "the scrollable region rejected the action")
+    private suspend fun awaitScrollTransition(service: DshA11yService): Boolean {
+        if (attached !== service) return false
+        val now = SystemClock.uptimeMillis()
+        val actionAt = eventAwaiter.lastActionDispatchedAtMillis()
+            ?.takeIf { now - it in 0L..OWN_ACTION_LOOKBACK_MILLIS }
+            ?: now
+        val waitResult = eventAwaiter.awaitChange(
+            A11yWaitRequest(
+                afterPackage = currentPackage(service),
+                afterWindowId = windowId,
+                expectedDisplayId = resolveDisplayIdForWindow(windowId),
+                actionDispatchedAtMillis = actionAt,
+                timeoutMillis = DshA11yScrollHelper.TRANSITION_WAIT_TIMEOUT_MILLIS,
+                settleQuietMillis = DshA11yScrollHelper.TRANSITION_SETTLE_QUIET_MILLIS,
+                pollFallbackMillis = DshA11yScrollHelper.TRANSITION_POLL_FALLBACK_MILLIS,
+                isCancelled = { attached !== service },
+                expectedStateCheck = {
+                    attached === service &&
+                        runCatching { service.rootInActiveWindow != null }.getOrDefault(false)
+                }
             )
-        }
+        )
+        return waitResult.state != GuiObservationState.INTERRUPTED && attached === service
     }
 
     // ------------------------------------------------------------------ gestures / touch
 
-    private fun touchOps(command: A11yCommand.Touch): List<com.muyuchat.core.dsh.a11y.policy.A11yStrokeOp>? =
+    private fun touchOps(command: A11yCommand.Touch): List<A11yStrokeOp>? =
         when (command.action) {
-            A11yTouchAction.DOWN -> command.target?.let {
-                listOf(
-                    com.muyuchat.core.dsh.a11y.policy.A11yStrokeOp.Down(command.finger, it)
-                )
-            }
-
+            A11yTouchAction.DOWN -> command.target?.let { listOf(A11yStrokeOp.Down(command.finger, it)) }
             A11yTouchAction.MOVE -> command.target?.let {
-                listOf(
-                    com.muyuchat.core.dsh.a11y.policy.A11yStrokeOp.Move(
-                        command.finger,
-                        it,
-                        A11yLimits.DEFAULT_MOVE_MILLIS
-                    )
-                )
+                listOf(A11yStrokeOp.Move(command.finger, it, A11yLimits.DEFAULT_MOVE_MILLIS))
             }
-
             A11yTouchAction.UP -> listOf(
-                com.muyuchat.core.dsh.a11y.policy.A11yStrokeOp.Up(
-                    command.finger,
-                    command.target,
-                    A11yLimits.DEFAULT_UP_MILLIS
-                )
+                A11yStrokeOp.Up(command.finger, command.target, A11yLimits.DEFAULT_UP_MILLIS)
             )
-
             A11yTouchAction.RELEASE -> listOf(
-                com.muyuchat.core.dsh.a11y.policy.A11yStrokeOp.Up(
-                    command.finger,
-                    null,
-                    A11yLimits.DEFAULT_UP_MILLIS
-                )
+                A11yStrokeOp.Up(command.finger, null, A11yLimits.DEFAULT_UP_MILLIS)
             )
         }
 
     private suspend fun executeOps(
         service: DshA11yService,
-        ops: List<com.muyuchat.core.dsh.a11y.policy.A11yStrokeOp>,
+        ops: List<A11yStrokeOp>,
         geometry: A11yScreenGeometry,
         expectedPackage: String?
     ): A11yOutcome {
@@ -666,7 +782,7 @@ class DshA11yController private constructor() : A11yEngine {
 
     private suspend fun dispatchGesture(
         service: DshA11yService,
-        strokes: List<com.muyuchat.core.dsh.a11y.policy.A11yPlannedStroke>
+        strokes: List<A11yPlannedStroke>
     ): Boolean {
         val gesture = buildGesture(strokes) ?: return false
         return suspendCancellableCoroutine { continuation ->
@@ -686,9 +802,7 @@ class DshA11yController private constructor() : A11yEngine {
         }
     }
 
-    private fun buildGesture(
-        strokes: List<com.muyuchat.core.dsh.a11y.policy.A11yPlannedStroke>
-    ): GestureDescription? = runCatching {
+    private fun buildGesture(strokes: List<A11yPlannedStroke>): GestureDescription? = runCatching {
         val builder = GestureDescription.Builder()
         strokes.forEach { stroke ->
             val first = stroke.points.first()
@@ -783,9 +897,6 @@ class DshA11yController private constructor() : A11yEngine {
             }.getOrDefault(false)
         }
 
-    private fun findFirstScrollable(root: AccessibilityNodeInfo): AccessibilityNodeInfo? =
-        findFirst(root) { node -> runCatching { node.isScrollable }.getOrDefault(false) }
-
     private fun findFirst(
         root: AccessibilityNodeInfo,
         predicate: (AccessibilityNodeInfo) -> Boolean
@@ -829,6 +940,24 @@ class DshA11yController private constructor() : A11yEngine {
             A11yLimits.MAX_GESTURE_TOTAL_MILLIS + A11yLimits.GESTURE_SLACK_MILLIS
     }
 
+    private fun isScreenChanging(command: A11yCommand): Boolean = when (command) {
+        A11yCommand.Status,
+        A11yCommand.Dump,
+        A11yCommand.TouchStatus,
+        A11yCommand.TouchRelease,
+        is A11yCommand.Screenshot -> false
+
+        A11yCommand.Back,
+        A11yCommand.Home,
+        is A11yCommand.Tap,
+        is A11yCommand.Input,
+        is A11yCommand.Scroll,
+        is A11yCommand.Swipe,
+        is A11yCommand.Hold,
+        is A11yCommand.Touch,
+        is A11yCommand.Gesture -> true
+    }
+
     private fun commandName(command: A11yCommand): String = when (command) {
         A11yCommand.Status -> "status"
         A11yCommand.Dump -> "dump"
@@ -855,5 +984,6 @@ class DshA11yController private constructor() : A11yEngine {
         private const val CLIPBOARD_LABEL = "dsh-input"
         private const val RELEASE_MILLIS = 80L
         private const val MAX_INPUT_SEARCH_NODES = 4_000
+        private const val OWN_ACTION_LOOKBACK_MILLIS = 500L
     }
 }

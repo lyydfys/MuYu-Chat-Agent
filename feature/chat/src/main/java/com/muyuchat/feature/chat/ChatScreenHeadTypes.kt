@@ -164,8 +164,13 @@ data class ImageLoraUiItem(
     val sizeText: String,
     val sha256: String,
     val inUse: Boolean = false,
-    val isQwenImage21ViggleV021: Boolean = false
-)
+    val isQwenImage21ViggleV021: Boolean = false,
+    val isQwenImage21LightX2vV1: Boolean = false,
+    val isQwenImage21LightX2vV2Rl: Boolean = false
+) {
+    val isQwenImage21LightX2v: Boolean
+        get() = isQwenImage21LightX2vV1 || isQwenImage21LightX2vV2Rl
+}
 
 @Immutable
 data class ImageTextualInversionUiItem(
@@ -192,6 +197,20 @@ enum class ImageAdapterNoticeKind { NEUTRAL, ERROR }
 // P9/S30: private→internal（prefs 名/键前缀保留在本文件以维持 SharedPreferencesSurfaceGoldenTest 同文件解析，跨文件被 ChatImageGenerationSupport 引用）
 internal const val IMAGE_GENERATION_UI_PARAMETER_PREFS = "mca_image_generation_ui_parameters"
 // P9/S30: private→internal（prefs 名/键前缀保留在本文件以维持 SharedPreferencesSurfaceGoldenTest 同文件解析，跨文件被 ChatImageGenerationSupport 引用）
+@Immutable
+data class ChatQwenWeightVariantChoice(
+    val id: String,
+    val label: String,
+    val shortLabel: String,
+    val sizeBytes: Long,
+    val installed: Boolean,
+    val canReuseLocally: Boolean = false,
+    val defaultSteps: Int,
+    val defaultCfgScale: Double,
+    val supportsNegativePrompt: Boolean,
+    val note: String = ""
+)
+
 internal const val IMAGE_GENERATION_UI_PARAMETER_KEY_PREFIX = "model:"
 @Immutable
 data class ChatModelChoice(
@@ -214,7 +233,10 @@ data class ChatModelChoice(
     val supportsImageUltraFix: Boolean = false,
     val supportsImageLora: Boolean = false,
     val isQwenImage21Gguf: Boolean = false,
+    val isQwenImage21Dmd2: Boolean = false,
+    val hasQwenDmd2EditComponents: Boolean = false,
     val supportsImageConvRotWeight: Boolean = false,
+    val qwenWeightVariants: List<ChatQwenWeightVariantChoice> = emptyList(),
     val supportsImageMultiReferenceEdit: Boolean = false,
     val maxImageBatchCount: Int = 1,
     val imageDefaultWidth: Int = 512,

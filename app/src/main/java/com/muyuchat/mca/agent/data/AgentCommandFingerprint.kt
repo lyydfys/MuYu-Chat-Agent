@@ -76,6 +76,15 @@ object AgentCommandFingerprint {
                 writer.value(transition.runIdValue)
                 writer.value(transition.events.size.toLong())
                 transition.events.forEach(writer::event)
+                transition.spentBudget?.let { spent ->
+                    writer.value(spent.modelAttempts.toLong())
+                    writer.value(spent.toolInvocations.toLong())
+                    writer.value(spent.protocolRepairs.toLong())
+                    writer.value(spent.modelWallTimeMillis)
+                    writer.value(spent.runActiveTimeMillis)
+                    writer.value(spent.generatedTokens.toLong())
+                    writer.value(spent.estimated)
+                }
             }
             is UpsertStepTransition -> writer.step(transition.step)
             is UpsertAttemptTransition -> writer.attempt(transition.attempt)

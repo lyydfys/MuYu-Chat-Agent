@@ -22,3 +22,10 @@ The corresponding LLVM toolchain notice is retained as
 This notice records source-tree licenses; it is not a claim that every listed
 component is linked into the prebuilt MNN binary. See `README-MCA.md` for the
 runtime binary provenance and the separate Qwen model-weight license.
+
+## OpenCL headers
+
+The Khronos Group OpenCL headers in `include/CL` retain their copyright and
+permission notices. The JNI loader uses `cl.h`, `cl_platform.h` and `cl_version.h`.
+Trailing whitespace has been normalized. These headers declare the API. The
+device supplies the OpenCL implementation at runtime.

@@ -23,16 +23,24 @@ package com.muyuchat.feature.chat
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import com.muyuchat.core.designsystem.LocalMcaDarkTheme
+import com.muyuchat.core.designsystem.LocalMcaSoftGlassTheme
 import com.muyuchat.core.designsystem.mcaSoftGlassCanvas
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import com.muyuchat.core.designsystem.McaHairline
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -78,6 +86,7 @@ private fun ImageStatusFallbackNotice(
     Box(
         modifier = Modifier
             .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 8.dp)
             .semantics { contentDescription = message }
     ) {
         ComposerStatusMessage(message = message, onDismiss = onDismiss)
@@ -186,6 +195,12 @@ internal fun ImagesWorkspaceScreen(
     onControlStrengthTextChange: (String) -> Unit,
     onIncreaseRefIndexChange: (Boolean) -> Unit = {},
     onUseConvRotWeightChange: (Boolean?) -> Unit = {},
+    qwenWeightVariant: String? = null,
+    onQwenWeightVariantChange: (String?) -> Unit = {},
+    onDownloadQwenWeightVariant: (String) -> Unit = {},
+    qwenBackendMode: String = "auto",
+    onQwenBackendModeChange: (String) -> Unit = {},
+    onDownloadQwenEditPack: () -> Unit = {},
     onNegativePromptChange: (String) -> Unit,
     onDisableModelNegativePromptChange: (Boolean) -> Unit,
     onClipSkipTextChange: (String) -> Unit,
@@ -196,6 +211,7 @@ internal fun ImagesWorkspaceScreen(
     onLoraMultiplierChange: (String, String) -> Unit,
     onImportLora: () -> Unit,
     onDownloadOfficialViggleLora: () -> Unit = {},
+    onDownloadOfficialLightX2vLora: (String) -> Unit = {},
     onDeleteLora: (String) -> Unit,
     onToggleTextualInversion: (String) -> Unit,
     onImportTextualInversion: () -> Unit,
@@ -236,10 +252,13 @@ internal fun ImagesWorkspaceScreen(
     val scope = rememberCoroutineScope()
     val notify = rememberMcaNotify()
     val darkTheme = LocalMcaDarkTheme.current
+    val softGlass = LocalMcaSoftGlassTheme.current
     var showGenerationCanvas by rememberSaveable { mutableStateOf(false) }
     var revealParameters by rememberSaveable { mutableStateOf(0) }
+    var returnToCreateSignal by rememberSaveable { mutableStateOf(0) }
     var inputError by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingConversationPrompt by rememberSaveable { mutableStateOf("") }
+    var lastSubmittedSourceUri by rememberSaveable { mutableStateOf<String?>(null) }
     var previewImageId by rememberSaveable { mutableStateOf<String?>(null) }
     var libraryQuery by rememberSaveable { mutableStateOf("") }
     var favoritesOnly by rememberSaveable { mutableStateOf(false) }
@@ -333,7 +352,6 @@ internal fun ImagesWorkspaceScreen(
         android.util.Log.i("MCA-LocalImage", "workspace click mode=$taskMode chars=${cleanPrompt.length}")
         fun reject(message: String) {
             inputError = message
-            notify(message)
         }
         if (cleanPrompt.isBlank()) return reject(missingPrompt)
         if (taskMode !in supportedTaskModes) {
@@ -356,6 +374,13 @@ internal fun ImagesWorkspaceScreen(
             return
         }
         pendingConversationPrompt = cleanPrompt
+        lastSubmittedSourceUri = when (taskMode) {
+            ImageGenerationUiTaskMode.EDIT,
+            ImageGenerationUiTaskMode.IMG2IMG,
+            ImageGenerationUiTaskMode.INPAINT -> inputImageUri
+            ImageGenerationUiTaskMode.CONTROL -> controlImageUri
+            ImageGenerationUiTaskMode.TEXT_TO_IMAGE -> null
+        }
         onSubmitPrompt(cleanPrompt)
     }
 
@@ -394,6 +419,11 @@ internal fun ImagesWorkspaceScreen(
                 .imePadding()
         ) {
         if (showGenerationCanvas) {
+            val canvasSourceUri = lastSubmittedSourceUri?.takeIf {
+                val mode = activeImage?.generationTaskMode?.lowercase().orEmpty()
+                mode.isBlank() || mode in setOf("edit", "img2img", "inpaint", "control")
+            }
+            val editUnsupportedMessage = stringResource(R.string.image_generation_result_screens_edit_unsupported)
             ImageGenerationCanvas(
                 prompt = activePrompt,
                 job = activeJob,
@@ -409,7 +439,25 @@ internal fun ImagesWorkspaceScreen(
                 onRetry = { activeJob?.let(onRetryJob) },
                 onCancelGeneration = onCancelGeneration,
                 onUseImageAsset = onUseImageAsset,
-                onImageToVideo = onImageToVideo
+                onEditImageAsset = editImage@ { asset ->
+                    val targetMode = when {
+                        ImageGenerationUiTaskMode.EDIT in supportedTaskModes -> ImageGenerationUiTaskMode.EDIT
+                        ImageGenerationUiTaskMode.IMG2IMG in supportedTaskModes -> ImageGenerationUiTaskMode.IMG2IMG
+                        else -> null
+                    }
+                    if (targetMode == null || asset.uriString.isBlank()) {
+                        notify(editUnsupportedMessage)
+                        return@editImage
+                    }
+                    onUseImageAsGenerationInput(asset.uriString, asset.width, asset.height)
+                    onTaskModeChange(targetMode)
+                    onUltraFixEnabledChange(false)
+                    previewImageId = null
+                    showGenerationCanvas = false
+                },
+                onOpenImagePreview = { previewImageId = it },
+                onImageToVideo = onImageToVideo,
+                sourceInputImageUri = canvasSourceUri
             )
         } else if (imageModels.isEmpty() && images.isEmpty()) {
             ImageWorkspaceEmptyState(
@@ -434,6 +482,7 @@ internal fun ImagesWorkspaceScreen(
                 onDownloadOfflineTranslation = onDownloadOfflineTranslation,
                 onCancelOfflineTranslationDownload = onCancelOfflineTranslationDownload,
                 revealParameters = revealParameters,
+                returnToCreateSignal = returnToCreateSignal,
                 images = filters.filteredImages,
                 totalImageCount = images.size,
                 libraryQuery = libraryQuery,
@@ -531,6 +580,12 @@ internal fun ImagesWorkspaceScreen(
                 onControlStrengthTextChange = onControlStrengthTextChange,
                 onIncreaseRefIndexChange = onIncreaseRefIndexChange,
                 onUseConvRotWeightChange = onUseConvRotWeightChange,
+                qwenWeightVariant = qwenWeightVariant,
+                onQwenWeightVariantChange = onQwenWeightVariantChange,
+                onDownloadQwenWeightVariant = onDownloadQwenWeightVariant,
+                qwenBackendMode = qwenBackendMode,
+                onQwenBackendModeChange = onQwenBackendModeChange,
+                onDownloadQwenEditPack = onDownloadQwenEditPack,
                 onNegativePromptChange = onNegativePromptChange,
                 onDisableModelNegativePromptChange = onDisableModelNegativePromptChange,
                 onClipSkipTextChange = onClipSkipTextChange,
@@ -541,6 +596,7 @@ internal fun ImagesWorkspaceScreen(
                 onLoraMultiplierChange = onLoraMultiplierChange,
                 onImportLora = onImportLora,
                 onDownloadOfficialViggleLora = onDownloadOfficialViggleLora,
+                onDownloadOfficialLightX2vLora = onDownloadOfficialLightX2vLora,
                 onDeleteLora = onDeleteLora,
                 onToggleTextualInversion = onToggleTextualInversion,
                 onImportTextualInversion = onImportTextualInversion,
@@ -655,23 +711,53 @@ internal fun ImagesWorkspaceScreen(
                 onImportUpscaler = onImportUpscaler,
                 onSelectUpscaler = onSelectUpscaler,
                 onUpscaleExternalPhoto = onUpscaleExternalPhoto,
-                onCancelUpscale = onCancelUpscale
+                onCancelUpscale = onCancelUpscale,
+                currentPrompt = prompt,
+                onOpenModels = onOpenModels
             )
         }
 
-        Column(Modifier.align(Alignment.BottomCenter)) {
+        val bottomBarScrim = if (softGlass) Color.Transparent else MaterialTheme.colorScheme.background
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(
+                        0f to Color.Transparent,
+                        0.32f to bottomBarScrim.copy(alpha = if (softGlass) 0f else 0.86f),
+                        1f to bottomBarScrim.copy(alpha = if (softGlass) 0f else 0.98f)
+                    )
+                ),
+            contentAlignment = Alignment.BottomCenter
+        ) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = 720.dp)
+                .fillMaxWidth()
+        ) {
         (inputError ?: statusMessage)?.let { message ->
-            when (imageStatusSurfaceFor(message)) {
-                ImageStatusSurface.GUIDANCE -> GuidanceNotice(
-                    message = message,
-                    onModels = onOpenModels,
-                    onEdit = { showGenerationCanvas = false; revealParameters += 1 },
-                    onDismiss = { inputError = null; onDismissStatusMessage() }
-                )
-                ImageStatusSurface.COMPOSER -> ImageStatusFallbackNotice(
-                    message = message,
-                    onDismiss = { inputError = null; onDismissStatusMessage() }
-                )
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                border = McaHairline.stroke(),
+                shadowElevation = 6.dp
+            ) {
+                when (imageStatusSurfaceFor(message)) {
+                    ImageStatusSurface.GUIDANCE -> GuidanceNotice(
+                        message = message,
+                        onModels = onOpenModels,
+                        onEdit = { showGenerationCanvas = false; revealParameters += 1 },
+                        onDismiss = { inputError = null; onDismissStatusMessage() }
+                    )
+                    ImageStatusSurface.COMPOSER -> ImageStatusFallbackNotice(
+                        message = message,
+                        onDismiss = { inputError = null; onDismissStatusMessage() }
+                    )
+                }
             }
         }
         ImagePromptBar(
@@ -711,6 +797,7 @@ internal fun ImagesWorkspaceScreen(
             onStop = onCancelGeneration,
             modifier = Modifier.fillMaxWidth()
         )
+        }
         }
 
         ImageWorkspacePreviewSection(
@@ -776,6 +863,8 @@ internal fun ImagesWorkspaceScreen(
             onSetImageAssetFavorite = { id, fav -> onSetImageAssetFavorite(id, fav) },
             onRecreateImageAsset = onRecreateImageAsset,
             onOpenGenerationCanvas = { showGenerationCanvas = true },
+            onDismissGenerationCanvas = { showGenerationCanvas = false },
+            onReturnToCreateTab = { returnToCreateSignal += 1 },
             onSetPendingConversationPrompt = { pendingConversationPrompt = it },
             onImageToVideo = onImageToVideo
         )

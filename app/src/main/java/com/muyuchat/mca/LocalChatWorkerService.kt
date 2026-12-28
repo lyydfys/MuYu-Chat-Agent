@@ -640,9 +640,16 @@ open class LocalChatWorkerService : Service() {
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
-        if (activeRunner == null) {
+        val runner = activeRunner
+        if (runner == null) {
             leaveLoadedModelForeground()
             stopSelf()
+        } else if (activeNativeStage != null || runCatching { runner.isGenerationRunning() == true }.getOrDefault(false)) {
+            // The single main-process client disconnected mid-generation (e.g. process crash).
+            // Request stop off the worker main thread so native prefill/decode cannot spin forever.
+            thread(isDaemon = true, name = "mca-worker-unbind-stop") {
+                runCatching { runner.requestStop() }
+            }
         }
         return false
     }

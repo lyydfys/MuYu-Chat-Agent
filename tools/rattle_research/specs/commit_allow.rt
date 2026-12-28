@@ -1,0 +1,96 @@
+// ============================================================================
+// STATUS: UNCOMPILED RESEARCH SKETCH — NOT COMPILER-PROVED
+// Compiler proof status: BLOCKED (no pinned Rattle/AnTT toolchain on host)
+// Target reference: anthropics/rattle @ 3237c1496bb7566637d2bacf51c67d8c984d4e56
+// Proposal: docs/proposals/agent-3.0/05-rattle.md (V01 Trial 1)
+//
+// WARNING:
+// - This file has NOT been parsed, type-checked, or proved by Rattle or AnTT.
+// - Never treat this file or any `--unproved` artifact as verification proof.
+// - Concrete surface syntax (e.g. bit ops, struct contracts, AnTT proof term
+//   syntax) must be reconciled against upstream examples at commit 3237c149
+//   once an isolated x86-64 Linux (32 GiB RAM, ~100 GB disk) host is available.
+// ============================================================================
+
+// Pure finite decision function for single goal-version commit admission.
+// Flags bit assignment (LSB -> MSB):
+//   bit 0 (1):   identity_current
+//   bit 1 (2):   goal_current
+//   bit 2 (4):   proof_fresh
+//   bit 3 (8):   scope_matches
+//   bit 4 (16):  cancelled
+//   bit 5 (32):  pending_steer
+//   bit 6 (64):  unknown_effect
+//   bit 7 (128): unresolved_conflict
+// Evidence masks:
+//   required_mask in [0, 15]  (4-bit finite domain; production sets >4 bits
+//                              must NOT be truncated and use general Kotlin check)
+//   proven_mask   in [0, 15]
+
+#[total]
+pub fn commit_allow(flags: u8, required_mask: u8, proven_mask: u8) -> bool
+    requires {
+        // Finite mask bounds matching the 65,536-row differential table.
+        required_mask <= 15
+        && proven_mask <= 15
+    }
+    ensures {
+        // Specification iff (soundness + completeness on finite domain):
+        result == (
+            ((flags & 1) != 0)          // identity_current
+            && ((flags & 2) != 0)       // goal_current
+            && ((flags & 4) != 0)       // proof_fresh
+            && ((flags & 8) != 0)       // scope_matches
+            && ((flags & 16) == 0)      // !cancelled
+            && ((flags & 32) == 0)      // !pending_steer
+            && ((flags & 64) == 0)      // !unknown_effect
+            && ((flags & 128) == 0)     // !unresolved_conflict
+            && (required_mask != 0)
+            && ((required_mask & proven_mask) == required_mask)
+        )
+    }
+{
+    let positive_ok = (flags & 0x0F) == 0x0F;
+    let blockers_clear = (flags & 0xF0) == 0x00;
+    let non_empty_req = required_mask != 0;
+    let all_req_proven = (required_mask & proven_mask) == required_mask;
+    positive_ok && blockers_clear && non_empty_req && all_req_proven
+}
+
+// ----------------------------------------------------------------------------
+// Intended AnTT proof obligations (to be formalized in paired .antt lemmas
+// once pinned Rattle 3237c149 is built; NONE are proved here):
+//
+// 1. soundness_all_satisfied:
+//      commit_allow(f, r, p) == true
+//        => all positive flags (bits 0..3) set
+//        && all blocker flags (bits 4..7) clear
+//        && r != 0
+//        && (r & p) == r
+//
+// 2. reject_if_cancelled:
+//      (f & 16) != 0 => commit_allow(f, r, p) == false
+//
+// 3. reject_if_unknown_effect:
+//      (f & 64) != 0 => commit_allow(f, r, p) == false
+//
+// 4. reject_if_goal_stale:
+//      (f & 2) == 0 => commit_allow(f, r, p) == false
+//
+// 5. reject_if_empty_required:
+//      r == 0 => commit_allow(f, r, p) == false
+//
+// 6. monotonicity_proven_mask:
+//      forall p1, p2 in [0, 15]:
+//        (p1 & p2) == p1 => (commit_allow(f, r, p1) == true => commit_allow(f, r, p2) == true)
+//
+// 7. positive_completeness (prevents vacuous always-false implementation):
+//      commit_allow(15, 1, 1) == true
+//
+// 8. required_anchors:
+//      commit_allow(15, 1, 1) == true
+//      commit_allow(15, 3, 1) == false
+//      commit_allow(15, 0, 15) == false
+//      commit_allow(31, 1, 1) == false
+//      commit_allow(79, 1, 1) == false
+// ----------------------------------------------------------------------------

@@ -14,12 +14,18 @@ namespace mca {
 namespace sd {
 
 /**
- * Constants for Viggle schedule resolution on Qwen Image 2.1.
+ * Constants for Viggle and LightX2V schedule resolution on Qwen Image 2.1.
  */
 inline constexpr const char* kViggleR128Sha256 =
         "bafb91d0047df3f9b8a5a850b0c967f051164314d8aad778dfa34d9c24ec345b";
 inline constexpr const char* kViggleR256Sha256 =
         "2a0148f5c73abbed5f97da5ea356e439318aadb281d01fce4af39cdf43728803";
+inline constexpr const char* kLightX2vV1Sha256 =
+        "53c69320d4163da51032f90275074028cb098556039c72b45f8dce9f0f9e34a3";
+inline constexpr const char* kLightX2vV2RlSha256 =
+        "02363ec990ef2c908be8be3fc5e757d169830efe09bc03490af8c5ead3b09c6d";
+inline constexpr const char* kLightX2vV1Schedule = "lightx2v_v1_4step";
+inline constexpr const char* kLightX2vV2RlSchedule = "lightx2v_v2_rl_4step";
 inline constexpr const char* kQwenTargetVariant = "QWEN_IMAGE_21";
 inline constexpr int kEulerSampleMethod = 0;
 
@@ -127,7 +133,13 @@ struct QwenScheduleContract {
 [[nodiscard]] bool is_official_viggle_v021_adapter(const std::string& sha256) noexcept;
 
 /**
- * Returns the raw sigmas defined by the specified Viggle schedule name.
+ * Checks whether the given SHA256 matches an official LightX2V 4-step Lightning adapter.
+ */
+[[nodiscard]] bool is_official_lightx2v_v1_adapter(const std::string& sha256) noexcept;
+[[nodiscard]] bool is_official_lightx2v_v2_rl_adapter(const std::string& sha256) noexcept;
+
+/**
+ * Returns the raw sigmas defined by the specified Viggle or LightX2V schedule name.
  * Throws ScheduleContractException on unknown schedule name.
  */
 [[nodiscard]] std::vector<float> get_viggle_raw_sigmas(const std::string& schedule_name);

@@ -103,11 +103,18 @@ fun extendedAgentToolCatalog(
     httpClient: AgentHttpTextClient? = null,
     httpGate: AgentHttpGetGate = AgentHttpGetGate.DENY_ALL,
     terminalSandbox: AgentTerminalSandbox = AgentTerminalSandbox.UNAVAILABLE,
-    terminalWhitelist: Set<String> = AgentTerminalWhitelist.DEFAULT
+    terminalWhitelist: Set<String> = AgentTerminalWhitelist.DEFAULT,
+    /** Frozen per-task execution policy lookup keyed by `runId`; supersedes mutable global settings. */
+    taskPolicyForRun: ((String) -> com.muyuchat.mca.agent.live.AgentTaskExecutionPolicy?)? = null,
+    mainScreenReady: () -> Boolean = { true },
+    /** Publishes execution-surface mismatch prompts requiring explicit user confirmation. */
+    onSurfaceMismatch: ((runId: String, requestedSurface: String, reason: String, canOfferMainScreenSwitch: Boolean) -> Unit)? = null
 ): AgentToolCatalog {
     val executors = ArrayList<AgentToolExecutor>(builtInAgentToolExecutors(filePort))
     executors += WorkspaceWriteTextTool(filePort)
     executors += WorkspaceEditTextTool(filePort)
+    executors += WorkspaceIndexSearchTool(filePort)
+    executors += WorkspaceEditBatchTool(filePort)
     // device.info needs no Android permission and no workspace file; it is always available.
     executors += AgentDeviceInfoTool()
     if (deviceStatusSource != null) executors += AgentDeviceStatusTool(deviceStatusSource)
@@ -118,9 +125,22 @@ fun extendedAgentToolCatalog(
         executors += AgentDeviceNotificationSettingsTool(deviceSettingsLauncher)
     }
     val preferVirtual = { com.muyuchat.mca.agent.live.AgentLiveConfig.settings.value.preferVirtualScreen }
-    if (deviceScreenPort != null) executors += AgentScreenTool(deviceScreenPort, preferVirtual)
+    if (deviceScreenPort != null) {
+        executors += AgentScreenTool(
+            port = deviceScreenPort,
+            preferVirtual = preferVirtual,
+            taskPolicyForRun = taskPolicyForRun,
+            onSurfaceMismatch = onSurfaceMismatch
+        )
+    }
     if (deviceVirtualScreenPort != null) {
-        executors += AgentVirtualScreenTool(deviceVirtualScreenPort, preferVirtual)
+        executors += AgentVirtualScreenTool(
+            port = deviceVirtualScreenPort,
+            preferVirtual = preferVirtual,
+            taskPolicyForRun = taskPolicyForRun,
+            mainScreenReady = mainScreenReady,
+            onSurfaceMismatch = onSurfaceMismatch
+        )
     }
     if (httpClient != null) {
         executors += AgentHttpGetTool(httpClient, httpGate)

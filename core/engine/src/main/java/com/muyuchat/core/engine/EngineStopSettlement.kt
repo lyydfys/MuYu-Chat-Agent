@@ -1,6 +1,9 @@
 package com.muyuchat.core.engine
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Real native generation activity for one runner.
@@ -26,6 +29,22 @@ enum class NativeGenerationActivity {
  */
 fun interface NativeQuiescenceProbe {
     fun nativeGenerationActivity(): NativeGenerationActivity
+}
+
+/**
+ * Optional suspending quiescence refresh for a [LocalChatRunner] whose [NativeQuiescenceProbe]
+ * is only a process-local mirror (for example, an isolated worker Binder proxy whose last chunk
+ * was never drained after coroutine cancellation).
+ *
+ * Called ONLY from the suspending [McaInferenceService.awaitStopSettlement] loop after the engine
+ * stream has already returned ([RequestExecutionSnapshot.streamTerminal]) and NEVER from the
+ * non-blocking [McaInferenceService.stopSettlementSnapshot]. Implementations must perform at most
+ * one non-blocking owner check (such as `tryLock()` on a worker native gate), update their own
+ * process-local activity state only when real quiescence is proven, and never wait for an active
+ * prefill/decode step.
+ */
+interface SuspendNativeQuiescenceRefresh {
+    suspend fun refreshNativeGenerationActivity(): NativeGenerationActivity
 }
 
 internal fun LocalChatRunner.nativeGenerationActivityOrUnknown(): NativeGenerationActivity =
@@ -298,6 +317,7 @@ internal suspend fun McaInferenceService.awaitStopSettlementImpl(
     require(timeoutMillis > 0L) { "stop settlement timeout must be positive" }
     val started = System.nanoTime()
     var lastPending: StopSettlementInspection.Pending? = null
+    var lastImmediateRefreshFailed = false
     while (true) {
         when (val inspection = inspectStopSettlement(requestId, expectedEpoch)) {
             is StopSettlementInspection.Pending -> lastPending = inspection
@@ -316,8 +336,58 @@ internal suspend fun McaInferenceService.awaitStopSettlementImpl(
                 activity = pending.activity
             )
         }
-        delay(minOf(STOP_SETTLEMENT_POLL_INTERVAL_MS, timeoutMillis - waitedMillis))
+        val remainingMillis = (timeoutMillis - waitedMillis).coerceAtLeast(0L)
+        val refresher = pendingQuiescenceRefresher(requestId, expectedEpoch)
+        if (refresher != null && remainingMillis > 0L) {
+            val refreshed = try {
+                withTimeoutOrNull(remainingMillis) {
+                    withContext(io) { refresher.refreshNativeGenerationActivity() }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Throwable) {
+                NativeGenerationActivity.UNKNOWN
+            }
+            if (refreshed == NativeGenerationActivity.IDLE && !lastImmediateRefreshFailed) {
+                // Re-inspect immediately so an idle isolated worker settles in ~1 ms instead of
+                // burning a full poll slice; guard against spinning if the mirror stayed ACTIVE.
+                lastImmediateRefreshFailed = true
+                continue
+            }
+        }
+        lastImmediateRefreshFailed = false
+        val afterRefreshWaited = (System.nanoTime() - started) / 1_000_000L
+        if (afterRefreshWaited >= timeoutMillis) {
+            val pending = lastPending ?: return EngineStopSettlement.Unknown(
+                requestId = requestId,
+                reason = "stop settlement produced no inspection"
+            )
+            return EngineStopSettlement.TimedOut(
+                identity = pending.identity,
+                waitedMillis = afterRefreshWaited,
+                detail = pending.detail,
+                activity = pending.activity
+            )
+        }
+        delay(minOf(STOP_SETTLEMENT_POLL_INTERVAL_MS, timeoutMillis - afterRefreshWaited))
     }
+}
+
+private fun McaInferenceService.pendingQuiescenceRefresher(
+    requestId: String,
+    expectedEpoch: Long?
+): SuspendNativeQuiescenceRefresh? {
+    val (record, currentIncarnation) = synchronized(generationStopGate) {
+        requestExecutionRecords[requestId] to loadIncarnation
+    }
+    if (record == null) return null
+    val snapshot = record.snapshot()
+    if (snapshot.superseded || snapshot.loadIncarnation != currentIncarnation) return null
+    if (expectedEpoch != null && snapshot.tokenEpoch != null && snapshot.tokenEpoch != expectedEpoch) {
+        return null
+    }
+    if (!snapshot.streamTerminal || !snapshot.dispatched) return null
+    return record.runner as? SuspendNativeQuiescenceRefresh
 }
 
 private fun McaInferenceService.inspectStopSettlement(

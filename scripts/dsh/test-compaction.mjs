@@ -45,14 +45,17 @@ async function pressure(module, { provider = "mca", window = 16384, output = 409
     return engine.compactPressure({ session: { seq: 0 } }, header, undefined, true)
 }
 
-await assert.rejects(pressure(original), /65536 headroom tokens/)
+await assert.rejects(pressure(original), /32768 headroom tokens/)
 assert.equal(await pressure(patched), null)
 assert.equal(await pressure(patched, { window: 8192, output: 4096, total: 2000 }), null)
 assert.equal(await pressure(patched, { window: 128000, output: 64000 }), null)
-await assert.rejects(pressure(patched, { provider: "other" }), /65536 headroom tokens/)
+await assert.rejects(pressure(patched, { provider: "other" }), /32768 headroom tokens/)
 await assert.rejects(pressure(patched, { output: 16384 }), /no message budget/)
 await assert.rejects(pressure(patched, { config: { headroomTokens: 14000 } }), /14000 headroom tokens/)
 await assert.rejects(pressure(patched, { config: { modelPolicies: [
     { provider: "mca", model: "fixture", headroomTokens: 15000 }
 ] } }), /15000 headroom tokens/)
-console.log("PASS: original failure reproduced and seven bundled compaction cases checked")
+await assert.rejects(pressure(patched, { config: { minSummaryTokens: 12000 } }), /minSummaryTokens .12000/)
+assert.equal(await pressure(patched, { provider: "other", window: 65536, output: 64000 }), null)
+assert.equal(await pressure(patched, { output: 0 }), null)
+console.log("PASS: original failure reproduced and ten bundled compaction cases checked")

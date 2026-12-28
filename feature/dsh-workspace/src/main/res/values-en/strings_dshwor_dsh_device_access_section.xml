@@ -72,7 +72,7 @@
     <string name="dsh_device_access_section_pairing_needs_switch">Experimental pairing needs the switch above turned on first.</string>
     <string name="dsh_device_access_section_pairing_expand">Pair wireless debugging</string>
     <string name="dsh_device_access_section_pairing_collapse">Collapse: pair wireless debugging</string>
-    <string name="dsh_device_access_section_pairing_warning">Self-signed certificate TLS plus Curve25519 SPAKE2 straight to the pairing port; the four wire-format assumptions are not yet confirmed on a real device, so failures are expected; use it only on a network you trust.</string>
+    <string name="dsh_device_access_section_pairing_warning">Experimental wireless pairing (TLS + Curve25519 SPAKE2) and STLS TLS 1.3 direct connect; after pairing, enter the connect port shown on the Wireless debugging settings page. Use only on a network you trust.</string>
     <string name="dsh_device_access_section_pairing_endpoint_label">Pairing endpoint host:port</string>
     <string name="dsh_device_access_section_pairing_code_label">6-digit pairing code</string>
     <string name="dsh_device_access_section_start_pairing">Start pairing</string>

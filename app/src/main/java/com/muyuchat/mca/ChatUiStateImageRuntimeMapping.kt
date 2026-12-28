@@ -30,7 +30,11 @@ internal fun buildImageLoraUiItems(state: MainUiState): List<ImageLoraUiItem> =
             sha256 = adapter.sha256,
             inUse = adapter.id in state.activeLocalImageLoraIds,
             isQwenImage21ViggleV021 =
-                QwenImage21TurboSchedule.isOfficialV021Sha256(adapter.sha256)
+                QwenImage21TurboSchedule.isOfficialV021Sha256(adapter.sha256),
+            isQwenImage21LightX2vV1 =
+                LightX2vQwenImage21Variant.V1_LIGHTNING_4STEP.matchesSha256(adapter.sha256),
+            isQwenImage21LightX2vV2Rl =
+                LightX2vQwenImage21Variant.V2_RL_4STEP.matchesSha256(adapter.sha256)
         )
     }
 

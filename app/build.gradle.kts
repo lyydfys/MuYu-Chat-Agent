@@ -1,3 +1,4 @@
+import java.nio.file.Files as AssetFiles
 import java.util.Properties
 import org.gradle.api.tasks.Sync
 import groovy.json.JsonSlurper
@@ -41,6 +42,63 @@ val mcaAbiFilters = providers.gradleProperty("mca.abis")
     .split(",")
     .map { it.trim() }
     .filter { it.isNotBlank() }
+
+// Optional Rust Agent kernel (`libmca_agent_kernel.so`). Off by default so regular product builds
+// ship zero experimental binaries and keep the pure Kotlin path unchanged (R01 / K05).
+val mcaWithAgentKernel = providers.gradleProperty("mcaWithAgentKernel")
+    .orElse(providers.environmentVariable("MCA_WITH_AGENT_KERNEL"))
+    .map { it.trim().equals("true", ignoreCase = true) }
+    .orElse(false)
+    .get()
+val agentKernelOutputSlot = if (mcaWithAgentKernel) {
+    "enabled-" + mcaAbiFilters.sorted().joinToString("_")
+} else {
+    "disabled"
+}
+val generatedAgentKernelJniLibs = layout.buildDirectory.dir("generated/agentKernelJniLibs/$agentKernelOutputSlot")
+val buildAgentKernelLibs = tasks.register("buildAgentKernelLibs") {
+    group = "build"
+    description = "Builds libmca_agent_kernel.so for configured ABIs when -PmcaWithAgentKernel=true."
+    val outDir = generatedAgentKernelJniLibs
+    val scriptFile = rootProject.file("tools/agent-kernel/build-android.ps1")
+    val kernelDir = rootProject.file("native/agent-kernel")
+    val minSdkVal = libs.versions.minSdk.get().toInt()
+    val ndkDir = File(mcaAndroidSdkDir(), "ndk/${libs.versions.ndk.get()}")
+    inputs.dir(kernelDir)
+    inputs.file(scriptFile)
+    inputs.property("enabled", mcaWithAgentKernel)
+    inputs.property("abis", mcaAbiFilters)
+    inputs.property("minSdk", minSdkVal)
+    outputs.dir(outDir)
+    doLast {
+        val target = outDir.get().asFile
+        if (!mcaWithAgentKernel) {
+            if (target.exists()) target.deleteRecursively()
+            target.mkdirs()
+            return@doLast
+        }
+        check(scriptFile.isFile) { "Missing Rust kernel build script: ${scriptFile.absolutePath}" }
+        check(ndkDir.isDirectory) { "Missing NDK for Rust kernel build: ${ndkDir.absolutePath}" }
+        project.exec {
+            commandLine(
+                listOf(
+                    "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
+                    "-File", scriptFile.absolutePath,
+                    "-Abis", mcaAbiFilters.joinToString(","),
+                    "-MinSdk", minSdkVal.toString(),
+                    "-NdkDir", ndkDir.absolutePath,
+                    "-OutputDir", target.absolutePath
+                )
+            )
+        }
+        mcaAbiFilters.forEach { abi ->
+            val so = File(target, "$abi/libmca_agent_kernel.so")
+            check(so.isFile && so.length() > 0L) {
+                "Expected Rust kernel library missing for $abi: ${so.absolutePath}"
+            }
+        }
+    }
+}
 // Validation-only switch: put a coherent non-GenieX QNN host pair first when
 // exercising an older context profile such as SM8550/V73. The normal APK
 // keeps the existing GenieX QAIRT runtime order.
@@ -58,8 +116,15 @@ val vendoredLiteRtQualcommRuntimeAssets =
 val generatedLiteRtQualcommAssets =
     layout.buildDirectory.dir("generated/litert-qualcomm-assets")
 val syncLiteRtQualcommAssets = tasks.register<Sync>("syncLiteRtQualcommAssets") {
+    val sharedNames = setOf("libLiteRtDispatch_Qualcomm.so", "libQnnHtp.so", "libQnnSystem.so")
+    val variants = listOf("v73", "v75", "v79")
+    // Keep excluded copies as inputs so a vendor update cannot silently change the ABI set.
+    inputs.dir(vendoredLiteRtQualcommRuntimeAssets)
     from(vendoredLiteRtQualcommRuntimeAssets) {
         into("litert-qualcomm")
+        variants.forEach { variant ->
+            sharedNames.forEach { name -> exclude("$variant/arm64-v8a/$name") }
+        }
         // Edge Gallery's Qualcomm APK ships the precompiled-runtime sets only:
         // dispatch + QNN host/system + the matching HTP transport pair. Do not
         // put the JIT compiler plugin into this directory because it is a
@@ -69,6 +134,15 @@ val syncLiteRtQualcommAssets = tasks.register<Sync>("syncLiteRtQualcommAssets") 
     }
     into(generatedLiteRtQualcommAssets)
     doFirst {
+        variants.forEach { variant ->
+            sharedNames.forEach { name ->
+                val common = vendoredLiteRtQualcommRuntimeAssets.resolve("arm64-v8a/$name")
+                val copy = vendoredLiteRtQualcommRuntimeAssets.resolve("$variant/arm64-v8a/$name")
+                check(AssetFiles.mismatch(common.toPath(), copy.toPath()) == -1L) {
+                    "LiteRT Qualcomm $variant/$name differs from shared asset"
+                }
+            }
+        }
         check(vendoredLiteRtQualcommRuntimeAssets.resolve("arm64-v8a").isDirectory) {
             "Missing LiteRT Qualcomm runtime assets: ${vendoredLiteRtQualcommRuntimeAssets.absolutePath}"
         }
@@ -77,47 +151,16 @@ val syncLiteRtQualcommAssets = tasks.register<Sync>("syncLiteRtQualcommAssets") 
         val generatedRoot = generatedLiteRtQualcommAssets.get().asFile
         val stagedRoot = generatedRoot.resolve("litert-qualcomm/arm64-v8a")
         val v81Names = stagedRoot.listFiles().orEmpty().filter { it.isFile }.map { it.name }.toSet()
-        val v79Root = generatedRoot.resolve("litert-qualcomm/v79/arm64-v8a")
-        val v79Names = v79Root.listFiles().orEmpty().filter { it.isFile }.map { it.name }.toSet()
-        val v73Root = generatedRoot.resolve("litert-qualcomm/v73/arm64-v8a")
-        val v73Names = v73Root.listFiles().orEmpty().filter { it.isFile }.map { it.name }.toSet()
-        val v75Root = generatedRoot.resolve("litert-qualcomm/v75/arm64-v8a")
-        val v75Names = v75Root.listFiles().orEmpty().filter { it.isFile }.map { it.name }.toSet()
-        check(v81Names == setOf(
-            "libLiteRtDispatch_Qualcomm.so",
-            "libQnnHtp.so",
-            "libQnnHtpV81Skel.so",
-            "libQnnHtpV81Stub.so",
-            "libQnnSystem.so"
-        )) {
+        check(v81Names == sharedNames + setOf("libQnnHtpV81Skel.so", "libQnnHtpV81Stub.so")) {
             "Unexpected LiteRT Qualcomm V81 staged asset set: ${v81Names.sorted()}"
         }
-        check(v79Names == setOf(
-            "libLiteRtDispatch_Qualcomm.so",
-            "libQnnHtp.so",
-            "libQnnHtpV79Skel.so",
-            "libQnnHtpV79Stub.so",
-            "libQnnSystem.so"
-        )) {
-            "Unexpected LiteRT Qualcomm V79 staged asset set: ${v79Names.sorted()}"
-        }
-        check(v73Names == setOf(
-            "libLiteRtDispatch_Qualcomm.so",
-            "libQnnHtp.so",
-            "libQnnHtpV73Skel.so",
-            "libQnnHtpV73Stub.so",
-            "libQnnSystem.so"
-        )) {
-            "Unexpected LiteRT Qualcomm V73 staged asset set: ${v73Names.sorted()}"
-        }
-        check(v75Names == setOf(
-            "libLiteRtDispatch_Qualcomm.so",
-            "libQnnHtp.so",
-            "libQnnHtpV75Skel.so",
-            "libQnnHtpV75Stub.so",
-            "libQnnSystem.so"
-        )) {
-            "Unexpected LiteRT Qualcomm V75 staged asset set: ${v75Names.sorted()}"
+        variants.forEach { variant ->
+            val root = generatedRoot.resolve("litert-qualcomm/$variant/arm64-v8a")
+            val names = root.listFiles().orEmpty().filter { it.isFile }.map { it.name }.toSet()
+            val prefix = "libQnnHtp${variant.uppercase()}"
+            check(names == setOf("${prefix}Skel.so", "${prefix}Stub.so")) {
+                "Unexpected LiteRT Qualcomm $variant staged asset set: ${names.sorted()}"
+            }
         }
     }
 }
@@ -136,7 +179,11 @@ val syncQwenImage21RuntimeAssets = tasks.register<Sync>("syncQwenImage21RuntimeA
             "runtime-manifest.json",
             "libc++_shared.so",
             "libmca_qwenimage21_mnn.so",
-            "libqwenimage21_jni.so"
+            "libqwenimage21_jni.so",
+            "libqi21_htp_v73.so",
+            "libqi21_htp_v75.so",
+            "libqi21_htp_v79.so",
+            "libqi21_htp_v81.so"
         )
     }
     into(generatedQwenImage21Assets)
@@ -145,7 +192,11 @@ val syncQwenImage21RuntimeAssets = tasks.register<Sync>("syncQwenImage21RuntimeA
             "runtime-manifest.json",
             "libc++_shared.so",
             "libmca_qwenimage21_mnn.so",
-            "libqwenimage21_jni.so"
+            "libqwenimage21_jni.so",
+            "libqi21_htp_v73.so",
+            "libqi21_htp_v75.so",
+            "libqi21_htp_v79.so",
+            "libqi21_htp_v81.so"
         )
         val actualFiles = vendoredQwenImage21RuntimeAssets.listFiles().orEmpty()
             .filter { it.isFile }
@@ -167,37 +218,47 @@ val syncQwenImage21RuntimeAssets = tasks.register<Sync>("syncQwenImage21RuntimeA
         check(parsed["schema"] == "mca.qwen-image-2.1.runtime.v1") {
             "Unsupported Qwen-Image-2.1 runtime asset schema."
         }
-        val libraries = parsed["libraries"] as? List<*>
-            ?: error("Qwen-Image-2.1 runtime asset manifest is missing libraries.")
-        val expectedNames = setOf(
-            "libc++_shared.so",
-            "libmca_qwenimage21_mnn.so",
-            "libqwenimage21_jni.so"
+        fun verifySection(section: String, expectedNames: Set<String>) {
+            val entries = parsed[section] as? List<*>
+                ?: error("Qwen-Image-2.1 runtime asset manifest is missing $section.")
+            check(entries.size == expectedNames.size) {
+                "Qwen-Image-2.1 runtime asset manifest has the wrong $section count."
+            }
+            val seen = mutableSetOf<String>()
+            for (rawEntry in entries) {
+                val entry = rawEntry as? Map<*, *>
+                    ?: error("Qwen-Image-2.1 runtime asset manifest contains an invalid $section entry.")
+                val name = entry["file"] as? String ?: ""
+                check(name in expectedNames && seen.add(name)) {
+                    "Qwen-Image-2.1 runtime asset manifest contains an unexpected/duplicate $section file: $name"
+                }
+                val file = stagedRoot.resolve(name)
+                val expectedSize = (entry["sizeBytes"] as? Number)?.toLong() ?: -1L
+                check(file.isFile && file.length() == expectedSize) {
+                    "Qwen-Image-2.1 runtime asset size does not match its manifest: $name"
+                }
+                val actualSha256 = MessageDigest.getInstance("SHA-256")
+                    .digest(file.readBytes())
+                    .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
+                check(actualSha256 == entry["sha256"]) {
+                    "Qwen-Image-2.1 runtime asset SHA-256 does not match its manifest: $name"
+                }
+            }
+            check(seen == expectedNames) { "Qwen-Image-2.1 runtime asset manifest $section is incomplete." }
+        }
+        verifySection(
+            "libraries",
+            setOf("libc++_shared.so", "libmca_qwenimage21_mnn.so", "libqwenimage21_jni.so")
         )
-        check(libraries.size == expectedNames.size) {
-            "Qwen-Image-2.1 runtime asset manifest has the wrong library count."
-        }
-        val seen = mutableSetOf<String>()
-        for (rawEntry in libraries) {
-            val entry = rawEntry as? Map<*, *>
-                ?: error("Qwen-Image-2.1 runtime asset manifest contains an invalid entry.")
-            val name = entry["file"] as? String ?: ""
-            check(name in expectedNames && seen.add(name)) {
-                "Qwen-Image-2.1 runtime asset manifest contains an unexpected/duplicate library: $name"
-            }
-            val file = stagedRoot.resolve(name)
-            val expectedSize = (entry["sizeBytes"] as? Number)?.toLong() ?: -1L
-            check(file.isFile && file.length() == expectedSize) {
-                "Qwen-Image-2.1 runtime asset size does not match its manifest: $name"
-            }
-            val actualSha256 = MessageDigest.getInstance("SHA-256")
-                .digest(file.readBytes())
-                .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
-            check(actualSha256 == entry["sha256"]) {
-                "Qwen-Image-2.1 runtime asset SHA-256 does not match its manifest: $name"
-            }
-        }
-        check(seen == expectedNames) { "Qwen-Image-2.1 runtime asset manifest is incomplete." }
+        verifySection(
+            "dspSkeletons",
+            setOf(
+                "libqi21_htp_v73.so",
+                "libqi21_htp_v75.so",
+                "libqi21_htp_v79.so",
+                "libqi21_htp_v81.so"
+            )
+        )
     }
 }
 
@@ -266,8 +327,11 @@ val buildPrivServerJar = tasks.register("buildPrivServerJar") {
     }
 }
 
-// 服务端 jar 必须在打包 assets 之前生成。
-tasks.named("preBuild") { dependsOn(buildPrivServerJar) }
+// 服务端 jar 和可选 Rust 内核库必须在打包 assets/jniLibs 之前生成。
+tasks.named("preBuild") {
+    dependsOn(buildPrivServerJar)
+    dependsOn(buildAgentKernelLibs)
+}
 
 android {
 
@@ -298,8 +362,8 @@ android {
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = providers.gradleProperty("mca.targetSdk").orElse(libs.versions.targetSdk).get().toInt()
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 28
-        versionName = "0.7.0"
+        versionCode = 29
+        versionName = "0.8.0"
 
         ndk {
             abiFilters += mcaAbiFilters
@@ -425,6 +489,9 @@ android {
             // arm64-v8a / x86_64（与 -Pmca.abis 默认值一致）。清单与逐文件校验和见
             // vendor/sherpa-onnx/sherpa-onnx.properties；这里只声明目录，不再复制文件。
             jniLibs.srcDir(rootProject.file("vendor/sherpa-onnx"))
+            if (mcaWithAgentKernel) {
+                jniLibs.srcDir(generatedAgentKernelJniLibs)
+            }
         }
         // Room's MigrationTestHelper reads the exported schema from the instrumentation APK's
         // assets. The JSON under app/schemas is generated at compile time; packaging it into the

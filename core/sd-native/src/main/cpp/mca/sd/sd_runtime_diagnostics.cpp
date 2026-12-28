@@ -1122,39 +1122,57 @@ void set_progress_from_sd_log(const char *text) {
 
 std::string safe_sd_runtime_message(sd_log_level_t level, const char *text) {
     const std::string lower = lower_copy(text == nullptr ? "" : text);
+    const bool indicates_failure =
+        level == SD_LOG_ERROR ||
+        contains(lower, "fail") ||
+        contains(lower, "error") ||
+        contains(lower, "out of memory") ||
+        contains(lower, "oom") ||
+        contains(lower, "cannot") ||
+        contains(lower, "unable") ||
+        contains(lower, "invalid") ||
+        contains(lower, "abort");
     const char *severity = level == SD_LOG_ERROR ? "error" : "warning";
     if (contains(lower, "cancel")) {
         return std::string("native runtime ") + severity + ": operation cancelled";
     }
     if (contains(lower, "out of memory") || contains(lower, "alloc") ||
         contains(lower, "buffer")) {
-        return std::string("native runtime ") + severity + ": memory allocation failed";
+        return std::string("native runtime ") + severity +
+            (indicates_failure ? ": memory allocation failed" : ": buffer lifecycle notice");
     }
     if (contains(lower, "backend") || contains(lower, "vulkan") ||
         contains(lower, "opencl")) {
-        return std::string("native runtime ") + severity + ": backend initialization failed";
+        return std::string("native runtime ") + severity +
+            (indicates_failure ? ": backend initialization failed" : ": backend status notice");
     }
     if (contains(lower, "token") || contains(lower, "condition") ||
         contains(lower, "clip") || contains(lower, "t5") || contains(lower, "llm")) {
-        return std::string("native runtime ") + severity + ": text conditioning failed";
+        return std::string("native runtime ") + severity +
+            (indicates_failure ? ": text conditioning failed" : ": text conditioning notice");
     }
     if (contains(lower, "vae") || contains(lower, "decode") ||
         contains(lower, "encode_first_stage")) {
-        return std::string("native runtime ") + severity + ": image codec stage failed";
+        return std::string("native runtime ") + severity +
+            (indicates_failure ? ": image codec stage failed" : ": image codec notice");
     }
     if (contains(lower, "lora")) {
-        return std::string("native runtime ") + severity + ": LoRA application failed";
+        return std::string("native runtime ") + severity +
+            (indicates_failure ? ": LoRA application failed" : ": LoRA notice");
     }
     if (contains(lower, "control")) {
-        return std::string("native runtime ") + severity + ": control conditioning failed";
+        return std::string("native runtime ") + severity +
+            (indicates_failure ? ": control conditioning failed" : ": control conditioning notice");
     }
     if (contains(lower, "model") || contains(lower, "load") ||
         contains(lower, "file") || contains(lower, "mmap")) {
-        return std::string("native runtime ") + severity + ": model loading failed";
+        return std::string("native runtime ") + severity +
+            (indicates_failure ? ": model loading failed" : ": model loading notice");
     }
     if (contains(lower, "compute") || contains(lower, "sample") ||
         contains(lower, "denois")) {
-        return std::string("native runtime ") + severity + ": model execution failed";
+        return std::string("native runtime ") + severity +
+            (indicates_failure ? ": model execution failed" : ": model execution notice");
     }
     return std::string("native runtime reported a ") + severity;
 }
@@ -1162,8 +1180,21 @@ std::string safe_sd_runtime_message(sd_log_level_t level, const char *text) {
 void sd_log_callback(sd_log_level_t level, const char *text, void *) {
     set_progress_from_sd_log(text);
     if ((level == SD_LOG_ERROR || level == SD_LOG_WARN) && text != nullptr && text[0] != '\0') {
+        const std::string lower = lower_copy(text);
+        const bool indicates_failure =
+            level == SD_LOG_ERROR ||
+            contains(lower, "fail") ||
+            contains(lower, "error") ||
+            contains(lower, "out of memory") ||
+            contains(lower, "oom") ||
+            contains(lower, "cannot") ||
+            contains(lower, "unable") ||
+            contains(lower, "invalid") ||
+            contains(lower, "abort");
         const std::string message = safe_sd_runtime_message(level, text);
-        set_last_sd_error(message);
+        if (indicates_failure) {
+            set_last_sd_error(message);
+        }
 #if defined(__ANDROID__)
         __android_log_print(
                 level == SD_LOG_ERROR ? ANDROID_LOG_ERROR : ANDROID_LOG_WARN,

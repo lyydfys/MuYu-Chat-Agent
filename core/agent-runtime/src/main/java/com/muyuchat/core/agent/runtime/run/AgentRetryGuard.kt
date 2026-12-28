@@ -121,6 +121,10 @@ private fun recentCalls(entries: List<AgentTranscriptEntry>): List<PriorToolCall
  */
 private fun isFailure(observation: AgentJsonValue): Boolean {
     val fields = (unwrap(observation) as? AgentJsonValue.Obj)?.fields?.toMap().orEmpty()
+    val errorCode = (fields["errorCode"] as? AgentJsonValue.Str)?.value
+    // Transient pre-dispatch guards depend on queue/screen state; they must not permanently
+    // poison identical arguments once an interjection drains or the page genuinely changes.
+    if (errorCode in CONTEXTUAL_PRE_DISPATCH_BLOCKS) return false
     val status = (fields["status"] as? AgentJsonValue.Str)?.value
     val ok = (fields["ok"] as? AgentJsonValue.Bool)?.value
     return when {
@@ -161,6 +165,11 @@ private fun argumentsHashOf(rawEnvelope: String): String? {
 private const val STATUS_SUCCEEDED = "SUCCEEDED"
 private const val V2_RECORD_MARKER = "mca.agent.transcript.v2"
 private const val MAX_REASON_CHARS = 120
+private val CONTEXTUAL_PRE_DISPATCH_BLOCKS = setOf(
+    INTERJECTED_BEFORE_DISPATCH_ERROR_CODE,
+    GUI_REPEAT_BLOCKED_ERROR_CODE,
+    GUI_STALE_SCREEN_BLOCKED_ERROR_CODE
+)
 
 private val WHITESPACE = Regex("\\s+")
 

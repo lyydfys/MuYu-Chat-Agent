@@ -88,6 +88,20 @@ internal class OpenAiChatCompletionsBoundedTransport(
                     request.maxAttemptChars
                 )
                 val decoder = AgentChatCompletionsStreamDecoder()
+                if (!request.config.streaming) {
+                    val fullJson = try {
+                        reader.readAllBounded()
+                    } catch (limit: AgentStreamLimitExceeded) {
+                        return@withContext AgentCloudStreamTerminal.Failed(
+                            AgentErrorCodes.MODEL_PROTOCOL_ERROR,
+                            limit.message ?: "云端响应超过 Agent 接收上限。",
+                            AgentRetryability.NEVER
+                        )
+                    }
+                    decoder.accept(AgentSseEvent("", fullJson))
+                    decoder.drainVisible(onVisibleDelta)
+                    return@withContext decoder.terminal()
+                }
                 // 诊断：数出实际读到的 SSE 帧数，并留下最后一帧的头部。
                 //
                 // 这个数字决定 `EofBeforeTerminal` 的两种完全不同的含义：
@@ -300,8 +314,12 @@ internal fun agentChatCompletionsHttpRequest(
                 )
             )
         )
-        .put("stream", true)
-        .put("stream_options", JSONObject().put("include_usage", true))
+        .put("stream", config.streaming)
+        .also { root ->
+            if (config.streaming) {
+                root.put("stream_options", JSONObject().put("include_usage", true))
+            }
+        }
         .put("temperature", params.temperature.toDouble())
         .put("top_p", params.topP.toDouble())
         .put("max_tokens", params.effectiveNPredict().coerceIn(1, 32768))
@@ -321,7 +339,7 @@ internal fun agentChatCompletionsHttpRequest(
         }
     return Request.Builder()
         .url(agentChatCompletionsUrl(config.baseUrl))
-        .addHeader("Accept", "text/event-stream")
+        .addHeader("Accept", if (config.streaming) "text/event-stream" else "application/json")
         .addCloudApiKeyHeaders(config)
         .post(body.toString().toRequestBody(JSON_MEDIA_TYPE))
         .build()

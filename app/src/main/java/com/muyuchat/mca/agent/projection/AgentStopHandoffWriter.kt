@@ -144,9 +144,21 @@ internal object AgentStopHandoffWriter {
             // to the user as if they had pressed stop, even when the runtime paused it for
             // BUDGET_LIMIT or MODEL_PROTOCOL_ERROR. That is exactly what made a failed task read as
             // "打开 QQ 永远是失败的，也看不到具体原因".
-            AgentStopReasonText.of(run.reason.name).takeIf { it.isNotBlank() }?.let {
+            val detailedL2Msg = if (run.reason == com.muyuchat.core.agent.contract.AgentPauseReason.UNKNOWN) {
+                mine.asReversed()
+                    .firstOrNull { it.type == "route.direct_l2" && it.summary?.contains("msg=") == true }
+                    ?.summary
+                    ?.substringAfter("msg=")
+                    ?.trim()
+                    ?.takeIf { it.isNotEmpty() }
+                    ?.let(::bounded)
+            } else {
+                null
+            }
+            val reasonText = detailedL2Msg ?: AgentStopReasonText.of(run.reason.name).takeIf { it.isNotBlank() }
+            reasonText?.let {
                 append("原因：")
-                append(it)
+                append(it.trimEnd('。'))
                 append("。")
             }
             append("看到 ")

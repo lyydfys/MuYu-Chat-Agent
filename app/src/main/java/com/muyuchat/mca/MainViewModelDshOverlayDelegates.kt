@@ -30,6 +30,9 @@ import kotlinx.coroutines.launch
 internal val MainViewModel.dshRuntimeClient: DshRuntimeClient
     get() = runtimeAssembly.dshHost.runtimeClient
 
+internal val MainViewModel.dshComponents
+    get() = runtimeAssembly.dshHost.components
+
 internal val MainViewModel.dshFirstFrameReporter: DshFirstFrameReporter
     get() = runtimeAssembly.dshHost.firstFrameReporter
 

@@ -56,15 +56,16 @@ class AdbIdentityTest {
         val wire = identity.publicKeyWireFormat()
         val publicKey = publicKeyOf(keyFile)
 
-        // uint32 len | uint32 n0inv | n[256] | rr[256]
-        assertEquals(4 + 4 + 256 + 256, wire.size)
-        assertEquals(256, readIntLe(wire, 0))
+        // uint32 modulus_size_words (64) | uint32 n0inv | n[256] | rr[256] | uint32 exponent (65537)
+        assertEquals(4 + 4 + 256 + 256 + 4, wire.size)
+        assertEquals(64, readIntLe(wire, 0))
         assertEquals(publicKey.modulus, readLittleEndian(wire, offset = 8, size = 256))
         val r = BigInteger.ONE.shiftLeft(2048)
         assertEquals(
             r.multiply(r).mod(publicKey.modulus),
             readLittleEndian(wire, offset = 8 + 256, size = 256)
         )
+        assertEquals(publicKey.publicExponent.toInt(), readIntLe(wire, 8 + 256 + 256))
     }
 
     @Test
@@ -113,7 +114,7 @@ class AdbIdentityTest {
 
         val identity = AdbIdentity.loadOrCreate(keyFile)
 
-        assertEquals(520, identity.publicKeyWireFormat().size)
+        assertEquals(524, identity.publicKeyWireFormat().size)
         val reloaded = KeyFactory.getInstance("RSA")
             .generatePrivate(PKCS8EncodedKeySpec(keyFile.readBytes()))
         assertTrue(reloaded is RSAPrivateCrtKey)

@@ -38,6 +38,7 @@ class McaGenerationForegroundService : Service() {
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
             )
         }.onFailure { error ->
+            synchronized(serviceStateLock) { pendingStartCalls = 0 }
             Log.e(TAG, "Unable to create generation notification channel", error)
             stopSelf()
         }
@@ -60,6 +61,9 @@ class McaGenerationForegroundService : Service() {
                 buildBootstrapNotification(),
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
             )
+            synchronized(serviceStateLock) {
+                if (pendingStartCalls > 0) pendingStartCalls -= 1
+            }
             leases.withCurrentTask { task ->
                 // Pending Android start commands can arrive after their last owner finished.
                 // There is also no resumable request when Android recreates an orphan service.
@@ -78,6 +82,7 @@ class McaGenerationForegroundService : Service() {
         }.onFailure { error ->
             // Notification construction and foreground promotion both run on Android's main
             // service thread. OEM failures must not escape and crash the entire UI/API process.
+            synchronized(serviceStateLock) { pendingStartCalls = 0 }
             Log.e(TAG, "Unable to enter foreground for generation tasks", error)
             stopSelf(startId)
         }
@@ -87,6 +92,7 @@ class McaGenerationForegroundService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        synchronized(serviceStateLock) { pendingStartCalls = 0 }
         runCatching {
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         }
@@ -210,6 +216,12 @@ class McaGenerationForegroundService : Service() {
         private const val NOTIFICATION_ID = 11438
         private const val STOP_ACTION_REQUEST_CODE = 11439
         private val leases = GenerationForegroundLeaseRegistry()
+        private val serviceStateLock = Any()
+        // Tracks startForegroundService() calls whose onStartCommand() has not yet promoted the
+        // service. Calling stopService() before promotion throws ForegroundServiceDidNotStartInTimeException
+        // on Android 12–16 when a task fails or cancels within milliseconds of launch; instead,
+        // onStartCommand() sees task == null and calls stopSelf(startId) safely after promoting.
+        private var pendingStartCalls = 0
         const val KIND_CHAT = "chat"
         const val KIND_IMAGE = "image"
         const val KIND_API = "api"
@@ -229,10 +241,18 @@ class McaGenerationForegroundService : Service() {
             agentStopAction: com.muyuchat.mca.agent.platform.AgentStopAction? = null
         ): GenerationForegroundLease? = runCatching {
             val lease = leases.acquire(kind, agentStopAction) {
-                ContextCompat.startForegroundService(
-                    context.applicationContext,
-                    Intent(context.applicationContext, McaGenerationForegroundService::class.java)
-                )
+                synchronized(serviceStateLock) { pendingStartCalls += 1 }
+                try {
+                    ContextCompat.startForegroundService(
+                        context.applicationContext,
+                        Intent(context.applicationContext, McaGenerationForegroundService::class.java)
+                    )
+                } catch (error: Throwable) {
+                    synchronized(serviceStateLock) {
+                        if (pendingStartCalls > 0) pendingStartCalls -= 1
+                    }
+                    throw error
+                }
             }
             // A foreground service keeps the process alive but does not keep the CPU awake: with
             // the screen off the device can still suspend and the generation stalls mid-stream.
@@ -247,9 +267,12 @@ class McaGenerationForegroundService : Service() {
             runCatching { releaseWakeLock() }
             runCatching {
                 leases.release(lease) {
-                    context.applicationContext.stopService(
-                        Intent(context.applicationContext, McaGenerationForegroundService::class.java)
-                    )
+                    val shouldStopNow = synchronized(serviceStateLock) { pendingStartCalls == 0 }
+                    if (shouldStopNow) {
+                        context.applicationContext.stopService(
+                            Intent(context.applicationContext, McaGenerationForegroundService::class.java)
+                        )
+                    }
                 }
             }.onFailure { error ->
                 Log.w(TAG, "Unable to stop generation foreground service", error)

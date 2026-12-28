@@ -41,6 +41,8 @@
 
     <!-- 清除筛选。%1$d 是生效中的筛选条件数。 -->
     <string name="image_library_toolbar_clear_filters">清除筛选 (%1$d)</string>
+    <string name="image_library_toolbar_advanced_filters">高级筛选</string>
+    <string name="image_library_toolbar_advanced_filters_count">高级筛选 (%1$d)</string>
 
     <!-- 批量选择 -->
     <string name="image_library_toolbar_finish_selection">完成选择</string>

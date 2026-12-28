@@ -12,6 +12,7 @@
 #include <mutex>
 #include <sstream>
 #include <string>
+#include <sys/utsname.h>
 #include <vector>
 
 #include "stable-diffusion.h"
@@ -152,20 +153,27 @@ void ensure_preflight_locked() {
             } else {
                 const char* skel_base = std::getenv("MCA_HTP_SKEL_NAME");
                 if (skel_base == nullptr || skel_base[0] == '\0') skel_base = "libggml-htp-mca";
-                const int capped_arch = std::min(std::max(arch, 73), 85);
-                std::string uri = std::string("file:///") + skel_base + "-v" +
-                    std::to_string(capped_arch) + ".so?htp_iface_skel_handle_invoke&_modver=1.0";
-                remote_handle64 handle = 0;
-                const int open_err = p_open(uri.c_str(), &handle);
-                if (open_err != AEE_SUCCESS || handle == 0) {
+                if (arch < 73) {
                     g_runtime_probe.probe_note =
-                        "FastRPC skel probe failed for v" + std::to_string(capped_arch) +
-                        " (" + std::to_string(open_err) + ")";
+                        "Hexagon v" + std::to_string(arch) +
+                        " is below minimum packaged mca HTP skel (v73); using fallback backend";
                     setenv("GGML_HEXAGON_NDEV", "0", 1);
                 } else {
-                    p_close(handle);
-                    g_runtime_probe.probe_note =
-                        "CDSP unsigned PD verified on v" + std::to_string(arch);
+                    const int capped_arch = std::min(arch, 85);
+                    std::string uri = std::string("file:///") + skel_base + "-v" +
+                        std::to_string(capped_arch) + ".so?htp_iface_skel_handle_invoke&_modver=1.0&_dom=cdsp&_session=0";
+                    remote_handle64 handle = 0;
+                    const int open_err = p_open(uri.c_str(), &handle);
+                    if (open_err != AEE_SUCCESS || handle == 0) {
+                        g_runtime_probe.probe_note =
+                            "FastRPC skel probe failed for v" + std::to_string(capped_arch) +
+                            " (" + std::to_string(open_err) + ")";
+                        setenv("GGML_HEXAGON_NDEV", "0", 1);
+                    } else {
+                        p_close(handle);
+                        g_runtime_probe.probe_note =
+                            "CDSP unsigned PD verified on v" + std::to_string(arch);
+                    }
                 }
             }
         }
@@ -227,6 +235,7 @@ struct ContextKey {
     std::string tensor_type_rules;
     std::string backend;
     std::string params_backend;
+    std::string max_vram;
     int32_t n_threads = 4;
     int32_t wtype = -1;
     bool enable_mmap = true;
@@ -235,6 +244,7 @@ struct ContextKey {
     bool diffusion_conv_direct = true;
     bool vae_conv_direct = true;
     bool auto_fit = false;
+    bool disable_prefetch = false;
 
     bool operator==(const ContextKey& o) const {
         return model_path == o.model_path &&
@@ -250,6 +260,7 @@ struct ContextKey {
                tensor_type_rules == o.tensor_type_rules &&
                backend == o.backend &&
                params_backend == o.params_backend &&
+               max_vram == o.max_vram &&
                n_threads == o.n_threads &&
                wtype == o.wtype &&
                enable_mmap == o.enable_mmap &&
@@ -257,7 +268,8 @@ struct ContextKey {
                diffusion_flash_attn == o.diffusion_flash_attn &&
                diffusion_conv_direct == o.diffusion_conv_direct &&
                vae_conv_direct == o.vae_conv_direct &&
-               auto_fit == o.auto_fit;
+               auto_fit == o.auto_fit &&
+               disable_prefetch == o.disable_prefetch;
     }
 };
 
@@ -408,14 +420,43 @@ struct BackendPlan {
     bool vae_conv_direct = true;
     bool diffusion_conv_direct = true;
     bool auto_fit = false;
+    std::string max_vram;
+    bool disable_prefetch = false;
 };
+
+bool is_non_htp_quant_filename(const std::string& lower_path) {
+    return lower_path.find("q2_k") != std::string::npos ||
+           lower_path.find("q3_k") != std::string::npos ||
+           lower_path.find("q4_k") != std::string::npos ||
+           lower_path.find("q5_k") != std::string::npos ||
+           lower_path.find("q6_k") != std::string::npos ||
+           lower_path.find("iq2_") != std::string::npos ||
+           lower_path.find("iq3_") != std::string::npos ||
+           lower_path.find("iq4_xs") != std::string::npos;
+}
+
+// OS kernel FastRPC capability check (no device/chipset allowlist):
+// Android Linux 5.x FastRPC sessions enforce a low per-session DMA handle limit (~43-45 buffers)
+// where a 69-block resident DiT aborts inside weight preparation, whereas Linux 6.1+ kernels
+// handle resident DiT (te=disk) cleanly without reloading layers per step (~2x faster).
+bool kernel_supports_large_fastrpc() {
+    struct utsname u{};
+    if (uname(&u) != 0) return false;
+    int major = 0;
+    int minor = 0;
+    if (std::sscanf(u.release, "%d.%d", &major, &minor) != 2) return false;
+    return major > 6 || (major == 6 && minor >= 1);
+}
 
 std::vector<BackendPlan> build_backend_plans(const mca_dit_request_v1* req, const RuntimeProbeState& probe) {
     std::vector<BackendPlan> plans;
     const std::string mode = lower_ascii(safe_cstr(req->backend_mode));
     const std::string explicit_params_backend = safe_cstr(req->params_backend);
     const std::string diff_path = lower_ascii(safe_cstr(req->diffusion_model_path) + safe_cstr(req->model_path));
+    const std::string llm_path = lower_ascii(safe_cstr(req->llm_path));
     const bool is_convrot = req->is_convrot != 0 || diff_path.find("convrot") != std::string::npos;
+    const bool dit_is_kquant = is_non_htp_quant_filename(diff_path);
+    const bool te_is_kquant = is_non_htp_quant_filename(llm_path);
 
     auto resolve_params_spec = [&](const char* fallback_spec) -> std::string {
         const std::string lower_explicit = lower_ascii(explicit_params_backend);
@@ -425,10 +466,18 @@ std::vector<BackendPlan> build_backend_plans(const mca_dit_request_v1* req, cons
         return std::string(fallback_spec);
     };
 
+    const bool is_qwen21 =
+        diff_path.find("qwen-image-2.1") != std::string::npos ||
+        diff_path.find("qwen_image_2.1") != std::string::npos ||
+        diff_path.find("qwen_image_21") != std::string::npos;
+
     const bool req_htp = mode.find("=") != std::string::npos || mode == "hexagon" || mode == "htp" || mode == "htp0";
     const bool req_ocl = mode == "opencl" || mode == "gpu";
     const bool req_cpu = mode == "cpu";
     const bool auto_mode = mode.empty() || mode == "auto";
+    const bool prefer_te_disk =
+        lower_ascii(explicit_params_backend) == "te=disk" ||
+        (kernel_supports_large_fastrpc() && lower_ascii(explicit_params_backend) != "all=disk");
 
     if (mode.find("=") != std::string::npos) {
         plans.push_back({
@@ -437,8 +486,105 @@ std::vector<BackendPlan> build_backend_plans(const mca_dit_request_v1* req, cons
             resolve_params_spec(is_convrot ? "te=disk" : "all=disk"),
             req->vae_conv_direct != 0,
             req->diffusion_conv_direct != 0,
-            req->auto_fit != 0
+            req->auto_fit != 0,
+            "",
+            false
         });
+    } else if (is_qwen21 && !is_convrot) {
+        // Distinguish HTP-compatible Qwen-Image-2.1 weights (e.g. Q4_0, Q4_1, Q8_0, IQ4_NL, MXFP4)
+        // from mixed K-quant / IQ4_XS GGUFs that lack ggml-hexagon repack kernels and would abort
+        // during weight preparation (conditioner.hpp:2014). Pure runtime format check, no device allowlist.
+        if (dit_is_kquant) {
+            if (req_htp && probe.hexagon_available) {
+                const std::string& htp = probe.htp_device_name;
+                plans.push_back({
+                    "hexagon_qwen21_dit_only_te_cpu",
+                    "default=" + htp + ",te=CPU,vae=CPU,controlnet=CPU",
+                    resolve_params_spec("all=disk"),
+                    false,
+                    req->diffusion_conv_direct != 0,
+                    false,
+                    htp + "=2.0",
+                    false
+                });
+            }
+        } else if ((req_htp || auto_mode) && probe.hexagon_available) {
+            const std::string& htp = probe.htp_device_name;
+            const std::string full_htp_spec =
+                "diffusion=" + htp + ",te=" + htp + ",vae=" + htp + ",controlnet=CPU";
+            const std::string dit_vae_htp_te_cpu_spec =
+                "diffusion=" + htp + ",te=CPU,vae=" + htp + ",controlnet=CPU";
+            if (!te_is_kquant) {
+                if (prefer_te_disk) {
+                    plans.push_back({
+                        "hexagon_qwen21_full_htp_te_disk",
+                        full_htp_spec,
+                        "te=disk",
+                        req->vae_conv_direct != 0,
+                        req->diffusion_conv_direct != 0,
+                        false,
+                        "",
+                        false
+                    });
+                }
+                plans.push_back({
+                    "hexagon_qwen21_full_htp_seg_2g",
+                    full_htp_spec,
+                    "all=disk",
+                    req->vae_conv_direct != 0,
+                    req->diffusion_conv_direct != 0,
+                    false,
+                    htp + "=2.0",
+                    false
+                });
+                plans.push_back({
+                    "hexagon_qwen21_full_htp_seg_1g",
+                    full_htp_spec,
+                    "all=disk",
+                    req->vae_conv_direct != 0,
+                    req->diffusion_conv_direct != 0,
+                    false,
+                    htp + "=1.2",
+                    true
+                });
+            } else {
+                plans.push_back({
+                    "hexagon_qwen21_dit_vae_htp_te_cpu_seg_2g",
+                    dit_vae_htp_te_cpu_spec,
+                    "all=disk",
+                    req->vae_conv_direct != 0,
+                    req->diffusion_conv_direct != 0,
+                    false,
+                    htp + "=2.0",
+                    false
+                });
+            }
+        }
+        if ((req_ocl || auto_mode || (req_htp && req->allow_fallback != 0)) && probe.opencl_available) {
+            const std::string& ocl = probe.opencl_device_name;
+            plans.push_back({
+                "opencl_qwen21_dit_vae_te_cpu",
+                "diffusion=" + ocl + ",te=CPU,vae=" + ocl + ",controlnet=CPU",
+                "",
+                req->vae_conv_direct != 0,
+                req->diffusion_conv_direct != 0,
+                req->auto_fit != 0,
+                "",
+                false
+            });
+            if (req->allow_fallback != 0 || auto_mode) {
+                plans.push_back({
+                    "opencl_qwen21_dit_only_te_cpu",
+                    "diffusion=" + ocl + ",te=CPU,vae=CPU,controlnet=CPU",
+                    "",
+                    false,
+                    req->diffusion_conv_direct != 0,
+                    req->auto_fit != 0,
+                    "",
+                    false
+                });
+            }
+        }
     } else if ((req_htp || auto_mode) && probe.hexagon_available) {
         const std::string& htp = probe.htp_device_name;
         const std::string full_htp_spec =
@@ -449,29 +595,71 @@ std::vector<BackendPlan> build_backend_plans(const mca_dit_request_v1* req, cons
             "default=" + htp + ",te=CPU,vae=CPU,controlnet=CPU";
 
         if (is_convrot) {
-            plans.push_back({
-                "hexagon_convrot_full_htp_te_disk",
-                full_htp_spec,
-                resolve_params_spec("te=disk"),
-                req->vae_conv_direct != 0,
-                req->diffusion_conv_direct != 0,
-                false
-            });
-            if (req->allow_fallback != 0) {
+            const std::string convrot_primary_spec = (is_qwen21 && te_is_kquant)
+                ? ("diffusion=" + htp + ",te=CPU,vae=" + htp + ",controlnet=CPU")
+                : full_htp_spec;
+            if (prefer_te_disk) {
                 plans.push_back({
-                    "hexagon_convrot_te_htp_all_disk",
-                    hybrid_htp_spec,
-                    "all=disk",
-                    false,
+                    (is_qwen21 && te_is_kquant)
+                        ? "hexagon_convrot_dit_vae_htp_te_cpu_te_disk"
+                        : "hexagon_convrot_full_htp_te_disk",
+                    convrot_primary_spec,
+                    "te=disk",
+                    req->vae_conv_direct != 0,
                     req->diffusion_conv_direct != 0,
+                    false,
+                    "",
                     false
                 });
+            }
+            // Default to segmented all=disk + HTP=2.0 so constrained FastRPC sessions never
+            // abort inside qwen3vl weight preparation; keep K-quant Qwen3-VL TE on CPU so
+            // single-weight ConvRot swaps inside Q4_K_M bundles avoid HTP/OpenCL TE crashes.
+            plans.push_back({
+                (is_qwen21 && te_is_kquant)
+                    ? "hexagon_convrot_dit_vae_htp_te_cpu_seg_2g"
+                    : "hexagon_convrot_full_htp_seg_2g",
+                convrot_primary_spec,
+                "all=disk",
+                req->vae_conv_direct != 0,
+                req->diffusion_conv_direct != 0,
+                false,
+                htp + "=2.0",
+                false
+            });
+            plans.push_back({
+                (is_qwen21 && te_is_kquant)
+                    ? "hexagon_convrot_dit_vae_htp_te_cpu_seg_1g"
+                    : "hexagon_convrot_full_htp_seg_1g",
+                convrot_primary_spec,
+                "all=disk",
+                req->vae_conv_direct != 0,
+                req->diffusion_conv_direct != 0,
+                false,
+                htp + "=1.2",
+                true
+            });
+            if (req->allow_fallback != 0) {
+                if (!(is_qwen21 && te_is_kquant)) {
+                    plans.push_back({
+                        "hexagon_convrot_te_htp_all_disk",
+                        hybrid_htp_spec,
+                        "all=disk",
+                        false,
+                        req->diffusion_conv_direct != 0,
+                        false,
+                        htp + "=2.0",
+                        false
+                    });
+                }
                 plans.push_back({
                     "hexagon_convrot_dit_only_all_disk",
                     dit_only_htp_spec,
                     "all=disk",
                     false,
                     req->diffusion_conv_direct != 0,
+                    false,
+                    htp + "=2.0",
                     false
                 });
             }
@@ -482,6 +670,8 @@ std::vector<BackendPlan> build_backend_plans(const mca_dit_request_v1* req, cons
                 resolve_params_spec("all=disk"),
                 req->vae_conv_direct != 0,
                 req->diffusion_conv_direct != 0,
+                false,
+                "",
                 false
             });
             if (req->allow_fallback != 0) {
@@ -491,6 +681,8 @@ std::vector<BackendPlan> build_backend_plans(const mca_dit_request_v1* req, cons
                     resolve_params_spec("all=disk"),
                     false,
                     req->diffusion_conv_direct != 0,
+                    false,
+                    "",
                     false
                 });
                 plans.push_back({
@@ -499,13 +691,18 @@ std::vector<BackendPlan> build_backend_plans(const mca_dit_request_v1* req, cons
                     resolve_params_spec("all=disk"),
                     false,
                     req->diffusion_conv_direct != 0,
+                    false,
+                    "",
                     false
                 });
             }
         }
     }
 
-    if ((req_ocl || (auto_mode && req->allow_fallback != 0) || (req_htp && req->allow_fallback != 0)) &&
+    // Never fall back Qwen-Image-2.1 (even ConvRot) onto all-OpenCL: Qwen3-VL TE asserts inside
+    // ggml_cl_compute_forward (ggml-opencl.cpp:14367).
+    if (!is_qwen21 &&
+        (req_ocl || (auto_mode && req->allow_fallback != 0) || (req_htp && req->allow_fallback != 0)) &&
         probe.opencl_available) {
         plans.push_back({
             "opencl_gpu",
@@ -513,17 +710,21 @@ std::vector<BackendPlan> build_backend_plans(const mca_dit_request_v1* req, cons
             "",
             false,
             false,
-            req->auto_fit != 0
+            req->auto_fit != 0,
+            "",
+            false
         });
     }
 
-    if (req_cpu || auto_mode || req->allow_fallback != 0 || plans.empty()) {
+    if (!is_convrot && (req_cpu || auto_mode || req->allow_fallback != 0 || plans.empty())) {
         plans.push_back({
             "cpu",
             "CPU",
             "",
             false,
             false,
+            false,
+            "",
             false
         });
     }
@@ -644,6 +845,7 @@ MCA_DIT_EXPORT int mca_dit_generate_v1(const mca_dit_request_v1* request, mca_di
         key.tensor_type_rules     = safe_cstr(request->tensor_type_rules);
         key.backend               = plan.backend;
         key.params_backend        = plan.params_backend;
+        key.max_vram              = plan.max_vram;
         key.n_threads             = std::max<int32_t>(1, request->n_threads);
         key.wtype                 = request->wtype;
         key.enable_mmap           = request->enable_mmap != 0;
@@ -652,6 +854,7 @@ MCA_DIT_EXPORT int mca_dit_generate_v1(const mca_dit_request_v1* request, mca_di
         key.diffusion_conv_direct = plan.diffusion_conv_direct;
         key.vae_conv_direct       = plan.vae_conv_direct;
         key.auto_fit              = plan.auto_fit;
+        key.disable_prefetch      = plan.disable_prefetch;
 
         const auto load_start = Clock::now();
         if (g_cached_ctx == nullptr || !(g_cached_key == key)) {
@@ -677,8 +880,10 @@ MCA_DIT_EXPORT int mca_dit_generate_v1(const mca_dit_request_v1* request, mca_di
             p.diffusion_conv_direct = key.diffusion_conv_direct;
             p.vae_conv_direct       = key.vae_conv_direct;
             p.auto_fit              = key.auto_fit;
+            p.disable_prefetch      = key.disable_prefetch;
             if (!key.backend.empty()) p.backend = key.backend.c_str();
             if (!key.params_backend.empty()) p.params_backend = key.params_backend.c_str();
+            if (!key.max_vram.empty()) p.max_vram = key.max_vram.c_str();
 
             std::vector<sd_embedding_t> emb_vec;
             if (request->embeddings != nullptr && request->embedding_count > 0) {
@@ -893,7 +1098,15 @@ MCA_DIT_EXPORT int mca_dit_generate_v1(const mca_dit_request_v1* request, mca_di
     result->status = MCA_DIT_STATUS_FAILED;
     result->error_code = MCA_DIT_ERR_GENERATE;
     result->total_ms = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - total_start).count();
-    copy_str(result->error, last_failure_reason.empty() ? "all DiT backend plans failed" : last_failure_reason);
+    if (plans.empty() &&
+        (request->is_convrot != 0 ||
+         lower_ascii(safe_cstr(request->diffusion_model_path) + safe_cstr(request->model_path)).find("convrot") != std::string::npos)) {
+        copy_str(
+            result->error,
+            "ConvRot W4A4 requires an available Hexagon HTP NPU session; CPU/OpenCL fallback disabled.");
+    } else {
+        copy_str(result->error, last_failure_reason.empty() ? "all DiT backend plans failed" : last_failure_reason);
+    }
     return MCA_DIT_ERR_GENERATE;
 }
 

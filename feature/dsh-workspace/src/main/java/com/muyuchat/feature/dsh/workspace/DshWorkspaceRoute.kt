@@ -90,6 +90,8 @@ fun DshWorkspaceRoute(
     typeSharedText: (String) -> Boolean,
     modifier: Modifier = Modifier,
     onExit: () -> Unit,
+    onManageComponent: (() -> Unit)? = null,
+    consumeComponentRestart: () -> Boolean = { false },
     onOpenExternal: ((android.net.Uri) -> Unit)? = null,
     firstFrameReporter: DshFirstFrameReporter = DshFirstFrameReporter.None,
     consolePort: DshConsolePort? = null,
@@ -282,7 +284,9 @@ fun DshWorkspaceRoute(
         )
     }
 
-    LaunchedEffect(viewModel) { viewModel.start() }
+    LaunchedEffect(viewModel) {
+        if (consumeComponentRestart()) viewModel.restart() else viewModel.start()
+    }
 
     // System background/foreground: never cancels DSH work; only an interrupted page load is
     // reloaded after a long enough absence (D25). Tab switching is composition disposal, handled
@@ -389,6 +393,7 @@ fun DshWorkspaceRoute(
             // ball is draggable, remembers its position and intercepts only its own area.
             DshFloatingBall(
                 showConsole = consolePort != null,
+                onManageComponent = onManageComponent,
                 onExit = { actions.onExit() },
                 onOpenConsole = { destination = DshWorkspaceDestination.CONSOLE },
                 modelSwitch = modelSwitch,

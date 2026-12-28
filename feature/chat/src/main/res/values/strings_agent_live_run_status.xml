@@ -14,13 +14,23 @@
 <resources>
 
     <string name="agent_live_run_status_queued">Agent 排队中</string>
+    <string name="agent_live_run_status_loading">Agent 正在加载</string>
+    <string name="agent_live_run_status_reasoning">Agent 正在推理</string>
+    <string name="agent_live_run_status_observing_screen">Agent 正在读取界面</string>
+    <string name="agent_live_run_status_executing_action">Agent 正在执行动作</string>
+    <string name="agent_live_run_status_verifying">Agent 正在验证结果</string>
     <string name="agent_live_run_status_running">Agent 正在执行</string>
     <string name="agent_live_run_status_waiting_resource">Agent 等待资源</string>
     <string name="agent_live_run_status_pausing">Agent 正在暂停</string>
     <string name="agent_live_run_status_stopping">Agent 正在停止</string>
     <string name="agent_live_run_status_paused">Agent 已暂停</string>
     <string name="agent_live_run_status_needs_review">Agent 待确认</string>
+    <string name="agent_live_run_status_waiting_approval">等待你审批授权</string>
+    <string name="agent_live_run_status_waiting_takeover">等待你接管操作</string>
     <string name="agent_live_run_status_awaiting_user">等待你答复或授权</string>
+    <string name="agent_live_run_status_succeeded">Agent 已完成</string>
+    <string name="agent_live_run_status_failed">Agent 执行失败</string>
+    <string name="agent_live_run_status_cancelled">Agent 已停止</string>
     <!-- 静默时长：回答"还有没有在动"，与状态行（"在做什么"）是两个不同问题。
          分三档是因为秒、分、时的读法完全不同，统一成秒会让"已 7200 秒"难以理解。 -->
     <string name="agent_live_run_status_quiet_seconds">已 %1$d 秒没有新动静</string>

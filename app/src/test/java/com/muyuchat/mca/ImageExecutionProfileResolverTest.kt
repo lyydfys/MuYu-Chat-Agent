@@ -72,6 +72,8 @@ class ImageExecutionProfileResolverTest {
             "qwen_image_21_turbo" to "sdcpp.qwen-image-2.1-turbo",
             "qwen_image_21_fp8" to "sdcpp.qwen-image-2.1-fp8",
             "qwen_image_21_mnn_opencl" to "mnn.qwen-image-2.1.opencl",
+            "qwen_image_21_dmd2_2step_q4" to "qi21.qwen-image-2.1.dmd2.q4",
+            "qwen_image_21_dmd2_2step_q8" to "qi21.qwen-image-2.1.dmd2.q8",
             "longcat_image_q4" to "sdcpp.longcat-image",
             "ernie_image_turbo_q3" to "sdcpp.ernie-image-turbo",
             "ernie_image_q3" to "sdcpp.ernie-image",
@@ -107,7 +109,7 @@ class ImageExecutionProfileResolverTest {
             .filter { it.kind == ModelScopeRecommendedKind.IMAGE }
             .filter { it.imageEngineBundle != null }
 
-        assertEquals(54, models.size)
+        assertEquals(56, models.size)
         models.forEach { model ->
             val catalogProfile = requireNotNull(
                 materializeDownloadedImageExecutionProfile(
@@ -153,6 +155,8 @@ class ImageExecutionProfileResolverTest {
     fun `every fixed recommended image profile fixes capabilities to its configured default size`() {
         val dynamicRecommendedIds = setOf(
             "qwen_image_21_mnn_opencl",
+            "qwen_image_21_dmd2_2step_q4",
+            "qwen_image_21_dmd2_2step_q8",
             "qwen_image_21_q4_k_m",
             "qwen_image_21_turbo",
             "qwen_image_21_fp8",
@@ -272,7 +276,7 @@ class ImageExecutionProfileResolverTest {
             .filter { it.kind == ModelScopeRecommendedKind.IMAGE }
             .filter { it.imageEngineBundle != null }
 
-        assertEquals(54, models.size)
+        assertEquals(56, models.size)
         models.forEach { model ->
             val bundle = requireNotNull(model.imageEngineBundle)
             val primary = bundle.requiredComponents.first {

@@ -139,4 +139,27 @@ class AgentChatCompletionsWireTest {
         decoder.drainVisible { seen.append(it) }
         assertEquals("abcd", seen.toString())
     }
+
+    @Test
+    fun `non-streaming config omits stream_options and decodes message payload`() {
+        val request = agentChatCompletionsHttpRequest(
+            config().copy(streaming = false),
+            chatRequest(),
+            promptedJson = true
+        )
+        assertEquals("application/json", request.header("Accept"))
+        val buffer = Buffer()
+        request.body!!.writeTo(buffer)
+        val body = JSONObject(buffer.readUtf8())
+        assertFalse(body.getBoolean("stream"))
+        assertFalse(body.has("stream_options"))
+
+        val decoder = AgentChatCompletionsStreamDecoder()
+        decoder.accept(
+            event("""{"choices":[{"message":{"content":"{\"v\":2,\"s\":[[\"obs\"]]}" },"finish_reason":"stop"}],"usage":{"prompt_tokens":12,"completion_tokens":8}}""")
+        )
+        val terminal = decoder.terminal() as AgentCloudStreamTerminal.Completed
+        assertEquals("""{"v":2,"s":[["obs"]]}""", terminal.visibleText)
+        assertEquals(AgentModelUsage(12, 8, false), terminal.usage)
+    }
 }

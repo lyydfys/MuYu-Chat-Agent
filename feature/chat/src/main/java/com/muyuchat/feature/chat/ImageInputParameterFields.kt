@@ -4,7 +4,12 @@ import com.muyuchat.core.designsystem.McaButtonStyle
 import com.muyuchat.core.designsystem.McaChip
 import com.muyuchat.core.designsystem.McaIcons
 import com.muyuchat.core.designsystem.McaTextField
+import com.muyuchat.core.designsystem.McaHairline
 import com.muyuchat.core.designsystem.McaIconButton
+import com.muyuchat.core.designsystem.McaTonal
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
@@ -63,6 +68,7 @@ import androidx.compose.ui.semantics.Role as SemanticsRole
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import com.muyuchat.core.designsystem.LocalMcaDarkTheme
 import com.muyuchat.core.designsystem.McaIconSize
 
 // P9/S25：从 ImageWorkspaceScreens.kt 等值移出的输入支持簇（参数导入对话框 + 角色/强度输入行）。
@@ -176,12 +182,21 @@ internal fun ImageInputRoleRow(
     uri: String?,
     onPick: (String) -> Unit,
     onClear: (String) -> Unit,
-    onEdit: ((String) -> Unit)? = null
+    onEdit: ((String) -> Unit)? = null,
+    hint: String? = null,
+    onSketch: (() -> Unit)? = null,
+    sketchLabel: String? = null,
 ) {
-    val pickLabel = if (uri == null) {
-        stringResource(R.string.image_input_parameter_fields_select_role, label)
+    val context = LocalContext.current
+    val thumbnailState = if (uri != null) {
+        rememberChatImageLoadState(
+            context = context,
+            uriString = uri,
+            maxDimensionPx = 256,
+            taskIdentity = "role:$role:$uri"
+        )
     } else {
-        stringResource(R.string.image_input_parameter_fields_change_role, label)
+        null
     }
     val displayName = if (uri == null) {
         stringResource(R.string.image_input_parameter_fields_not_selected)
@@ -191,15 +206,247 @@ internal fun ImageInputRoleRow(
     }
     val cropLabel = stringResource(R.string.image_input_parameter_fields_crop_role, label)
     val clearLabel = stringResource(R.string.image_input_parameter_fields_clear_role, label)
+    if (hint != null) {
+        val shortAction = stringResource(
+            if (uri == null) {
+                R.string.image_input_parameter_fields_action_select_short
+            } else {
+                R.string.image_input_parameter_fields_action_change_short
+            }
+        )
+        val resolvedSketchAction = sketchLabel ?: stringResource(
+            if (uri == null) {
+                R.string.image_input_parameter_fields_action_blank_sketch_short
+            } else {
+                R.string.image_input_parameter_fields_action_sketch_short
+            }
+        )
+        val darkTheme = LocalMcaDarkTheme.current
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            color = if (darkTheme) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(16.dp),
+            border = McaHairline.stroke()
+        ) {
+            if (uri == null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        modifier = Modifier
+                            .size(56.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { onPick(role) },
+                        color = McaTonal.fill(),
+                        shape = RoundedCornerShape(12.dp),
+                        border = McaHairline.stroke()
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                McaIcons.PhotoLibrary,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+                                modifier = Modifier.size(McaIconSize.M)
+                            )
+                        }
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = hint,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (onSketch != null) {
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable { onSketch() }
+                                    .padding(vertical = 1.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Icon(
+                                    McaIcons.Edit,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Text(
+                                    text = resolvedSketchAction,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+                    }
+                    McaButton(
+                        style = McaButtonStyle.Primary,
+                        onClick = { onPick(role) },
+                        modifier = Modifier.heightIn(min = 38.dp)
+                    ) {
+                        Text(shortAction, maxLines = 1, softWrap = false)
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        modifier = Modifier
+                            .size(60.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { onPick(role) },
+                        color = McaTonal.fill(),
+                        shape = RoundedCornerShape(12.dp),
+                        border = McaHairline.stroke()
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            if (thumbnailState is ChatImageLoadState.Ready) {
+                                Image(
+                                    bitmap = thumbnailState.bitmap.asImageBitmap(),
+                                    contentDescription = label,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.size(60.dp)
+                                )
+                            } else {
+                                Icon(
+                                    McaIcons.PhotoLibrary,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(McaIconSize.M)
+                                )
+                            }
+                        }
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = label,
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            McaIconButton(
+                                contentDescription = clearLabel,
+                                onClick = { onClear(role) },
+                                modifier = Modifier.size(30.dp),
+                                size = 30.dp,
+                                glyphSize = McaIconSize.Xs
+                            ) {
+                                Icon(McaIcons.Close, contentDescription = null)
+                            }
+                        }
+                        Text(
+                            text = displayName,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = shortAction,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable { onPick(role) }
+                                    .padding(vertical = 2.dp)
+                            )
+                            if (onEdit != null) {
+                                Text(
+                                    text = stringResource(R.string.image_input_parameter_fields_action_crop_short),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .clickable { onEdit(role) }
+                                        .padding(vertical = 2.dp)
+                                )
+                            }
+                            if (onSketch != null) {
+                                Text(
+                                    text = resolvedSketchAction,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .clickable { onSketch() }
+                                        .padding(vertical = 2.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
+    val pickLabel = if (uri == null) {
+        stringResource(R.string.image_input_parameter_fields_select_role, label)
+    } else {
+        stringResource(R.string.image_input_parameter_fields_change_role, label)
+    }
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        McaButton(style = McaButtonStyle.Primary,onClick = { onPick(role) }) {
+        if (thumbnailState is ChatImageLoadState.Ready) {
+            Image(
+                bitmap = thumbnailState.bitmap.asImageBitmap(),
+                contentDescription = label,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .clickable { onPick(role) }
+            )
+        }
+        McaButton(style = McaButtonStyle.Primary, onClick = { onPick(role) }) {
             Icon(McaIcons.PhotoLibrary, contentDescription = null, modifier = Modifier.size(McaIconSize.S))
             Spacer(modifier = Modifier.width(6.dp))
-            Text(pickLabel)
+            Text(pickLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Text(
             displayName,

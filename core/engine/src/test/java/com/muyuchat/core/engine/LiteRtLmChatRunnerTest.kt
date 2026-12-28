@@ -381,6 +381,33 @@ class LiteRtLmChatRunnerTest {
     }
 
     @Test
+    fun gpuDisablesRepetitionPenaltyToAvoidCompositeConstraintBitmapCrash() {
+        val params = GenerationParams(
+            repeatPenalty = 1.15f,
+            presencePenalty = 0.4f,
+            frequencyPenalty = 0.3f
+        )
+        val gpuConfig = liteRtGenerationConfiguration(params, "gpu")
+        assertEquals(1.0f, requireNotNull(gpuConfig.repetitionPenalty.repetitionPenalty), 0.0f)
+        assertEquals(0.0f, requireNotNull(gpuConfig.repetitionPenalty.presencePenalty), 0.0f)
+        assertEquals(0.0f, requireNotNull(gpuConfig.repetitionPenalty.frequencyPenalty), 0.0f)
+        val cpuConfig = liteRtGenerationConfiguration(params, "cpu")
+        assertEquals(1.15f, requireNotNull(cpuConfig.repetitionPenalty.repetitionPenalty), 0.0001f)
+        assertEquals(0.4f, requireNotNull(cpuConfig.repetitionPenalty.presencePenalty), 0.0001f)
+        assertEquals(0.3f, requireNotNull(cpuConfig.repetitionPenalty.frequencyPenalty), 0.0001f)
+        val applied = liteRtGenerationParameterApplication(params.toJson(), "gpu", gpuConfig)
+        val fields = applied.getJSONArray("fields")
+        for (name in listOf("repeat_penalty", "presence_penalty", "frequency_penalty")) {
+            val field = (0 until fields.length()).map { fields.getJSONObject(it) }
+                .single { it.getString("field") == name }
+            assertEquals("ignored", field.getString("disposition"))
+            assertEquals("litertlm-0.21.0_gpu_artisan_logit_mask_bug", field.getString("reason"))
+            assertTrue(field.isNull("submitted"))
+            assertTrue(!applied.getJSONObject("submitted").has(name))
+        }
+    }
+
+    @Test
     fun qualcommNpuPreloadLoadsTheStagedDispatchPluginByAbsolutePath() {
         val source = runnerSources()
         val start = source.indexOf("private fun preloadQualcommHostLibraries")

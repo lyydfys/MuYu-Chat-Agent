@@ -1,9 +1,8 @@
 --- a/@deepseek-ai/dsh-util-file-operations/lib/index.js
 +++ b/@deepseek-ai/dsh-util-file-operations/lib/index.js
-@@ -233,6 +233,35 @@
- 		if (existing !== void 0 || codeOf(error) === "EEXIST") throw fail("FS_NOT_OBSERVED", `cannot overwrite existing "${display}" without reading it first`, error);
- 		throw fail("FS_IO_ERROR", `cannot write "${display}": ${messageOf(error)}`, error);
- 	};
+@@ -235,1 +235,30 @@
+-	};
++	};
 +	/*
 +	 * MCA Android（本项目补丁；0.3.0 起原 dsh-fs-local 的 writeFileAtomic 迁到本包）：
 +	 * app-private f2fs（SELinux untrusted_app）与部分 FUSE 目标上 link() 直接返回 EACCES/EPERM/
@@ -33,16 +32,7 @@
 +			await handle.close();
 +		}
 +	};
- 	/**
- 	* Atomically publish `content` at `path`. On Windows an existing destination keeps its security descriptor through
- 	* the DACL and replacement hooks; a replaced destination that vanished during staging is recreated by rename.
-@@ -283,7 +312,8 @@
- 			if (options.createIfAbsent === true) try {
- 				await (hooks.linkFile ?? fs.link)(tempPath, path);
- 			} catch (error) {
+@@ -286 +315,2 @@
 -				await guardedCreateFailure(error, path, display);
 +				if (isHardlinkUnsupported(error)) await publishCreateWithoutHardlink(tempPath, path, display, mode, error);
 +				else await guardedCreateFailure(error, path, display);
- 			}
- 			else if (platform === "win32" && existingDestination && hooks.replaceFile !== void 0) try {
- 				await hooks.replaceFile(path, tempPath);

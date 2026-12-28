@@ -47,6 +47,8 @@ internal object ImageExecutionProfileResolver {
         BuiltInImageProfileTarget("qwen_image_21_turbo", "sdcpp.qwen-image-2.1-turbo"),
         BuiltInImageProfileTarget("qwen_image_21_fp8", "sdcpp.qwen-image-2.1-fp8"),
         BuiltInImageProfileTarget("qwen_image_21_mnn_opencl", "mnn.qwen-image-2.1.opencl"),
+        BuiltInImageProfileTarget("qwen_image_21_dmd2_2step_q4", "qi21.qwen-image-2.1.dmd2.q4"),
+        BuiltInImageProfileTarget("qwen_image_21_dmd2_2step_q8", "qi21.qwen-image-2.1.dmd2.q8"),
         BuiltInImageProfileTarget("longcat_image_q4", "sdcpp.longcat-image"),
         BuiltInImageProfileTarget("ernie_image_turbo_q3", "sdcpp.ernie-image-turbo"),
         BuiltInImageProfileTarget("ernie_image_q3", "sdcpp.ernie-image"),

@@ -2,9 +2,7 @@ package com.muyuchat.core.agent.runtime.run
 
 import com.muyuchat.core.agent.contract.AgentApproval
 import com.muyuchat.core.agent.contract.AgentApprovalStatus
-import com.muyuchat.core.agent.contract.AgentBudget
 import com.muyuchat.core.agent.contract.AgentCommandResult
-import com.muyuchat.core.agent.contract.AgentContract
 import com.muyuchat.core.agent.contract.AgentDisplayStatus
 import com.muyuchat.core.agent.contract.AgentError
 import com.muyuchat.core.agent.contract.AgentErrorCategory
@@ -26,20 +24,15 @@ import com.muyuchat.core.agent.contract.AgentTask
 import com.muyuchat.core.agent.contract.AgentTaskLifecycle
 import com.muyuchat.core.agent.contract.AgentTransition
 import com.muyuchat.core.agent.contract.ToolInvocationStatus
-import com.muyuchat.core.agent.contract.AnswerAgentQuestion
 import com.muyuchat.core.agent.contract.AnswerQuestionTransition
 import com.muyuchat.core.agent.contract.AppendEventsTransition
 import com.muyuchat.core.agent.contract.AskQuestionTransition
 import com.muyuchat.core.agent.contract.CancelAgentRun
 import com.muyuchat.core.agent.contract.ConsumeApprovalTransition
 import com.muyuchat.core.agent.contract.ContinueAgentTask
-import com.muyuchat.core.agent.contract.CreateAgentTask
 import com.muyuchat.core.agent.contract.CreateRunTransition
-import com.muyuchat.core.agent.contract.CreateTaskTransition
 import com.muyuchat.core.agent.contract.FrozenToolCommand
 import com.muyuchat.core.agent.contract.PauseAgentRun
-import com.muyuchat.core.agent.contract.ResolveAgentApproval
-import com.muyuchat.core.agent.contract.StartAgentRun
 import com.muyuchat.core.agent.contract.UpdateRunTransition
 import com.muyuchat.core.agent.contract.UpsertApprovalTransition
 import com.muyuchat.core.agent.runtime.AgentJsonValue
@@ -116,7 +109,9 @@ internal suspend fun AgentRunOwner.promote(run: AgentRun) {
             suspended.remove(running.runId)?.let { transcript ->
                 AgentLoopResume(transcript = transcript)
             },
-            modelKey = modelResources.resolve(running.modelBinding)
+            modelKey = modelResources.resolve(running.modelBinding),
+            revision = running.revision,
+            taskId = running.taskId
         )
     }
 
@@ -137,7 +132,9 @@ private suspend fun AgentRunOwner.promotePendingResume(run: AgentRun, pending: P
             run.runId,
             run.epoch,
             pending.resume,
-            modelKey = modelResources.resolve(run.modelBinding)
+            modelKey = modelResources.resolve(run.modelBinding),
+            revision = run.revision,
+            taskId = run.taskId
         )
             return
         }
@@ -190,10 +187,15 @@ private suspend fun AgentRunOwner.failClosedPendingResume(run: AgentRun, pending
 
 internal fun AgentRunOwner.promoteNextWaiting() {
         // 单槽时这一句就等价于旧实现；放开并发后它把剩余容量填满。
+        if (activeCount >= maxConcurrentRuns || waiting.isEmpty()) return
+        schedulePromoteNextWaiting()
+    }
+
+internal fun AgentRunOwner.schedulePromoteNextWaiting() {
         if (activeCount >= maxConcurrentRuns) return
-        val first = waiting.removeFirstOrNull() ?: return
         scope.launch {
             processor.submit(AgentCommandPriority.CONTROL) {
+                val first = if (activeCount < maxConcurrentRuns) waiting.removeFirstOrNull() else null
                 var nextId: String? = first
                 // 因为模型争用而让位的 run：这一轮不放行，保持相对顺序放回队首。
                 val deferred = ArrayDeque<String>()
@@ -236,9 +238,14 @@ internal fun AgentRunOwner.launchExecution(
     epoch: Long,
     resume: AgentLoopResume?,
     /** 这次执行争用的本地模型键；云端为 null。留给后续准入判断用。 */
-    modelKey: AgentDeviceResourceLock.ResourceKey? = null
+    modelKey: AgentDeviceResourceLock.ResourceKey? = null,
+    revision: Long = 0L,
+    taskId: String? = null
 ) {
-        admitExecution(ActiveExecution(runId, epoch, null, modelKey))
+        admitExecution(ActiveExecution(runId, epoch, null, modelKey, revision, taskId))
+        // ISS-V26-18: hydrate any interjections persisted while a predecessor was PAUSED (and
+        // copied to this successor runId on continueLocked) so they execute at the first safe point.
+        hydratePendingInterjectionsForRun(runId, epoch, revision, taskId)
         val job = scope.launch {
             // Every early exit below has to give the slot back.
             //
@@ -261,6 +268,7 @@ internal fun AgentRunOwner.launchExecution(
                     releaseSlotAndPromote(runId)
                     return@launch
                 }
+                val activeSince = clock.nowMillis()
                 val result = try {
                     executor.execute(snapshot.run, snapshot.task, resume, AgentModelProgressSink { })
                 } catch (cancelled: CancellationException) {
@@ -276,9 +284,10 @@ internal fun AgentRunOwner.launchExecution(
                     handedBack = true
                     return@launch
                 }
+                val chargedResult = chargeActiveTimeOnResult(result, activeSince)
                 processor.submit(AgentCommandPriority.CONTROL) {
-                    applyLoopResult(runId, result)
-                    AgentCommandResult.Accepted(result.run.revision, runId)
+                    applyLoopResult(runId, chargedResult)
+                    AgentCommandResult.Accepted(chargedResult.run.revision, runId)
                 }
                 handedBack = true
             } finally {
@@ -302,8 +311,9 @@ internal fun AgentRunOwner.launchExecution(
         // slot exists to stop a second execution starting beside one that is still winding down.
         val state = runCatching { journal.readRun(runId)?.run?.state }.getOrNull()
         if (state == AgentRunState.STOPPING || state == AgentRunState.PAUSING) return
-        releaseExecution(runId)
-        promoteNextWaiting()
+        if (releaseExecution(runId) != null) {
+            schedulePromoteNextWaiting()
+        }
     }
 
 internal suspend fun AgentRunOwner.settlePause(runId: String) {
@@ -314,7 +324,15 @@ internal suspend fun AgentRunOwner.settlePause(runId: String) {
         // Carry the typed request reason through the PAUSING window; legacy/unknown values fall
         // back to USER_REQUESTED rather than persisting an internal recovery reason.
         val pauseReason = when (run.reason) {
-            AgentPauseReason.FOREGROUND_SERVICE_UNAVAILABLE -> AgentPauseReason.FOREGROUND_SERVICE_UNAVAILABLE
+            AgentPauseReason.FOREGROUND_SERVICE_UNAVAILABLE,
+            AgentPauseReason.UNKNOWN,
+            AgentPauseReason.RESOURCE_BUSY,
+            AgentPauseReason.APPROVAL_EXPIRED,
+            AgentPauseReason.APPROVAL_STALE,
+            AgentPauseReason.MODEL_PROTOCOL_ERROR,
+            AgentPauseReason.CONTEXT_LIMIT,
+            AgentPauseReason.PERMISSION_DENIED_LOOP,
+            AgentPauseReason.BUDGET_LIMIT -> run.reason
             else -> AgentPauseReason.USER_REQUESTED
         }
         val paused = run.copy(
@@ -361,6 +379,7 @@ internal suspend fun AgentRunOwner.settleCancel(runId: String) {
         } catch (_: AgentJournalRejectedException) {
             return
         }
+        appendTerminalEventIfNeeded(cancelled, AgentDisplayStatus.CANCELLED)
         releaseActive(runId)
     }
 
@@ -451,6 +470,19 @@ internal suspend fun AgentRunOwner.completeRun(
     ) {
         if (current.state != AgentRunState.RUNNING) {
             releaseActive(runId)
+            return
+        }
+        // Final-vs-interjection arbitration: atomically close only if no interjection arrived.
+        if (!tryCloseInterjectionsBeforeComplete(runId)) {
+            val runForRelaunch = persistDeferredFinalBudget(current, result) ?: return
+            launchExecution(
+                runId = runId,
+                epoch = runForRelaunch.epoch,
+                resume = deferredFinalResume(result.transcript),
+                modelKey = modelResources.resolve(runForRelaunch.modelBinding),
+                revision = runForRelaunch.revision,
+                taskId = runForRelaunch.taskId
+            )
             return
         }
         val succeeded = current.copy(
@@ -757,33 +789,12 @@ internal fun AgentRunOwner.releaseSlotForPark(runId: String) {
 }
 
 internal fun AgentRunOwner.releaseActive(runId: String) {
-    val current = activeExecution(runId)
     suspended.remove(runId)
     pendingApprovals.remove(runId)
     pendingResumes.remove(runId)
     stopSettlements.remove(runId)
-    // A terminal run can never consume a buffered interjection; dropping it here keeps the registry
-    // from growing per run and stops stale text from reaching a later run.
-    AgentInterjectionQueues.global.clear(runId)
+    val removed = closeInterjectionsAndReleaseExecution(runId)
     scope.launch { clearParkToken(runId) }
-    if (current != null) {
-        releaseExecution(runId)
-        promoteNextWaiting()
-    }
-}
-
-    // ------------------------------------------------------------------------------------------
-    // Idempotency, errors and fingerprints.
-    // ------------------------------------------------------------------------------------------
-
-/** Bounded visible-answer text for the terminal audit event (4 KiB summary hard limit). */
-internal fun boundedTerminalSummary(text: String?): String? {
-    val normalized = text
-        ?.filterNot { it.isISOControl() && it != '\n' && it != '\t' }
-        ?.trim()
-        .orEmpty()
-    return normalized
-        .take(1_200)
-        .takeIf { it.isNotEmpty() }
+    if (removed != null) promoteNextWaiting()
 }
 

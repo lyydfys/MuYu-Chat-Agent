@@ -248,10 +248,75 @@ class AgentDataAssembly(
         dao = database.agentMemoryDao()
     )
 
+    /** Durable per-task frozen execution policies (`VIRTUAL_SCREEN` / `MAIN_SCREEN` / Fast GUI). */
+    internal val taskPolicyStore: com.muyuchat.mca.agent.live.AgentTaskPolicyStore =
+        com.muyuchat.mca.agent.live.FileAgentTaskPolicyStore(File(agentRoot, "task-policies"))
+
+    /** Durable interjection lifecycle store for crash recovery and unsettled-close auditing. */
+    internal val interjectionStore: com.muyuchat.core.agent.runtime.run.AgentInterjectionPersistence =
+        com.muyuchat.mca.agent.projection.FileAgentInterjectionStore(File(agentRoot, "interjections"))
+
     val memoryStore: AgentMemoryStore = AgentMemoryStore(
         persistence = memoryPersistence,
         clock = { clock.nowMillis() },
-        idFactory = idGenerator
+        idFactory = idGenerator,
+        rankObserver = { scopeToken, query, candidates, topK ->
+            // Observe strictly in SHADOW mode so an ON-mode fallback never executes Rust twice.
+            if (com.muyuchat.mca.agent.kernel.AgentKernelRuntime.shared.modeFor(
+                    com.muyuchat.mca.agent.kernel.AgentKernelOp.RETRIEVAL_RANK
+                ) != com.muyuchat.mca.agent.kernel.AgentKernelMode.SHADOW
+            ) {
+                null
+            } else {
+                com.muyuchat.mca.agent.kernel.AgentKernelOperators.rankRetrieval(
+                    scopeToken = scopeToken,
+                    query = query,
+                    topK = topK,
+                    revokedIds = emptyList(),
+                    candidates = candidates.map { chunk ->
+                        com.muyuchat.mca.agent.kernel.AgentKernelBinaryCodec.RetrievalCandidateInput(
+                            id = chunk.chunkId,
+                            scopeToken = scopeToken,
+                            text = chunk.text,
+                            authorized = true,
+                            deleted = false
+                        )
+                    }
+                )?.results?.map { it.id }
+            }
+        },
+        rankOverride = { scopeToken, query, candidates, topK ->
+            // Only adopt Rust ranking when RETRIEVAL_RANK is explicitly ON; SHADOW stays advisory.
+            if (com.muyuchat.mca.agent.kernel.AgentKernelRuntime.shared.modeFor(
+                    com.muyuchat.mca.agent.kernel.AgentKernelOp.RETRIEVAL_RANK
+                ) != com.muyuchat.mca.agent.kernel.AgentKernelMode.ON
+            ) {
+                null
+            } else {
+                val byId = candidates.associateBy { it.chunkId }
+                com.muyuchat.mca.agent.kernel.AgentKernelOperators.rankRetrieval(
+                    scopeToken = scopeToken,
+                    query = query,
+                    topK = topK,
+                    revokedIds = emptyList(),
+                    candidates = candidates.map { chunk ->
+                        com.muyuchat.mca.agent.kernel.AgentKernelBinaryCodec.RetrievalCandidateInput(
+                            id = chunk.chunkId,
+                            scopeToken = scopeToken,
+                            text = chunk.text,
+                            authorized = true,
+                            deleted = false
+                        )
+                    }
+                )?.results?.mapNotNull { hit ->
+                    val chunk = byId[hit.id] ?: return@mapNotNull null
+                    com.muyuchat.mca.agent.memory.AgentMemoryLexicalRanker.Ranked(
+                        chunk = chunk,
+                        score = hit.scoreMicros.coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
+                    )
+                }
+            }
+        }
     )
 
     val memorySelectionService: AgentMemorySelectionService = AgentMemorySelectionService(

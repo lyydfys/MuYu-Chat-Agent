@@ -9,6 +9,8 @@ import com.muyuchat.core.designsystem.McaIconButton
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -120,6 +122,7 @@ internal fun ImageInputAdapterOptionsPanel(
     onLoraMultiplierChange: (String, String) -> Unit,
     onImportLora: () -> Unit,
     onDownloadOfficialViggleLora: () -> Unit,
+    onDownloadOfficialLightX2vLora: (String) -> Unit = {},
     onToggleTextualInversion: (String) -> Unit,
     onImportTextualInversion: () -> Unit,
     selectedLoraById: Map<String, ImageGenerationUiLoraDraft>,
@@ -172,14 +175,40 @@ internal fun ImageInputAdapterOptionsPanel(
                             }
                         )
                     }
-                    if (executionModel?.isQwenImage21Gguf == true) {
-                        McaButton(style = McaButtonStyle.Text,
+                }
+                if (executionModel?.isQwenImage21Gguf == true) {
+                    @OptIn(ExperimentalLayoutApi::class)
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        McaButton(
+                            style = McaButtonStyle.Text,
                             onClick = onDownloadOfficialViggleLora,
                             enabled = !loraImporting
                         ) {
                             Icon(McaIcons.Download, contentDescription = null, modifier = Modifier.size(McaIconSize.S))
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(stringResource(R.string.image_input_adapter_panels_download_viggle_v021))
+                        }
+                        McaButton(
+                            style = McaButtonStyle.Text,
+                            onClick = { onDownloadOfficialLightX2vLora("lightx2v_v1_4step") },
+                            enabled = !loraImporting
+                        ) {
+                            Icon(McaIcons.Download, contentDescription = null, modifier = Modifier.size(McaIconSize.S))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(stringResource(R.string.image_input_adapter_panels_download_lightx2v_v1))
+                        }
+                        McaButton(
+                            style = McaButtonStyle.Text,
+                            onClick = { onDownloadOfficialLightX2vLora("lightx2v_v2_rl_4step") },
+                            enabled = !loraImporting
+                        ) {
+                            Icon(McaIcons.Download, contentDescription = null, modifier = Modifier.size(McaIconSize.S))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(stringResource(R.string.image_input_adapter_panels_download_lightx2v_v2_rl))
                         }
                     }
                 }
@@ -239,11 +268,15 @@ internal fun ImageInputAdapterOptionsPanel(
                                         fontWeight = FontWeight.Medium
                                     )
                                     if (executionModel?.isQwenImage21Gguf == true &&
-                                        adapter.isQwenImage21ViggleV021
+                                        (adapter.isQwenImage21ViggleV021 || adapter.isQwenImage21LightX2v)
                                     ) {
                                         Text(
                                             stringResource(
-                                                R.string.image_input_adapter_panels_viggle_recommended_steps
+                                                if (adapter.isQwenImage21LightX2v) {
+                                                    R.string.image_input_adapter_panels_lightx2v_recommended_steps
+                                                } else {
+                                                    R.string.image_input_adapter_panels_viggle_recommended_steps
+                                                }
                                             ),
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             style = MaterialTheme.typography.bodySmall
