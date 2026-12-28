@@ -91,6 +91,30 @@ jobs:
           echo "1ebe0e055369e19b69ba6dc5c1df8b3bd410a58884af15b9e1057a164d7229b3  $package" | sha256sum -c -
           python3 scripts/dsh/stage-ci-component.py "$package"
 
+      - name: Preload verified Robolectric SDK 34 and 36 dependencies
+        run: |
+          set -euo pipefail
+          artifact=org/robolectric/android-all-instrumented
+          for version in 14-robolectric-10818077-i7 16-robolectric-13921718-i7; do
+            dir="$HOME/.m2/repository/$artifact/$version"
+            mkdir -p "$dir"
+            for ext in pom jar; do
+              file="android-all-instrumented-$version.$ext"
+              for source in repo.maven.apache.org/maven2 maven-central.storage-download.googleapis.com/maven2; do
+                if curl -fsSL --retry 2 --max-time 180 --proto '=https' "https://$source/$artifact/$version/$file" -o "$dir/$file"; then
+                  break
+                fi
+              done
+            done
+          done
+          cd "$HOME/.m2/repository/$artifact"
+          sha256sum --check <<'HASHES'
+          3fdac2d463f431c6b8d83b9d0ca739e795de75fffedee648c6761bd4bd864701  14-robolectric-10818077-i7/android-all-instrumented-14-robolectric-10818077-i7.jar
+          66fd972dda30382c94afc84414cdb62bfdd7a43ddd558ccda0f04a92ab9aea1a  14-robolectric-10818077-i7/android-all-instrumented-14-robolectric-10818077-i7.pom
+          16f1f751643d1d3d5592008846bbdfc1e57cff15e6ec303d26584de3b6ac25ec  16-robolectric-13921718-i7/android-all-instrumented-16-robolectric-13921718-i7.jar
+          5275829c4d2f68823625cc477a4047394fb22cdce821077e6e8b3249a6f8408a  16-robolectric-13921718-i7/android-all-instrumented-16-robolectric-13921718-i7.pom
+          HASHES
+
       - name: State write authority and typed composition boundaries
         run: |
           python3 -m unittest discover -s tools/architecture -p test_state_write_boundaries.py -v
