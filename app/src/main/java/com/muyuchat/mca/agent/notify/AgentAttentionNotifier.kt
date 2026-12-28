@@ -208,7 +208,11 @@ class AgentAttentionNotifier(
             AgentAttentionIntents.openIntent(appContext, target)?.let { intent ->
                 builder.setContentIntent(pendingIntent(target, intent))
             }
-            NotificationManagerCompat.from(appContext).notify(NOTIFICATION_ID, builder.build())
+            try {
+                NotificationManagerCompat.from(appContext).notify(NOTIFICATION_ID, builder.build())
+            } catch (_: SecurityException) {
+                return@runCatching
+            }
             synchronized(lock) { shown = AgentAttentionShown.of(target) }
         }
     }

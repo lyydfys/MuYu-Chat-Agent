@@ -60,8 +60,12 @@ interface DeviceNotificationSink {
                                 .bigText(notification.body)
                         )
                         .setAutoCancel(true)
-                    androidx.core.app.NotificationManagerCompat.from(context)
-                        .notify(nextId.getAndIncrement(), builder.build())
+                    try {
+                        androidx.core.app.NotificationManagerCompat.from(context)
+                            .notify(nextId.getAndIncrement(), builder.build())
+                    } catch (_: SecurityException) {
+                        return@runCatching false
+                    }
                     true
                 }.getOrDefault(false)
             }

@@ -1,5 +1,6 @@
 package com.muyuchat.mca.video.dag
 
+import com.muyuchat.mca.video.codec.muxerFlags
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
@@ -140,7 +141,7 @@ object VideoClipConcatenator {
                 bufferInfo.offset = 0
                 bufferInfo.size = sampleSize
                 bufferInfo.presentationTimeUs = ptsOffsetUs + relativePts
-                bufferInfo.flags = extractor.sampleFlags
+                bufferInfo.flags = extractor.muxerFlags()
                 muxer.writeSampleData(outTrackIndex, buffer, bufferInfo)
                 extractor.advance()
             }

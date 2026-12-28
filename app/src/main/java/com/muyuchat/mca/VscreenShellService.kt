@@ -131,6 +131,7 @@ class VscreenShellService : IVscreenShellService.Stub() {
 
         override fun getOpPackageName(): String = SHELL_PACKAGE
 
+        @androidx.annotation.RequiresApi(31)
         override fun getAttributionSource(): AttributionSource =
             AttributionSource.Builder(Process.SHELL_UID)
                 .setPackageName(SHELL_PACKAGE)

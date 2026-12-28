@@ -1,6 +1,10 @@
 package com.muyuchat.feature.video.workspace
 
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.job
 import com.muyuchat.core.video.contract.CloudVideoConfig
 import com.muyuchat.core.video.contract.CloudVideoExecutionResult
 import com.muyuchat.core.video.contract.CloudVideoModelCapabilities
@@ -31,6 +35,8 @@ class VideoCloudWorkspaceTest {
 
     private val dispatcher = StandardTestDispatcher()
 
+    private var workspaceJob: Job? = null
+
     @Before
     fun setUp() {
         Dispatchers.setMain(dispatcher)
@@ -38,7 +44,12 @@ class VideoCloudWorkspaceTest {
 
     @After
     fun tearDown() {
-        Dispatchers.resetMain()
+        try {
+            // Finish any real IO continuations before removing the test Main dispatcher.
+            runTest(dispatcher) { workspaceJob?.cancelAndJoin() }
+        } finally {
+            Dispatchers.resetMain()
+        }
     }
 
     private class FakeCloudVideoPort : CloudVideoPort {
@@ -117,7 +128,7 @@ class VideoCloudWorkspaceTest {
             importPort = null,
             remotePort = null,
             cloudVideoPort = fakeCloud,
-        )
+        ).also { workspaceJob = it.viewModelScope.coroutineContext.job }
 
         // Default engine is always LOCAL (never silent cloud)
         assertEquals(VideoWorkspaceViewModel.ExecutionEngineMode.LOCAL, vm.executionEngineMode.value)
@@ -157,6 +168,7 @@ class VideoCloudWorkspaceTest {
         val fake = FakeCloudVideoPort()
         val vm = VideoWorkspaceViewModel(savedState = SavedStateHandle(), port = null,
             importPort = null, remotePort = null, cloudVideoPort = fake)
+            .also { workspaceJob = it.viewModelScope.coroutineContext.job }
         vm.cloudSettings.updateCloudConfig(vm.cloudSettings.cloudConfig.value.copy(apiKey = "test", extraHeaders = mapOf("X" to "private")))
         vm.cloudSettings.updateCloudConfig(vm.cloudSettings.cloudConfig.value.copy(baseUrl = "https://example.org"))
         assertEquals("", vm.cloudSettings.cloudConfig.value.apiKey)
@@ -242,6 +254,7 @@ class VideoCloudWorkspaceTest {
         val fake = FakeCloudVideoPort()
         val vm = VideoWorkspaceViewModel(savedState = SavedStateHandle(), port = null,
             importPort = null, remotePort = null, cloudVideoPort = fake)
+            .also { workspaceJob = it.viewModelScope.coroutineContext.job }
         vm.updatePrompt("test")
         vm.submitCloudVideo(advanced = true)
         advanceUntilIdle()

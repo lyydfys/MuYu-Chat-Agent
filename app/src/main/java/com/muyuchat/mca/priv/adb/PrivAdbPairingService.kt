@@ -305,7 +305,7 @@ internal class PrivAdbPairingService : Service() {
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle(getString(R.string.priv_port_found, pairingPort))
+            .setContentTitle(getString(R.string.priv_port_found, pairingPort.toString()))
             .setContentText(getString(R.string.priv_reply_hint))
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)

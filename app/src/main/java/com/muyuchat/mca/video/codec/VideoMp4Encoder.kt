@@ -65,7 +65,7 @@ class VideoMp4Encoder(private val isCancelled: () -> Boolean = { false }) {
         val useHevc = hevcSelected != null
         val mime = if (useHevc) MediaFormat.MIMETYPE_VIDEO_HEVC else MediaFormat.MIMETYPE_VIDEO_AVC
         val bitrate = computeTargetBitrate(width, height, fps, hevc = useHevc)
-        val baseFormat = MediaFormat.createVideoFormat(mime, width, height).apply {
+        fun newFormat() = MediaFormat.createVideoFormat(mime, width, height).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
             setInteger(MediaFormat.KEY_BIT_RATE, bitrate)
             setInteger(MediaFormat.KEY_FRAME_RATE, fps)
@@ -82,19 +82,19 @@ class VideoMp4Encoder(private val isCancelled: () -> Boolean = { false }) {
         val configured = if (useHevc) {
             configureWithProfile(
                 created,
-                baseFormat,
+                newFormat(),
                 MediaCodecInfo.CodecProfileLevel.HEVCProfileMain,
                 MediaCodecInfo.CodecProfileLevel.HEVCMainTierLevel41,
-            ) || configurePlain(created, baseFormat)
+            ) || configurePlain(created, newFormat())
         } else {
             configureWithProfile(
                 created,
-                baseFormat,
+                newFormat(),
                 MediaCodecInfo.CodecProfileLevel.AVCProfileHigh,
                 MediaCodecInfo.CodecProfileLevel.AVCLevel41,
-            ) || configurePlain(created, baseFormat) || configureWithProfile(
+            ) || configurePlain(created, newFormat()) || configureWithProfile(
                 created,
-                baseFormat,
+                newFormat(),
                 MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline,
                 MediaCodecInfo.CodecProfileLevel.AVCLevel41,
             )
@@ -391,15 +391,14 @@ class VideoMp4Encoder(private val isCancelled: () -> Boolean = { false }) {
 
     private fun configureWithProfile(
         codec: MediaCodec,
-        baseFormat: MediaFormat,
+        format: MediaFormat,
         profile: Int,
         level: Int,
     ): Boolean = runCatching {
         codec.reset()
-        val copy = MediaFormat(baseFormat)
-        copy.setInteger(MediaFormat.KEY_PROFILE, profile)
-        copy.setInteger(MediaFormat.KEY_LEVEL, level)
-        codec.configure(copy, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+        format.setInteger(MediaFormat.KEY_PROFILE, profile)
+        format.setInteger(MediaFormat.KEY_LEVEL, level)
+        codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
     }.isSuccess
 
     private fun configurePlain(codec: MediaCodec, baseFormat: MediaFormat): Boolean = runCatching {

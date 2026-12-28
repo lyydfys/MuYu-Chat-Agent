@@ -81,6 +81,7 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
     <uses-permission android:name="android.permission.READ_SMS" />
     <!-- Voice input: the composer's hold-to-talk entry. Declared unconditionally (it is a normal
          runtime permission, not a hardware filter), requested only when the user first holds the

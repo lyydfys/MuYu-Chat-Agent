@@ -91,6 +91,7 @@ internal fun AgentSettingsScreen(
     workspace: @Composable ColumnScope.() -> Unit
 ) {
     val context = LocalContext.current
+    val resources = androidx.compose.ui.platform.LocalResources.current
     val activity = remember(context) { context.findActivity() }
 
     var screenControlOn by remember { mutableStateOf(McaScreenAccess.isEnabled(context)) }
@@ -142,7 +143,7 @@ internal fun AgentSettingsScreen(
             try {
                 val (_, ready) = refreshPrivilegeStates()
                 if (updateDialogFeedback) {
-                    privDialogFeedback = context.getString(
+                    privDialogFeedback = resources.getString(
                         if (ready) {
                             R.string.agent_privilege_dialog_recheck_ready
                         } else {
@@ -304,7 +305,7 @@ internal fun AgentSettingsScreen(
                                                             if (granted) {
                                                                 triggerPrivilegeRecheck(updateDialogFeedback = false)
                                                             } else {
-                                                                privDialogFeedback = context.getString(
+                                                                privDialogFeedback = resources.getString(
                                                                     R.string.agent_privilege_dialog_external_denied
                                                                 )
                                                                 showPrivDialog = true
@@ -312,7 +313,7 @@ internal fun AgentSettingsScreen(
                                                         }
                                                     }
                                                     if (!dispatched) {
-                                                        privDialogFeedback = context.getString(
+                                                        privDialogFeedback = resources.getString(
                                                             R.string.agent_privilege_dialog_external_request_failed
                                                         )
                                                         showPrivDialog = true
@@ -381,14 +382,14 @@ internal fun AgentSettingsScreen(
                             if (granted) {
                                 triggerPrivilegeRecheck(updateDialogFeedback = true)
                             } else {
-                                privDialogFeedback = context.getString(
+                                privDialogFeedback = resources.getString(
                                     R.string.agent_privilege_dialog_external_denied
                                 )
                             }
                         }
                     }
                     if (!dispatched) {
-                        privDialogFeedback = context.getString(
+                        privDialogFeedback = resources.getString(
                             R.string.agent_privilege_dialog_external_request_failed
                         )
                     }

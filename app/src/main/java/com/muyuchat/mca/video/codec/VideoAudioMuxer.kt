@@ -223,7 +223,7 @@ object VideoAudioMuxer {
                 if (isCancelled()) return false
                 val sampleSize = extractor.readSampleData(vBuf, 0)
                 if (sampleSize < 0) break
-                vInfo.set(0, sampleSize, extractor.sampleTime, extractor.sampleFlags)
+                vInfo.set(0, sampleSize, extractor.sampleTime, extractor.muxerFlags())
                 muxer.writeSampleData(muxVideoTrack, vBuf, vInfo)
                 if (!extractor.advance()) break
             }

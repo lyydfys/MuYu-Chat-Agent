@@ -77,6 +77,7 @@ internal fun PrivChannelGuideCard(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val resources = androidx.compose.ui.platform.LocalResources.current
     val scope = rememberCoroutineScope()
     val hint = remember(state) { PrivChannelHints.of(state) }
     var copied by remember(state) { mutableStateOf(false) }
@@ -215,10 +216,10 @@ internal fun PrivChannelGuideCard(
                                     rootStarting = false
                                 }
                                 if (ok) {
-                                    rootFeedback = context.getString(R.string.priv_root_ok)
+                                    rootFeedback = resources.getString(R.string.priv_root_ok)
                                     onActivated()
                                 } else {
-                                    rootFeedback = context.getString(R.string.priv_root_failed)
+                                    rootFeedback = resources.getString(R.string.priv_root_failed)
                                 }
                             }
                         },

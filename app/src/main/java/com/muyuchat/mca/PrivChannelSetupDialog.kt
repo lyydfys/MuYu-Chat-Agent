@@ -71,6 +71,7 @@ internal fun PrivChannelSetupDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val resources = androidx.compose.ui.platform.LocalResources.current
     val hint = remember(embeddedState) { PrivChannelHints.of(embeddedState) }
     val command = remember(packageName, scriptPath) {
         PrivChannelGuideText.commandFor(scriptPath, packageName)
@@ -302,7 +303,7 @@ internal fun PrivChannelSetupDialog(
                                     runCatching { hostActivity.startActivity(externalLaunchIntent) }
                                         .onFailure {
                                             onLaunchExternalError(
-                                                context.getString(
+                                                resources.getString(
                                                     R.string.agent_privilege_dialog_external_request_failed
                                                 )
                                             )
@@ -320,7 +321,7 @@ internal fun PrivChannelSetupDialog(
                                 runCatching { hostActivity.startActivity(externalLaunchIntent) }
                                     .onFailure {
                                         onLaunchExternalError(
-                                            context.getString(
+                                            resources.getString(
                                                 R.string.agent_privilege_dialog_external_request_failed
                                             )
                                         )
