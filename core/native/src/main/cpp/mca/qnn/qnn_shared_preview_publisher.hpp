@@ -44,6 +44,7 @@ namespace qnn {
 // i.e. callers would lock two unrelated mutexes and real QNN context execution would not be
 // serialised at all.
 
+#if MCA_QNN_SYSTEM_LOADER_HAS_SDK
 enum class QnnPreviewPublishOutcome {
     Skipped,
     Published,
@@ -245,6 +246,8 @@ private:
     int current_height_ = 0;
     mca::qnn::preview::Audit audit_;
 };
+
+#endif  // MCA_QNN_SYSTEM_LOADER_HAS_SDK
 
 }  // namespace qnn
 }  // namespace mca
