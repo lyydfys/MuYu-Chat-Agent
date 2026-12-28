@@ -536,9 +536,7 @@ private fun defaultGitHubHttpClient(): OkHttpClient = OkHttpClient.Builder()
     .readTimeout(12, TimeUnit.SECONDS)
     .callTimeout(15, TimeUnit.SECONDS)
     .addNetworkInterceptor { chain ->
-        require(isTrustedGitHubReleaseNetworkUrl(chain.request().url.toString())) {
-            "GitHub 更新请求重定向到了不受信任的地址。"
-        }
+        checkGitHubRedirect(chain.request().url.toString(), allowReleaseApi = true)
         chain.proceed(chain.request())
     }
     .build()

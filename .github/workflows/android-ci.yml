@@ -71,6 +71,12 @@ jobs:
       - name: Make Gradle executable
         run: chmod +x ./gradlew
 
+      - name: Prepare Android Rust targets and pinned tokenizer dependencies for native lint
+        run: |
+          rustup target add aarch64-linux-android x86_64-linux-android
+          cp vendor/tokenizers-cpp.Cargo.lock third_party/tokenizers-cpp/rust/Cargo.lock
+          cargo fetch --locked --manifest-path third_party/tokenizers-cpp/rust/Cargo.toml
+
       - name: Restore pinned MNN sources for prompt-cache contract tests
         shell: pwsh
         run: ./tools/vendor/bootstrap-mnn-vendor.ps1

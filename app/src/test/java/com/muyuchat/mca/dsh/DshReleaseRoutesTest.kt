@@ -1,6 +1,7 @@
 package com.muyuchat.mca.dsh
 
 import com.muyuchat.mca.GITHUB_ACCELERATORS
+import com.muyuchat.mca.checkGitHubRedirect
 import com.muyuchat.mca.isTrustedGitHubDownloadUrl
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
@@ -10,6 +11,13 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class DshReleaseRoutesTest {
+    @Test fun untrustedRedirectFailsOnlyTheCurrentOkHttpCall() {
+        assertThrows(java.io.IOException::class.java) {
+            checkGitHubRedirect("https://untrusted.example.org/redirect")
+        }
+        dshIndexSources(DshComponentTransfer.OFFICIAL).forEach { checkGitHubRedirect("$it/preview.index") }
+    }
+
     @Test fun officialIndexUsesTrustedUpdateCatalogOnly() {
         val sources = dshIndexSources(DshComponentTransfer.OFFICIAL + "/")
         assertEquals(DshComponentTransfer.OFFICIAL, sources.first())

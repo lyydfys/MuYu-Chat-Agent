@@ -212,3 +212,10 @@ internal fun isSupportedReleaseEndpoint(value: String): Boolean =
 /** Redirect policy of the Release-check client. */
 internal fun isTrustedGitHubReleaseNetworkUrl(raw: String): Boolean =
     isSupportedReleaseEndpoint(raw) || isTrustedGitHubDownloadUrl(raw)
+
+// OkHttp propagates IOExceptions to onFailure. Unchecked exceptions on an async
+// dispatcher thread can terminate the entire process instead of failing one line.
+internal fun checkGitHubRedirect(url: String, allowReleaseApi: Boolean = false) {
+    val trusted = if (allowReleaseApi) isTrustedGitHubReleaseNetworkUrl(url) else isTrustedGitHubDownloadUrl(url)
+    if (!trusted) throw java.io.IOException("下载线路重定向到了不受信任的地址。")
+}

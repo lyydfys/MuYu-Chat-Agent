@@ -723,9 +723,7 @@ private fun defaultUpdateRangeClient(): OkHttpClient = OkHttpClient.Builder()
     .readTimeout(90, TimeUnit.SECONDS)
     .callTimeout(0, TimeUnit.SECONDS)
     .addNetworkInterceptor { chain ->
-        require(isTrustedGitHubDownloadUrl(chain.request().url.toString())) {
-            "更新 APK 分片重定向到了不受信任的地址。"
-        }
+        checkGitHubRedirect(chain.request().url.toString())
         chain.proceed(chain.request())
     }
     .build()

@@ -7,7 +7,7 @@ import com.muyuchat.mca.GitHubAcceleratorProber
 import com.muyuchat.mca.accelerate
 import com.muyuchat.mca.assetDownloadLines
 import com.muyuchat.mca.defaultGitHubAcceleratorProbeClient
-import com.muyuchat.mca.isTrustedGitHubDownloadUrl
+import com.muyuchat.mca.checkGitHubRedirect
 import java.io.File
 import java.io.InputStream
 import java.util.concurrent.TimeUnit
@@ -57,7 +57,7 @@ internal suspend fun <T : Any> fetchDshIndex(
 internal fun dshProbeClient() = defaultGitHubAcceleratorProbeClient().newBuilder()
     .followSslRedirects(false)
     .addNetworkInterceptor { chain ->
-        require(isTrustedGitHubDownloadUrl(chain.request().url.toString())) { "组件下载地址不受信任" }
+        checkGitHubRedirect(chain.request().url.toString())
         chain.proceed(chain.request())
     }.build()
 
