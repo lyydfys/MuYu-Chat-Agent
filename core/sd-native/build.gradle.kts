@@ -182,7 +182,7 @@ val patchStableDiffusionCpp by tasks.registering {
             )
         }
 
-        val applied = gitApply(patchFile.absolutePath)
+        val applied = gitApply(*whitespaceArgs, patchFile.absolutePath)
         if (applied.exitValue != 0) {
             throw GradleException("Failed to apply MCA stable-diffusion.cpp patch.")
         }
@@ -249,7 +249,7 @@ val patchStableDiffusionGgmlWan by tasks.registering {
             )
         }
 
-        val applied = gitApply("--unidiff-zero", patchFile.absolutePath)
+        val applied = gitApply("--unidiff-zero", "--ignore-space-change", "--ignore-whitespace", patchFile.absolutePath)
         if (applied.exitValue != 0) {
             throw GradleException("Failed to apply the MCA nested ggml Wan 5D patch.")
         }
