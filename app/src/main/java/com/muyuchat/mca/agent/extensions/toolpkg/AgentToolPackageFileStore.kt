@@ -231,7 +231,9 @@ class AgentToolPackageFileStore(
                 persistIndexLocked()
                 return@synchronized
             }
-            val trash = File(root, ".trash-${UUID.randomUUID()}")
+            // A cross-parent rename needs write access to the directory's ".."
+            // entry on Linux. Keep the immutable snapshot under its current parent.
+            val trash = File(snapshotDir.parentFile, ".trash-${UUID.randomUUID()}")
             try {
                 moveDirectory(snapshotDir, trash)
             } catch (_: Exception) {

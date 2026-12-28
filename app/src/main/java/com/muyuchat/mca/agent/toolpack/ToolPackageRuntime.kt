@@ -5,9 +5,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
@@ -247,15 +248,22 @@ class ToolPackageScriptInstance internal constructor(
             outputLimitBytes = limits.maxOutputBytes
         )
         val outcome = try {
-            withTimeout(timeoutMillis) { engine.execute(engineRequest) }
-        } catch (_: ToolPackageCancelledException) {
-            return ToolPackageExecutionResult.Cancelled
-        } catch (_: TimeoutCancellationException) {
-            return failed(
+            withTimeoutOrNull(timeoutMillis) {
+                try {
+                    engine.execute(engineRequest)
+                } catch (cancelled: ToolPackageCancelledException) {
+                    // A timeout can interrupt the interpreter before its own deadline.
+                    // Preserve the coroutine's cancellation cause in that race.
+                    currentCoroutineContext().ensureActive()
+                    throw cancelled
+                }
+            } ?: return failed(
                 ToolPackageErrorCode.EXECUTION_TIMEOUT,
                 "The script exceeded its execution timeout.",
                 bridge.possibleSideEffects
             )
+        } catch (_: ToolPackageCancelledException) {
+            return ToolPackageExecutionResult.Cancelled
         } catch (failure: ToolPackageException) {
             return failure.toExecutionResult(bridge.possibleSideEffects)
         } catch (cancelled: CancellationException) {

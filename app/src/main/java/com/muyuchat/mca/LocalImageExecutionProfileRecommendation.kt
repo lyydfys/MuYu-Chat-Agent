@@ -627,6 +627,11 @@ private fun File.toGraphArtifact(root: File): ImageGraphArtifactContract =
     ImageGraphArtifactContract(relativeTo(root).invariantSeparatorsPath)
 
 private fun File.findExecutionArtifact(vararg names: String): File? {
-    val expected = names.map(String::lowercase).toSet()
-    return walkTopDown().firstOrNull { file -> file.isFile && file.name.lowercase() in expected }
+    // Directory enumeration order varies by filesystem. Prefer the requested graph
+    // (UNet before a standalone decoder), then a stable path for equal names.
+    val priority = names.map(String::lowercase).withIndex().associate { it.value to it.index }
+    return walkTopDown()
+        .filter { it.isFile && it.name.lowercase() in priority }
+        .minWithOrNull(compareBy<File> { priority.getValue(it.name.lowercase()) }
+            .thenBy { it.relativeTo(this).invariantSeparatorsPath })
 }

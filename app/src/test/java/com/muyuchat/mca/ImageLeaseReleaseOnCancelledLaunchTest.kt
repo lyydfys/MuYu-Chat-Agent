@@ -167,7 +167,7 @@ class ImageLeaseReleaseOnCancelledLaunchTest {
         return generateSequence(start) { it.parentFile }
             .firstOrNull { candidate ->
                 File(candidate, "settings.gradle.kts").isFile &&
-                    File(candidate, "AGENTS.md").isFile &&
+                    File(candidate, "app/build.gradle.kts").isFile &&
                     File(candidate, ".git").exists()
             }
             ?: error("Cannot locate MCA repository root from ${start.path}")

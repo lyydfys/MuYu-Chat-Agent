@@ -35,7 +35,11 @@ internal fun writeImageAssetBytesAtomically(
     usableSpaceOverride: Long? = null
 ): File {
     require(bytes.isNotEmpty()) { "Generated image bytes must not be empty." }
-    require(fileName.isNotBlank() && fileName == File(fileName).name) {
+    require(
+        fileName.isNotBlank() && fileName != "." && fileName != ".." &&
+            fileName.none { it == '/' || it == '\\' || it == '\u0000' } &&
+            fileName == File(fileName).name
+    ) {
         "Generated image file name must be a safe leaf name."
     }
     val root = directory.canonicalFile

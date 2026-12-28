@@ -71,6 +71,10 @@ jobs:
       - name: Make Gradle executable
         run: chmod +x ./gradlew
 
+      - name: Restore pinned MNN sources for prompt-cache contract tests
+        shell: pwsh
+        run: ./tools/vendor/bootstrap-mnn-vendor.ps1
+
       - name: State write authority and typed composition boundaries
         run: |
           python3 -m unittest discover -s tools/architecture -p test_state_write_boundaries.py -v

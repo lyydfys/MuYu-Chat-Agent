@@ -53,6 +53,9 @@ class ImageAssetPublishGuardTest {
         val unsafe = listOf(
             "" to "a blank name",
             "   " to "a whitespace-only name",
+            "." to "the current directory",
+            ".." to "the parent directory",
+            "image\u0000.png" to "a name containing NUL",
             "../escape.png" to "a parent escape",
             "nested/inside.png" to "a nested path",
             "..\\windows-escape.png" to "a backslash parent escape",
