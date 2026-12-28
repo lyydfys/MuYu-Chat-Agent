@@ -72,7 +72,7 @@ class EngineStopSettlementTest {
 
     @Test
     fun repeatedStopDispatchHitsTheExactRequestOnlyOnce() = runBlocking {
-        val runner = BlockingStopProofRunner()
+        val runner = BlockingStopProofRunner(stopReleasesGenerate = false)
         val service = loadedService(runner)
         // loadModel() issues one bounded unconditional stop before the load; reset the counter so
         // the assertions below describe only the stream stop under test.
@@ -83,13 +83,18 @@ class EngineStopSettlementTest {
         assertTrue(runner.generateEntered.await(5, TimeUnit.SECONDS))
         val token = requireNotNull(service.activeGenerationStopToken())
 
-        assertTrue(service.stopGenerationIfActive(token))
-        assertTrue(service.stopGenerationIfActive(token))
-        assertEquals(1, runner.stopCalls.get())
+        // Keep the token active until both calls have observed the same request.
+        try {
+            assertTrue(service.stopGenerationIfActive(token))
+            assertTrue(service.stopGenerationIfActive(token))
+            assertEquals(1, runner.stopCalls.get())
 
-        val forged = GenerationStopToken(epoch = token.epoch, requestId = REQUEST_B)
-        assertFalse("a token for another request id is never a stop target", service.stopGenerationIfActive(forged))
-        assertEquals(1, runner.stopCalls.get())
+            val forged = GenerationStopToken(epoch = token.epoch, requestId = REQUEST_B)
+            assertFalse("a token for another request id is never a stop target", service.stopGenerationIfActive(forged))
+            assertEquals(1, runner.stopCalls.get())
+        } finally {
+            runner.releaseGenerate()
+        }
 
         assertTrue(withTimeoutOrNull(5_000L) { collector.await() } != null)
         runner.reportedActivity = NativeGenerationActivity.IDLE

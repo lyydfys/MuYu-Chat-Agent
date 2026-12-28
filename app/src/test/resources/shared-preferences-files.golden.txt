@@ -1,5 +1,6 @@
 chat_device_status_overlay
 content_import_preview_v1
+dsh_download_routes
 dsh_overlay_display
 dsh_overlay_strip
 dsh_web_kernel
